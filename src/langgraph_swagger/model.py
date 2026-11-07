@@ -1,0 +1,962 @@
+"""Build the model: graphs, nodes, edges, state, tools, LLM calls, entry points."""
+
+from __future__ import annotations
+
+import ast
+import datetime as _dt
+import importlib
+import inspect
+import os
+import subprocess
+import sys
+import traceback
+import typing
+import weakref
+from typing import Any
+
+from langgraph_swagger.analyzer import (
+    Analyzer,
+    CommandVal,
+    Const,
+    DictKeys,
+    Obj,
+    StateRef,
+    _graph_name,
+    _tool_functions,
+    is_pregel,
+    is_tool,
+    short,
+    unwrap_callable,
+)
+
+START, END = "__start__", "__end__"
+ROUTE_DECORATORS = {"get", "post", "put", "patch", "delete", "websocket", "route", "api_route"}
+
+_BUILDERS: list[weakref.ref] = []
+
+
+# --------------------------------------------------------------------------- loading
+def _install_builder_recorder(root: str) -> None:
+    """Remember where every StateGraph builder is constructed (records only)."""
+    try:
+        from langgraph.graph import StateGraph
+    except ImportError:
+        return
+    if getattr(StateGraph.__init__, "_lgs_wrapped", False):
+        return
+    original = StateGraph.__init__
+    real_root = os.path.realpath(root)
+
+    def __init__(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        site = None
+        for frame in reversed(traceback.extract_stack()[:-1]):
+            if os.path.realpath(frame.filename).startswith(real_root):
+                site = (frame.filename, frame.lineno)
+                break
+        try:
+            object.__setattr__(self, "_lgs_site", site)
+        except Exception:
+            pass
+        _BUILDERS.append(weakref.ref(self))
+
+    __init__._lgs_wrapped = True  # type: ignore[attr-defined]
+    StateGraph.__init__ = __init__
+
+
+def load_target(spec: str, root: str, call_args: dict | None = None) -> tuple[Any, str]:
+    """Import ``module:attr`` and return a compiled graph."""
+    root = os.path.realpath(root)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    _install_builder_recorder(root)
+    module_name, _, attr = spec.partition(":")
+    module = importlib.import_module(module_name)
+    obj = module
+    for part in (attr or "").split("."):
+        if part:
+            obj = getattr(obj, part)
+    how = "object"
+    if not is_pregel(obj) and hasattr(obj, "compile") and hasattr(obj, "add_node"):
+        obj = obj.compile()
+        how = "StateGraph.compile()"
+    elif not is_pregel(obj) and callable(obj):
+        obj = obj(**(call_args or {}))
+        how = f"{attr}()"
+        if hasattr(obj, "compile") and hasattr(obj, "add_node"):
+            obj = obj.compile()
+    if not is_pregel(obj):
+        raise TypeError(f"{spec} did not resolve to a compiled LangGraph (got {type(obj)!r})")
+    return obj, how
+
+
+def project_modules(an: Analyzer) -> list[Any]:
+    mods = []
+    for mod in list(sys.modules.values()):
+        path = getattr(mod, "__file__", None)
+        if path and an.is_project_file(path):
+            mods.append(mod)
+    return mods
+
+
+# --------------------------------------------------------------------------- naming
+class Names:
+    """Human names for live objects found in project modules."""
+
+    def __init__(self, an: Analyzer, modules: list[Any]) -> None:
+        self.by_id: dict[int, str] = {}
+        self.tools: dict[int, Any] = {}
+        self.graphs: dict[int, Any] = {}
+        for mod in modules:
+            for var, val in list(vars(mod).items()):
+                if var.startswith("__"):
+                    continue
+                self._visit(val, f"{mod.__name__}.{var}", depth=0)
+
+    def _visit(self, val: Any, name: str, depth: int) -> None:
+        if is_pregel(val):
+            self.by_id.setdefault(id(val), name)
+            self.graphs[id(val)] = val
+            return
+        if is_tool(val):
+            self.by_id.setdefault(id(val), name)
+            self.tools[id(val)] = val
+            return
+        if depth > 1:
+            return
+        if isinstance(val, (list, tuple)):
+            for i, item in enumerate(val[:300]):
+                if is_tool(item) or is_pregel(item):
+                    self._visit(item, f"{name}[{i}]", depth + 1)
+        elif isinstance(val, dict):
+            for k, item in list(val.items())[:300]:
+                if is_tool(item) or is_pregel(item):
+                    self._visit(item, f"{name}[{k!r}]", depth + 1)
+        elif (
+            not inspect.isclass(val)
+            and not inspect.ismodule(val)
+            and not inspect.isroutine(val)
+            and hasattr(val, "__dict__")
+        ):
+            try:
+                attrs = list(vars(val).items())
+            except TypeError:
+                return
+            for attr, item in attrs[:100]:
+                if is_pregel(item) or is_tool(item) or isinstance(item, (list, tuple)):
+                    self._visit(item, f"{name}.{attr}", depth + 1)
+
+
+# --------------------------------------------------------------------------- branch labels
+def branch_conditions(an: Analyzer, fn: Any) -> list[dict]:
+    """Every ``return`` of a routing function with the if-conditions guarding it."""
+    located = an.function_ast(fn)
+    if located is None:
+        return []
+    node, _path = located
+    out: list[dict] = []
+    gl = getattr(fn, "__globals__", {})
+
+    local_assigns: dict[str, list] = {}
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Assign):
+            for t in sub.targets:
+                if isinstance(t, ast.Name):
+                    local_assigns.setdefault(t.id, []).append(sub.value)
+    state_param = None
+    params = node.args.posonlyargs + node.args.args
+    if params:
+        state_param = (
+            params[1].arg if params[0].arg in ("self", "cls") and len(params) > 1 else params[0].arg
+        )
+
+    def state_fields(expr: Any) -> list[str]:
+        out_fields = []
+        for sub in ast.walk(expr):
+            if (
+                isinstance(sub, ast.Attribute)
+                and isinstance(sub.value, ast.Name)
+                and sub.value.id == state_param
+            ):
+                out_fields.append(f"state.{sub.attr}")
+        return out_fields
+
+    def value_of(expr: Any, _depth: int = 0) -> tuple[str, list[str]]:
+        text = ast.unparse(expr)
+        targets: list[str] = []
+        if isinstance(expr, ast.Name) and expr.id in local_assigns and _depth < 3:
+            for val in local_assigns[expr.id]:
+                targets.extend(value_of(val, _depth + 1)[1])
+            return text, targets
+        # Only the *result* positions of an expression are destinations:
+        # `"a" if cond else "b"` -> a, b (never constants inside `cond`).
+        if isinstance(expr, ast.IfExp):
+            return text, value_of(expr.body, _depth)[1] + value_of(expr.orelse, _depth)[1]
+        if isinstance(expr, ast.BoolOp):
+            return text, [t for v in expr.values for t in value_of(v, _depth)[1]]
+        if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
+            return text, [t for v in expr.elts for t in value_of(v, _depth)[1]]
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            targets.append(expr.value)
+        elif isinstance(expr, (ast.Name, ast.Attribute)):
+            val = _resolve_dotted(expr, gl)
+            if isinstance(val, str):
+                targets.append(val)
+        return text, targets
+
+    def always_returns(body: list) -> bool:
+        return bool(body) and isinstance(body[-1], (ast.Return, ast.Raise))
+
+    def fallthrough(st: ast.If) -> list[str] | None:
+        """Conditions under which control falls past ``st`` (None = never)."""
+        test = short(ast.unparse(st.test), 160)
+        if not always_returns(st.body):
+            return []
+        if not st.orelse:
+            return [f"not ({test})"]
+        if len(st.orelse) == 1 and isinstance(st.orelse[0], ast.If):
+            rest = fallthrough(st.orelse[0])
+            return None if rest is None else [f"not ({test})"] + rest
+        return None if always_returns(st.orelse) else [f"not ({test})"]
+
+    def walk(body: list, conds: list[str]) -> None:
+        conds = list(conds)
+        for st in body:
+            if isinstance(st, ast.If):
+                test = short(ast.unparse(st.test), 160)
+                walk(st.body, conds + [test])
+                walk(st.orelse, conds + [f"not ({test})"])
+                after = fallthrough(st)
+                if after is None:
+                    return
+                conds.extend(after)
+            elif isinstance(st, ast.Return) and st.value is not None:
+                text, targets = value_of(st.value)
+                dyn: list[str] = []
+                if isinstance(st.value, ast.Name):
+                    for val in local_assigns.get(st.value.id, []):
+                        dyn.extend(state_fields(val))
+                else:
+                    dyn.extend(
+                        f for f in state_fields(st.value) if not isinstance(st.value, ast.Constant)
+                    )
+                out.append(
+                    {
+                        "line": getattr(st, "lineno", node.lineno),
+                        "returns": short(text, 120),
+                        "targets": targets,
+                        "conds": conds,
+                        "from_state": sorted(set(dyn)),
+                    }
+                )
+            elif isinstance(st, (ast.For, ast.While, ast.With, ast.AsyncWith, ast.AsyncFor)):
+                walk(st.body, conds + [f"in {type(st).__name__.lower()}"])
+            elif isinstance(st, ast.Try):
+                walk(st.body, conds)
+                for h in st.handlers:
+                    walk(h.body, conds + ["on exception"])
+                walk(st.finalbody, conds)
+            elif type(st).__name__ == "Match":
+                for case in st.cases:
+                    walk(case.body, conds + [f"case {ast.unparse(case.pattern)}"])
+
+    body = (
+        node.body
+        if isinstance(node.body, list)
+        else [ast.Return(node.body, lineno=node.lineno, col_offset=0)]
+    )
+    walk(body, [])
+    return out
+
+
+def _resolve_dotted(expr: Any, gl: dict) -> Any:
+    """``END`` / ``Routes.DONE`` against module globals, without calling anything."""
+    parts = []
+    while isinstance(expr, ast.Attribute):
+        parts.append(expr.attr)
+        expr = expr.value
+    if not isinstance(expr, ast.Name) or expr.id not in gl:
+        return None
+    val = gl[expr.id]
+    for attr in reversed(parts):
+        try:
+            val = inspect.getattr_static(val, attr)
+        except AttributeError:
+            return None
+        val = getattr(val, "value", val) if type(val).__name__ == "member" else val
+    return val
+
+
+# --------------------------------------------------------------------------- schema
+def schema_fields(schema: Any) -> list[dict]:
+    fields: list[dict] = []
+    if schema is None:
+        return fields
+    owners: dict[str, str] = {}
+    for cls in reversed(getattr(schema, "__mro__", [schema])):
+        for name in getattr(cls, "__annotations__", {}) or {}:
+            owners[name] = cls.__name__
+    model_fields = getattr(schema, "model_fields", None)
+    try:
+        hints = typing.get_type_hints(schema, include_extras=True)
+    except Exception:
+        hints = dict(getattr(schema, "__annotations__", {}) or {})
+    names = list(model_fields) if model_fields else list(hints)
+    for name in names:
+        hint = hints.get(name)
+        reducer = None
+        if typing.get_origin(hint) is typing.Annotated:
+            for meta in typing.get_args(hint)[1:]:
+                if callable(meta):
+                    reducer = getattr(meta, "__name__", repr(meta))
+        default = None
+        description = None
+        if model_fields and name in model_fields:
+            f = model_fields[name]
+            description = f.description
+            if f.default_factory is not None:
+                default = f"{getattr(f.default_factory, '__name__', 'factory')}()"
+            elif not f.is_required():
+                default = repr(f.default)
+            else:
+                default = "required"
+        fields.append(
+            {
+                "name": name,
+                "type": _type_text(hint),
+                "reducer": reducer,
+                "default": short(default, 60) if default else None,
+                "description": description,
+                "owner": owners.get(name, getattr(schema, "__name__", "?")),
+            }
+        )
+    return fields
+
+
+def _type_text(hint: Any) -> str:
+    if hint is None:
+        return "?"
+    if typing.get_origin(hint) is typing.Annotated:
+        hint = typing.get_args(hint)[0]
+    text = getattr(hint, "__name__", None) if isinstance(hint, type) else None
+    text = text or repr(hint)
+    return short(text.replace("typing.", ""), 80)
+
+
+# --------------------------------------------------------------------------- build
+class Builder:
+    """Collects everything into a JSON-serialisable dict."""
+
+    def __init__(self, root: str, graph: Any, target: str, how: str, max_depth: int = 14) -> None:
+        self.an = Analyzer(root, max_depth=max_depth)
+        self.root = self.an.root
+        self.main = graph
+        self.target = target
+        self.how = how
+        self.modules = project_modules(self.an)
+        self.names = Names(self.an, self.modules)
+        self.graph_ids: dict[int, str] = {}
+        self.graphs: list[dict] = []
+        self.schemas: dict[str, dict] = {}
+        self._queue: list[tuple[Any, str, str, str | None]] = []
+
+    # ---- ids
+    def gid(self, g: Any, hint: str) -> str:
+        if id(g) in self.graph_ids:
+            return self.graph_ids[id(g)]
+        base = hint or self.names.by_id.get(id(g)) or _graph_name(g)
+        gid = base
+        n = 2
+        taken = set(self.graph_ids.values())
+        while gid in taken:
+            gid = f"{base}#{n}"
+            n += 1
+        self.graph_ids[id(g)] = gid
+        return gid
+
+    def enqueue(self, g: Any, hint: str, kind: str, parent: str | None) -> str:
+        known = id(g) in self.graph_ids
+        gid = self.gid(g, hint)
+        if not known:
+            self._queue.append((g, gid, kind, parent))
+        return gid
+
+    # ---- run
+    def build(self) -> dict:
+        self.enqueue(self.main, "main", "main", None)
+        self._drain()
+        self._orphans()
+        self._lift_subgraph_io()
+        tools = self.tools_model()
+        entrypoints = self.entrypoints_model()
+        model = {
+            "meta": self.meta(),
+            "graphs": self.graphs,
+            "schemas": self.schemas,
+            "tools": tools,
+            "entrypoints": entrypoints,
+        }
+        from langgraph_swagger.audit import audit
+
+        model["audit"] = audit(self, model)
+        return model
+
+    def _orphans(self) -> None:
+        """Graphs alive in the process but not reachable from the main graph."""
+        seen = set(self.graph_ids)
+        candidates = dict(self.names.graphs)
+        for gid_obj, g in list(self.an.graphs.items()):
+            candidates.setdefault(gid_obj, g)
+        for key, g in candidates.items():
+            if key not in seen:
+                self.enqueue(g, self.names.by_id.get(key, ""), "orphan", None)
+        self._drain()
+
+    def _drain(self) -> None:
+        while self._queue:
+            g, gid, kind, parent = self._queue.pop(0)
+            try:
+                self.graphs.append(self.graph_model(g, gid, kind, parent))
+            except Exception as exc:
+                self.graphs.append(
+                    {
+                        "id": gid,
+                        "kind": kind,
+                        "parent": parent,
+                        "name": gid,
+                        "built_at": None,
+                        "nodes": [],
+                        "edges": [],
+                        "notes": [
+                            f"langgraph-swagger failed on this graph:{type(exc).__name__}: {exc}"
+                        ],
+                    }
+                )
+
+    def _lift_subgraph_io(self) -> None:
+        """A subgraph node reads/writes whatever its inner nodes do on shared keys."""
+        by_id = {g["id"]: g for g in self.graphs}
+        for g in self.graphs:
+            parent_fields = {
+                f["name"]
+                for f in self.schemas.get(g.get("state_schema") or "", {}).get("fields", [])
+            }
+            for n in g["nodes"]:
+                sub = by_id.get(n.get("subgraph") or "")
+                if n["kind"] != "subgraph" or sub is None:
+                    continue
+                reads, writes = set(), set()
+                for inner in sub["nodes"]:
+                    reads |= set(inner.get("reads", []))
+                    writes |= set(inner.get("writes", [])) | set(inner.get("mutations", []))
+                if parent_fields:
+                    reads &= parent_fields | {"*all*"}
+                    writes &= parent_fields | {"*all*"}
+                n["reads"], n["writes"] = sorted(reads), sorted(writes)
+                n["io_via_subgraph"] = True
+
+    def meta(self) -> dict:
+        def version(pkg: str) -> str | None:
+            try:
+                from importlib.metadata import version as v
+
+                return v(pkg)
+            except Exception:
+                return None
+
+        sha = None
+        try:
+            sha = (
+                subprocess.run(
+                    ["git", "-C", self.root, "rev-parse", "--short", "HEAD"],
+                    capture_output=True,
+                    text=True,
+                    timeout=5,
+                ).stdout.strip()
+                or None
+            )
+            dirty = subprocess.run(
+                ["git", "-C", self.root, "status", "--porcelain"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            ).stdout.strip()
+            if sha and dirty:
+                sha += "+dirty"
+        except Exception:
+            pass
+        return {
+            "target": self.target,
+            "loaded_via": self.how,
+            "root": os.path.basename(self.root),
+            "generated_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+            "git": sha,
+            "python": sys.version.split()[0],
+            "langgraph": version("langgraph"),
+            "langchain_core": version("langchain-core"),
+            "version": version("langgraph-swagger") or "dev",
+        }
+
+    # ---- graph
+    def graph_model(self, g: Any, gid: str, kind: str, parent: str | None) -> dict:
+        builder = getattr(g, "builder", None)
+        site = getattr(builder, "_lgs_site", None) if builder is not None else None
+        model: dict = {
+            "id": gid,
+            "kind": kind,
+            "parent": parent,
+            "name": self.names.by_id.get(id(g), _graph_name(g)),
+            "built_at": {"file": self.an.rel(site[0]), "line": site[1]} if site else None,
+            "nodes": [],
+            "edges": [],
+            "notes": [],
+        }
+        if builder is None or not hasattr(builder, "nodes"):
+            model["notes"].append("No StateGraph builder; structure from get_graph() only.")
+            return self._fallback_graph(g, model)
+        schema = getattr(builder, "state_schema", None)
+        model["state_schema"] = self.schema_id(schema)
+        for extra in ("input_schema", "output_schema"):
+            s = getattr(builder, extra, None)
+            if s is not None and s is not schema:
+                model[extra] = self.schema_id(s)
+        for name, spec in builder.nodes.items():
+            model["nodes"].append(self.node_model(gid, name, spec))
+        model["edges"] = self.edges_model(builder, model["nodes"])
+        self._cross_check(g, model)
+        return model
+
+    def _fallback_graph(self, g: Any, model: dict) -> dict:
+        try:
+            dg = g.get_graph()
+        except Exception as exc:
+            model["notes"].append(f"get_graph() failed: {exc}")
+            return model
+        for nid in dg.nodes:
+            if nid not in (START, END):
+                model["nodes"].append(
+                    {
+                        "id": nid,
+                        "name": nid,
+                        "kind": "opaque",
+                        "reads": [],
+                        "writes": [],
+                        "events": [],
+                        "unresolved": [],
+                    }
+                )
+        for e in dg.edges:
+            model["edges"].append(
+                {
+                    "source": e.source,
+                    "target": e.target,
+                    "kind": "conditional" if e.conditional else "normal",
+                    "label": e.data or "",
+                }
+            )
+        return model
+
+    def _cross_check(self, g: Any, model: dict) -> None:
+        try:
+            dg = g.get_graph()
+            names = {n for n in dg.nodes if n not in (START, END)}
+            mine = {n["name"] for n in model["nodes"]}
+            if not mine <= names | {n for n in names if ":" in n}:
+                missing = sorted(mine - names)
+                if missing:
+                    model["notes"].append(f"get_graph() lacks nodes: {missing}")
+            model["crosscheck"] = {
+                "get_graph_nodes": len(names),
+                "swagger_nodes": len(mine),
+                "get_graph_edges": len(dg.edges),
+            }
+        except Exception as exc:
+            model["notes"].append(f"get_graph() cross-check failed: {exc}")
+
+    def schema_id(self, schema: Any) -> str | None:
+        if schema is None:
+            return None
+        sid = f"{getattr(schema, '__module__', '')}.{getattr(schema, '__qualname__', schema)}"
+        if sid not in self.schemas:
+            self.schemas[sid] = {
+                "id": sid,
+                "name": getattr(schema, "__name__", sid),
+                "fields": schema_fields(schema),
+            }
+        return sid
+
+    # ---- node
+    def node_model(self, gid: str, name: str, spec: Any) -> dict:
+        runnable = getattr(spec, "runnable", spec)
+        node: dict = {
+            "id": name,
+            "name": name,
+            "kind": "function",
+            "reads": [],
+            "writes": [],
+            "writes_partial": False,
+            "mutations": [],
+            "events": [],
+            "unresolved": [],
+            "prompts": [],
+            "func": None,
+        }
+        meta = {}
+        for attr in ("retry_policy", "cache_policy", "defer", "metadata"):
+            val = getattr(spec, attr, None)
+            if val:
+                meta[attr] = short(repr(val), 120)
+        declared = getattr(spec, "ends", None)
+        if declared:
+            meta["declared_destinations"] = list(declared)
+        node["meta"] = meta
+        if is_pregel(runnable):
+            node["kind"] = "subgraph"
+            node["subgraph"] = self.enqueue(runnable, f"{gid}/{name}", "subgraph", gid)
+            return node
+        tools_by_name = getattr(runnable, "tools_by_name", None)
+        if isinstance(tools_by_name, dict):
+            node["kind"] = "tools"
+            for tname, tool in tools_by_name.items():
+                self.an.tools[id(tool)] = tool
+                node["events"].append(
+                    {
+                        "kind": "tool",
+                        "label": f"{tname} (ToolNode)",
+                        "file": None,
+                        "line": None,
+                        "chain": [],
+                        "extra": {"tool": tname},
+                    }
+                )
+            return node
+        pairs = [(fn, slf) for fn, slf in unwrap_callable(runnable) if self.an.is_project_fn(fn)]
+        if not pairs:
+            node["kind"] = "opaque"
+            node["unresolved"].append(
+                {
+                    "file": None,
+                    "line": None,
+                    "what": f"node runnable {type(runnable).__name__}",
+                    "reason": "not a project function",
+                }
+            )
+            return node
+        fn, slf = pairs[0]
+        node["func"] = self.an.describe_fn(fn)
+        result = self.an.analyze(fn, slf, self._state_binding(fn, slf))
+        self._fill_from_result(node, result, gid)
+        return node
+
+    def _state_binding(self, fn: Any, slf: Any) -> dict:
+        located = self.an.function_ast(fn)
+        if located is None:
+            return {}
+        args = located[0].args
+        names = [a.arg for a in args.posonlyargs + args.args]
+        if slf is not None and names:
+            names = names[1:]
+        return {names[0]: [StateRef()]} if names else {}
+
+    def _fill_from_result(self, node: dict, result: Any, gid: str) -> None:
+        facts = result.facts
+        node["reads"] = sorted(facts.reads)
+        node["read_sites"] = {k: sorted(v) for k, v in facts.reads.items()}
+        node["mutations"] = sorted(facts.mutations)
+        node["mutation_sites"] = {k: sorted(v) for k, v in facts.mutations.items()}
+        writes: set[str] = set()
+        partial = False
+        gotos: list[str] = []
+        for atom in result.ret:
+            if isinstance(atom, DictKeys):
+                writes |= set(atom.keys)
+                partial |= atom.partial
+            elif isinstance(atom, CommandVal):
+                gotos.extend(atom.goto)
+                if atom.update is not None:
+                    writes |= set(atom.update.keys)
+                    partial |= atom.update.partial
+            elif isinstance(atom, Const) and atom.value is None:
+                continue
+            elif isinstance(atom, StateRef) and atom.field is None:
+                # ``return state`` after in-place edits: the edited fields are the writes
+                node["returns_state"] = True
+                writes |= set(facts.mutations)
+            elif isinstance(atom, Obj) and isinstance(atom.value, dict):
+                writes |= {str(k) for k in atom.value}
+            else:
+                partial = True
+        node["writes"] = sorted(writes)
+        node["writes_partial"] = partial
+        node["gotos"] = sorted(set(gotos))
+        node["events"] = [self._event_json(e, gid) for e in facts.events]
+        node["unresolved"] = facts.unresolved
+        node["prompts"] = sorted(facts.prompts)
+
+    def _event_json(self, e: Any, gid: str) -> dict:
+        extra = dict(e.extra)
+        if e.kind == "subgraph" and "graph_id" in extra:
+            g = self.an.graphs.get(extra.pop("graph_id"))
+            if g is not None:
+                extra["graph"] = self.enqueue(g, self.names.by_id.get(id(g), ""), "hidden", gid)
+        return {
+            "kind": e.kind,
+            "label": e.label,
+            "file": e.file,
+            "line": e.line,
+            "chain": list(e.chain),
+            "extra": extra,
+        }
+
+    # ---- edges
+    def edges_model(self, builder: Any, nodes: list[dict]) -> list[dict]:
+        edges: list[dict] = []
+        for src, dst in sorted(getattr(builder, "edges", set())):
+            edges.append({"source": src, "target": dst, "kind": "normal"})
+        for starts, dst in sorted(getattr(builder, "waiting_edges", set()), key=repr):
+            for src in starts:
+                edges.append(
+                    {
+                        "source": src,
+                        "target": dst,
+                        "kind": "join",
+                        "label": f"waits for {', '.join(starts)}",
+                    }
+                )
+        branches = getattr(builder, "branches", {}) or {}
+        for src, specs in branches.items():
+            for bname, bspec in specs.items():
+                edges.extend(self._branch_edges(src, bname, bspec))
+        known_nodes = {n["name"] for n in nodes} | {END}
+        for n in nodes:
+            for goto in n.get("gotos", []):
+                if goto in known_nodes:
+                    edges.append(
+                        {
+                            "source": n["name"],
+                            "target": goto,
+                            "kind": "command",
+                            "label": "Command(goto)",
+                        }
+                    )
+            for dest in n.get("meta", {}).get("declared_destinations", []):
+                if not any(e["source"] == n["name"] and e["target"] == dest for e in edges):
+                    edges.append(
+                        {
+                            "source": n["name"],
+                            "target": dest,
+                            "kind": "command",
+                            "label": "declared destination",
+                        }
+                    )
+        return edges
+
+    def _branch_edges(self, src: str, bname: str, bspec: Any) -> list[dict]:
+        path = getattr(bspec, "path", None)
+        pairs = [(fn, s) for fn, s in unwrap_callable(path) if self.an.is_project_fn(fn)]
+        conds: list[dict] = []
+        branch: dict = {"name": bname}
+        if pairs:
+            fn, slf = pairs[0]
+            branch["func"] = self.an.describe_fn(fn)
+            conds = branch_conditions(self.an, fn)
+            res = self.an.analyze(fn, slf, self._state_binding(fn, slf))
+            branch["reads"] = sorted(res.facts.reads)
+            branch["events"] = [self._event_json(e, "") for e in res.facts.events]
+        ends = getattr(bspec, "ends", None)
+        mapping = dict(ends) if ends else {}
+        targets: dict[str, list[dict]] = {}
+        for c in conds:
+            # `return route` where route comes from a state field: the branch can go
+            # to any mapped destination, chosen by an earlier node's write.
+            if c.get("from_state") and mapping:
+                for key, dest in mapping.items():
+                    if key in c["targets"]:
+                        continue
+                    targets.setdefault(dest, []).append(
+                        {**c, "conds": c["conds"] + [f"{' / '.join(c['from_state'])} == {key!r}"]}
+                    )
+                for t in c["targets"]:
+                    targets.setdefault(mapping.get(t, t), []).append(c)
+                continue
+            known = [t for t in c["targets"] if not mapping or t in mapping]
+            for t in known or ["?"]:
+                dest = mapping.get(t, t) if mapping else t
+                targets.setdefault(dest, []).append(c)
+        if mapping:
+            for key, dest in mapping.items():
+                targets.setdefault(dest, [])
+        edges = []
+        for dest, cs in targets.items():
+            if dest == "?":
+                edges.append(
+                    {
+                        "source": src,
+                        "target": "?",
+                        "kind": "conditional",
+                        "label": "unresolved return",
+                        "conds": cs,
+                        "branch": branch,
+                    }
+                )
+                continue
+            keys = [k for k, v in mapping.items() if v == dest] if mapping else [dest]
+            edges.append(
+                {
+                    "source": src,
+                    "target": dest,
+                    "kind": "conditional",
+                    "label": ", ".join(k if k != END else "END" for k in keys),
+                    "conds": cs,
+                    "branch": branch,
+                    "unreachable_by_code": bool(mapping) and not cs and bool(conds),
+                }
+            )
+        return edges
+
+    # ---- tools
+    def tools_model(self) -> list[dict]:
+        pool: dict[int, Any] = {}
+        pool.update(self.names.tools)
+        pool.update(self.an.tools)
+        bound: dict[str, set] = {}
+        called: dict[str, set] = {}
+        for g in self.graphs:
+            for n in g["nodes"]:
+                for e in n["events"]:
+                    where = f"{g['id']} › {n['name']}"
+                    for t in e["extra"].get("tools", []):
+                        bound.setdefault(t, set()).add(where)
+                    if e["kind"] == "tool":
+                        called.setdefault(e["extra"].get("tool", "?"), set()).add(where)
+        out = []
+        seen_names: set[str] = set()
+        for tool in pool.values():
+            name = getattr(tool, "name", "?")
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            fn_pairs = [(f, s) for f, s in _tool_functions(tool) if self.an.is_project_fn(f)]
+            endpoints, llm_calls, func = [], [], None
+            for f, s in fn_pairs[:1]:
+                func = self.an.describe_fn(f)
+                res = self.an.analyze(f, s, {})
+                for e in res.facts.events:
+                    if e.kind == "http":
+                        endpoints.append(e.label)
+                    elif e.kind in ("llm", "embedding"):
+                        llm_calls.append(f"{e.label} ({e.file}:{e.line})")
+            try:
+                args = {
+                    k: {
+                        kk: vv
+                        for kk, vv in v.items()
+                        if kk in ("type", "description", "default", "enum")
+                    }
+                    for k, v in (tool.args or {}).items()
+                }
+            except Exception:
+                args = {}
+            out.append(
+                {
+                    "name": name,
+                    # full text: it is what the model sees when the tool is bound
+                    "description": getattr(tool, "description", "") or "",
+                    "args": args,
+                    "defined_as": self.names.by_id.get(id(tool)),
+                    "func": func,
+                    "endpoints": sorted(set(endpoints)),
+                    "llm_calls": llm_calls,
+                    "bound_by": sorted(bound.get(name, [])),
+                    "called_by": sorted(called.get(name, [])),
+                    "return_direct": bool(getattr(tool, "return_direct", False)),
+                }
+            )
+        for name in sorted(set(bound) - seen_names):
+            out.append(
+                {
+                    "name": name,
+                    "description": "(not a BaseTool object we could resolve)",
+                    "args": {},
+                    "defined_as": None,
+                    "func": None,
+                    "endpoints": [],
+                    "llm_calls": [],
+                    "bound_by": sorted(bound[name]),
+                    "called_by": sorted(called.get(name, [])),
+                    "return_direct": False,
+                }
+            )
+        return sorted(out, key=lambda t: t["name"])
+
+    # ---- HTTP entry points
+    def entrypoints_model(self) -> list[dict]:
+        out = []
+        main_schema = getattr(getattr(self.main, "builder", None), "state_schema", None)
+        schema_name = getattr(main_schema, "__name__", None)
+        for mod in self.modules:
+            path = getattr(mod, "__file__", "")
+            tree = self.an.module_ast(path)
+            if tree is None:
+                continue
+            for node in tree.body:
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                routes = []
+                for dec in node.decorator_list:
+                    call = dec if isinstance(dec, ast.Call) else None
+                    f = call.func if call else dec
+                    if isinstance(f, ast.Attribute) and f.attr in ROUTE_DECORATORS:
+                        route = ast.unparse(call.args[0]) if call and call.args else ""
+                        routes.append(f"{f.attr.upper()} {route.strip(chr(39) + chr(34))}")
+                if not routes:
+                    continue
+                fn = getattr(mod, node.name, None)
+                fn = inspect.unwrap(fn) if callable(fn) else None
+                graph_calls, state_inputs = [], []
+                for sub in ast.walk(node):
+                    if (
+                        isinstance(sub, ast.Call)
+                        and isinstance(sub.func, ast.Attribute)
+                        and sub.func.attr
+                        in ("astream", "ainvoke", "invoke", "stream", "astream_events")
+                        and "graph" in ast.unparse(sub.func.value).lower()
+                    ):
+                        kw = {k.arg: ast.unparse(k.value) for k in sub.keywords if k.arg}
+                        graph_calls.append(
+                            {
+                                "line": sub.lineno,
+                                "call": short(ast.unparse(sub.func), 80),
+                                "kwargs": kw,
+                            }
+                        )
+                    if (
+                        schema_name
+                        and isinstance(sub, ast.Call)
+                        and isinstance(sub.func, ast.Name)
+                        and sub.func.id == schema_name
+                    ):
+                        state_inputs.extend(k.arg for k in sub.keywords if k.arg)
+                events = []
+                if fn is not None and self.an.is_project_fn(fn):
+                    res = self.an.analyze(fn, None, {})
+                    events = [
+                        self._event_json(e, "")
+                        for e in res.facts.events
+                        if e.kind in ("subgraph", "llm", "http")
+                    ]
+                out.append(
+                    {
+                        "routes": routes,
+                        "function": node.name,
+                        "file": self.an.rel(path),
+                        "line": node.lineno,
+                        "doc": (ast.get_docstring(node) or "").split("\n\n")[0],
+                        "invokes_graph": bool(graph_calls)
+                        or any(e["kind"] == "subgraph" for e in events),
+                        "graph_calls": graph_calls,
+                        "state_inputs": sorted(set(state_inputs)),
+                        "events": events[:40],
+                    }
+                )
+        return sorted(out, key=lambda e: (not e["invokes_graph"], e["file"], e["line"]))
