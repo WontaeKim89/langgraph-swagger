@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.claude/
+dist/
+/out/
+
+# generated maps
+.langgraph-swagger/
+langgraph-swagger.html
+langgraph-swagger.json
+
+# tests are kept local, not published
+tests/
