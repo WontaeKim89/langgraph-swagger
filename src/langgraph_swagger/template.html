@@ -275,8 +275,8 @@ td .mono { word-break: break-all; }
       </div>
       <span class="meta-pill" id="metaPill"></span>
       <button class="btn" id="rebuildBtn" hidden title="Re-run the analysis on the current code"><svg class="i"><use href="#i-route"/></svg><span class="lbl">Re-analyze</span></button>
-      <button class="icon-btn" id="navBtn" title="Toggle left sidebar (⌘B)" aria-label="Toggle left sidebar"><svg class="i"><use href="#i-side"/></svg></button>
-      <button class="icon-btn" id="detailBtn" title="Toggle node panel (⌥⌘B)" aria-label="Toggle node panel"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button>
+      <button class="icon-btn" id="navBtn" title="Toggle left sidebar" aria-label="Toggle left sidebar"><svg class="i"><use href="#i-side"/></svg></button>
+      <button class="icon-btn" id="detailBtn" title="Toggle node panel" aria-label="Toggle node panel"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button>
       <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"><svg class="i"><use href="#i-moon"/></svg></button>
     </div>
   </header>
@@ -438,7 +438,12 @@ root.dataset.theme = savedTheme;
 function syncThemeIcon() { $("#themeBtn").innerHTML = icon(root.dataset.theme === "dark" ? "sun" : "moon"); }
 syncThemeIcon();
 $("#themeBtn").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("lgs-theme", root.dataset.theme); syncThemeIcon(); if (S.tab === "map") renderMap(); };
-/* sidebars: ⌘B left, ⌥⌘B node panel, ⌘\ both (focus on the map). Remembered across reloads. */
+/* sidebars: Cmd/Ctrl+B left, Opt/Alt+Cmd/Ctrl+B node panel, Cmd/Ctrl+\ both. Remembered across reloads.
+   Labels follow the platform so Windows/Linux users see Ctrl, not ⌘. */
+const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
+const KEYS = IS_MAC ? { nav: "⌘B", detail: "⌥⌘B", both: "⌘\\" } : { nav: "Ctrl+B", detail: "Ctrl+Alt+B", both: "Ctrl+\\" };
+$("#navBtn").title = `Toggle left sidebar (${KEYS.nav})`;
+$("#detailBtn").title = `Toggle node panel (${KEYS.detail})`;
 const UI = JSON.parse(localStorage.getItem("lgs-ui") || "{}");
 function saveUI() { localStorage.setItem("lgs-ui", JSON.stringify(UI)); }
 function applyPanels() {
@@ -618,7 +623,7 @@ function renderMap() {
   const kindChip = { main: `<span class="chip acc">entry graph</span>`, subgraph: `<span class="chip">subgraph node</span>`, hidden: `<span class="chip">invoked inside a node</span>`, orphan: `<span class="chip warn">${icon("warn")}not linked</span>` }[g.kind] || "";
   $("#v-map").innerHTML = `
     <div class="head"><div style="min-width:0"><h1>${esc(displayName(g))}</h1><p>${kindChip}${built}${schema}${parent}</p></div>
-      <div class="head-actions">${askBtn(refGraph(g))}<button class="btn" id="focusBtn" title="Hide both sidebars (⌘\\)">${icon("fit")}Focus map <span class="kbd">⌘\\</span></button><button class="btn" id="fitBtn">${icon("fit")}${S.zoomFit ? "Actual size" : "Fit to panel"}</button><button class="btn" id="mmdBtn">${icon("file")}Copy Mermaid</button></div></div>
+      <div class="head-actions">${askBtn(refGraph(g))}<button class="btn" id="focusBtn" title="Hide both sidebars (${esc(KEYS.both)})">${icon("fit")}Focus map <span class="kbd">${esc(KEYS.both)}</span></button><button class="btn" id="fitBtn">${icon("fit")}${S.zoomFit ? "Actual size" : "Fit to panel"}</button><button class="btn" id="mmdBtn">${icon("file")}Copy Mermaid</button></div></div>
     <div class="kpis">
       ${kpi("Nodes", g.nodes.length, "graph", "--k-sub")}${kpi("LLM calls", llm, "llm", "--k-llm")}${kpi("Tool calls", tools, "tool", "--k-tool")}
       ${kpi("HTTP endpoints", http, "http", "--k-http")}${kpi("Human-in-the-loop", hitl, "hitl", "--k-hitl")}${kpi("Graph calls", sub, "sub", "--k-sub")}
@@ -628,7 +633,7 @@ function renderMap() {
       <div class="panel"><div class="panel-h">${icon("graph")}<h2>Flow</h2>
         <div class="act legend"><span><i></i>always</span><span><i class="dash"></i>conditional</span><span><i class="thick"></i>Command goto</span>
         ${kchip("llm")}${kchip("tool")}${kchip("interrupt")}
-        <button class="icon-btn" title="Toggle node panel (⌥⌘B)" aria-label="Toggle node panel" onclick="toggleDetail()"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button></div></div>
+        <button class="icon-btn" title="Toggle node panel (${esc(KEYS.detail)})" aria-label="Toggle node panel" onclick="toggleDetail()"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button></div></div>
         <div class="scroll"><div id="diagram" class="${S.zoomFit ? "fit" : ""}"></div></div></div>
       <div class="panel"><div class="panel-h" id="detailHead">${icon("read")}<h2>Node</h2></div><div class="scroll" id="detail"></div></div>
     </div>`;
