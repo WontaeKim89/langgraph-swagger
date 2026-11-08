@@ -685,8 +685,12 @@ async function drawDiagram(src) {
       if (natural && room / natural < 0.7) { el.classList.remove("fit"); S.autoActual = true; $("#fitBtn").innerHTML = `${icon("fit")}Fit to panel`; S.zoomFit = false; }
     }
     markSelected();
-    const sel = S.node && el.querySelector(`.node.sel`);
-    sel?.scrollIntoView({ block: "center", inline: "center" });
+    // At actual size a wide graph is mostly off-screen: bring the selected node, or the
+    // start of the flow, into view instead of leaving the top-left corner (often empty).
+    const focus = (S.node && el.querySelector(".node.sel")) || el.querySelector('[id*="-__start__-"]');
+    if (focus && !el.classList.contains("fit")) {
+      focus.scrollIntoView({ block: S.node ? "center" : "start", inline: "center" });
+    }
   } catch (err) { el.innerHTML = `<div class="diagram-error">${esc(err.message || err)}\n\n${esc(src)}</div>`; }
 }
 
