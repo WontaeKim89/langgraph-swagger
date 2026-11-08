@@ -402,10 +402,25 @@ if (BR.enabled) {
       catch (err) { toast("Re-analyze failed. See the terminal running serve."); console.error(err); rb.disabled = false; rb.lastChild.textContent = "Re-analyze"; }
     };
   }
+  // Rebuilt map: live mode reloads (state is in the URL hash, so the view is kept);
+  // otherwise a banner offers it. Never reload under an open Ask box.
   let seen = null;
+  const showSource = (w) => {
+    if (!w || !w.built_sha) return;
+    const pill = $("#metaPill");
+    pill.title = `${w.ref} @ ${w.built_sha.slice(0, 8)}: ${w.subject || ""}\nrebuilt ${w.built_at}\n` + pill.title;
+    pill.querySelector(".mono").textContent = `${w.ref.split("/").pop()} @ ${w.built_sha.slice(0, 7)}`;
+  };
   setInterval(async () => {
-    try { const v = (await (await fetch("/api/version")).json()).version;
-      if (seen === null) seen = v; else if (v !== seen) $("#banner").classList.add("on"); } catch {}
+    try {
+      const j = await (await fetch("/api/version")).json();
+      if (seen === null) { seen = j.version; showSource(j.watch); return; }
+      if (j.version === seen) return;
+      if (BR.live && !askRefNow) { location.reload(); return; }
+      const w = j.watch || {};
+      $("#banner span").textContent = w.built_sha ? `Updated to ${w.ref} @ ${w.built_sha.slice(0, 7)}: ${w.subject || ""}` : "The map was rebuilt from new code.";
+      $("#banner").classList.add("on");
+    } catch {}
   }, 4000);
 }
 

@@ -130,6 +130,7 @@ After the agent changes code, **Re-analyze** on the page (or the command saved i
 | `serve [--open] [--port]` | Host the page on localhost with Ask Claude and Re-analyze |
 | `inbox [--peek\|--all\|--hook]` | Read what the page sent |
 | `install-claude [--hook] [--dir]` | Install the Claude Code skill, and optionally the hook |
+| `watch [--branch dev] [--checkout] [--setup CMD]` | Rebuild the map whenever a remote branch moves |
 
 Refs:
 
@@ -140,6 +141,19 @@ lgs://field/<StateSchema>.<field>
 lgs://tool/<tool>
 lgs://audit/<section>
 ```
+
+## Keep the map current
+
+`watch` follows a branch and rebuilds the map whenever it moves, for example after every merge to `dev`. Give it a checkout that exists only for the map, so it can move that checkout freely:
+
+```bash
+git worktree add --detach ../my-agent-map origin/dev
+langgraph-swagger build my_agent.graph:create_graph --root ../my-agent-map
+langgraph-swagger serve --dir ../my-agent-map/.langgraph-swagger --live &
+langgraph-swagger watch --dir ../my-agent-map/.langgraph-swagger --branch dev --checkout --setup "uv sync --frozen"
+```
+
+Every `--interval` seconds (default 300) it fetches `origin/dev`. When the commit changed it moves the checkout there, runs `--setup` if a lock file or `pyproject.toml` changed, and rebuilds. With `serve --live`, open pages reload by themselves and the header shows which commit the map is from. It refuses to move a checkout that has uncommitted changes. `--once` does a single check, for cron or CI.
 
 ## Coverage report
 
@@ -207,6 +221,7 @@ src/langgraph_swagger/
   audit.py         independent source sweep and coverage checks
   views.py         markdown views behind `show`, `find` and Ask Claude
   bridge.py        `serve`, the inbox and the Claude Code hook payload
+  watch.py         follow a branch and rebuild
   render.py        HTML output
   template.html    the page
   cli.py           commands

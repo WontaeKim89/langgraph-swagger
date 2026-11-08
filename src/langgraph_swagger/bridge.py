@@ -114,6 +114,7 @@ class _Handler(BaseHTTPRequestHandler):
     state_dir: str = ""
     rebuild_cmd: list[str] | None = None
     mermaid_js: str | None = None
+    live: bool = False
     lock = threading.Lock()
 
     def log_message(self, fmt: str, *args) -> None:  # quiet
@@ -132,9 +133,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _same_origin(self) -> bool:
         # Only the page we served may post (blocks other sites in the same browser).
+        # Compare host:port only, so a TLS proxy in front (e.g. `tailscale serve`) still works.
+        from urllib.parse import urlparse
+
         origin = self.headers.get("Origin")
-        host = self.headers.get("Host", "")
-        return origin is None or origin in (f"http://{host}",)
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host", "")
+        return origin is None or urlparse(origin).netloc == host
 
     def do_GET(self) -> None:
         path = self.path.split("?")[0]
@@ -145,12 +149,17 @@ class _Handler(BaseHTTPRequestHandler):
             except FileNotFoundError:
                 self._send(404, b"model.json not found: run langgraph-swagger build", "text/plain")
                 return
-            bridge = {"enabled": True, "rebuild": bool(self.rebuild_cmd)}
+            bridge = {"enabled": True, "rebuild": bool(self.rebuild_cmd), "live": self.live}
             html = render_html(model, mermaid_js=self.mermaid_js, bridge=bridge)
             self._send(200, html.encode(), "text/html; charset=utf-8")
         elif path == "/api/version":
             mtime = os.path.getmtime(model_path) if os.path.exists(model_path) else 0
-            self._json(200, {"version": mtime})
+            watch_path = os.path.join(self.state_dir, "watch.json")
+            watch = {}
+            if os.path.exists(watch_path):
+                with open(watch_path, encoding="utf-8") as fh:
+                    watch = json.load(fh)
+            self._json(200, {"version": mtime, "watch": watch})
         elif path == "/api/show":
             from urllib.parse import parse_qs, urlparse
 
@@ -205,11 +214,17 @@ def serve(
     port: int = 8790,
     rebuild_cmd: list[str] | None = None,
     mermaid_js: str | None = None,
+    live: bool = False,
 ) -> ThreadingHTTPServer:
     handler = type(
         "Handler",
         (_Handler,),
-        {"state_dir": state_dir, "rebuild_cmd": rebuild_cmd, "mermaid_js": mermaid_js},
+        {
+            "state_dir": state_dir,
+            "rebuild_cmd": rebuild_cmd,
+            "mermaid_js": mermaid_js,
+            "live": live,
+        },
     )
     return ThreadingHTTPServer((host, port), handler)
 
