@@ -21,13 +21,13 @@ classifiers = [
     "Topic :: Software Development :: Documentation",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
+# Runs inside the *target* project's interpreter (it imports the target graph),
+# so the analyzer itself depends on nothing beyond the stdlib.
+dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/WontaeKim89/langgraph-swagger"
 Issues = "https://github.com/WontaeKim89/langgraph-swagger/issues"
-# Runs inside the *target* project's interpreter (it imports the target graph),
-# so the analyzer itself depends on nothing beyond the stdlib.
-dependencies = []
 
 [project.scripts]
 langgraph-swagger = "langgraph_swagger.cli:main"

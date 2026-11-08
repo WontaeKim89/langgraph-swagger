@@ -10,6 +10,7 @@ Everything else (show, find, serve, inbox) only reads the saved model.
     langgraph-swagger serve --open              # page + "Ask Claude" bridge
     langgraph-swagger inbox                     # what the page sent
     langgraph-swagger install-claude --hook     # skill + UserPromptSubmit hook
+    langgraph-swagger watch --branch dev        # rebuild whenever origin/dev moves
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ import os
 import sys
 import time
 
-COMMANDS = {"build", "show", "find", "serve", "inbox", "install-claude"}
+COMMANDS = {"build", "show", "find", "serve", "inbox", "install-claude", "watch"}
 STATE_DIR = ".langgraph-swagger"
 
 
@@ -219,7 +220,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind outside localhost; the bridge writes files", file=sys.stderr)
         return 2
-    server = bridge.serve(state_dir, args.host, args.port, rebuild, args.mermaid_js)
+    server = bridge.serve(state_dir, args.host, args.port, rebuild, args.mermaid_js, args.live)
     url = f"http://{args.host}:{server.server_address[1]}/"
     print(f"langgraph-swagger page: {url}  (Ctrl+C to stop)", file=sys.stderr)
     print(f"questions from the page land in {state_dir}/inbox.jsonl", file=sys.stderr)
@@ -232,6 +233,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass
     return 0
+
+
+def cmd_watch(args: argparse.Namespace) -> int:
+    from langgraph_swagger.watch import watch
+
+    return watch(
+        _find_state_dir(args.dir),
+        args.remote,
+        args.branch,
+        args.interval,
+        args.checkout,
+        args.setup,
+        args.once,
+    )
 
 
 def cmd_install_claude(args: argparse.Namespace) -> int:
@@ -319,6 +334,11 @@ def build_parser() -> argparse.ArgumentParser:
     v.add_argument("--port", type=int, default=8790)
     v.add_argument("--host", default="127.0.0.1")
     v.add_argument("--open", action="store_true", help="open the browser")
+    v.add_argument(
+        "--live",
+        action="store_true",
+        help="open pages reload by themselves when the map is rebuilt",
+    )
     v.add_argument("--mermaid-js", help="inline this mermaid.min.js")
     _add_dir(v)
 
@@ -327,6 +347,23 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--all", action="store_true", help="include already-read items")
     i.add_argument("--hook", action="store_true", help="print as a UserPromptSubmit hook payload")
     _add_dir(i)
+
+    w = sub.add_parser(
+        "watch", help="rebuild the map whenever a remote branch moves (e.g. after a merge to dev)"
+    )
+    w.add_argument("--remote", default="origin")
+    w.add_argument("--branch", default="dev", help="branch to follow (default: dev)")
+    w.add_argument("--interval", type=int, default=300, help="seconds between polls (default 300)")
+    w.add_argument(
+        "--checkout",
+        action="store_true",
+        help="move the project checkout to the new commit (use a checkout kept only for the map)",
+    )
+    w.add_argument(
+        "--setup", help='command to run when a lock file changed, e.g. "uv sync --frozen"'
+    )
+    w.add_argument("--once", action="store_true", help="check once and exit (for cron or CI)")
+    _add_dir(w)
 
     c = sub.add_parser("install-claude", help="install the Claude Code skill (and optional hook)")
     c.add_argument("--project", default=".", help="project root that has the .claude/ folder")
@@ -348,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
         "serve": cmd_serve,
         "inbox": cmd_inbox,
         "install-claude": cmd_install_claude,
+        "watch": cmd_watch,
     }[args.cmd](args)
 
 
