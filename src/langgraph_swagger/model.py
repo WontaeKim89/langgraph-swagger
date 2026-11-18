@@ -557,16 +557,37 @@ class Builder:
         files = Counter(
             (n.get("func") or {}).get("file") for n in nodes if (n.get("func") or {}).get("file")
         )
-        for rel, _count in files.most_common():
+
+        def site_in(rel: str) -> dict | None:
             tree = self.an.module_ast(os.path.join(self.root, rel))
-            if tree is None:
-                continue
-            for node in ast.walk(tree):
+            for node in ast.walk(tree) if tree is not None else ():
                 if isinstance(node, ast.Call):
                     f = node.func
                     name = f.id if isinstance(f, ast.Name) else getattr(f, "attr", None)
                     if name == "StateGraph":
                         return {"file": rel, "line": node.lineno, "inferred": True}
+            return None
+
+        # 1) the files that define the nodes
+        for rel, _count in files.most_common():
+            hit = site_in(rel)
+            if hit:
+                return hit
+        # 2) nodes split into a sub-package (agent.py builds, flows/*.py hold nodes):
+        #    look in the node files' folder, then up to two parents
+        for rel, _count in files.most_common():
+            folder = os.path.dirname(rel)
+            for _ in range(3):
+                full = os.path.join(self.root, folder)
+                if os.path.isdir(full):
+                    for name in sorted(os.listdir(full)):
+                        if name.endswith(".py"):
+                            hit = site_in(os.path.join(folder, name))
+                            if hit:
+                                return hit
+                if not folder:
+                    break
+                folder = os.path.dirname(folder)
         return None
 
     def _fallback_graph(self, g: Any, model: dict) -> dict:
