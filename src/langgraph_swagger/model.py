@@ -36,8 +36,12 @@ _BUILDERS: list[weakref.ref] = []
 
 
 # --------------------------------------------------------------------------- loading
-def _install_builder_recorder(root: str) -> None:
-    """Remember where every StateGraph builder is constructed (records only)."""
+def _install_builder_recorder(root: str | None = None) -> None:
+    """Remember where every StateGraph builder is constructed (records only).
+
+    Without ``root`` (in-process use, where the project root is not known yet)
+    the innermost frame outside the standard library and site-packages wins.
+    """
     try:
         from langgraph.graph import StateGraph
     except ImportError:
@@ -45,13 +49,25 @@ def _install_builder_recorder(root: str) -> None:
     if getattr(StateGraph.__init__, "_lgs_wrapped", False):
         return
     original = StateGraph.__init__
-    real_root = os.path.realpath(root)
+    real_root = os.path.realpath(root) if root else None
+    stdlib = os.path.realpath(os.path.dirname(os.__file__))
+
+    def _is_user_frame(path: str) -> bool:
+        real = os.path.realpath(path)
+        if real_root:
+            return real.startswith(real_root)
+        return not (
+            "site-packages" in real
+            or real.startswith(stdlib)
+            or path.startswith("<")
+            or real.startswith(os.path.dirname(os.path.realpath(__file__)))
+        )
 
     def __init__(self, *args, **kwargs):
         original(self, *args, **kwargs)
         site = None
         for frame in reversed(traceback.extract_stack()[:-1]):
-            if os.path.realpath(frame.filename).startswith(real_root):
+            if _is_user_frame(frame.filename):
                 site = (frame.filename, frame.lineno)
                 break
         try:
