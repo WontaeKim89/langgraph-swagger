@@ -235,7 +235,8 @@ def graph_md(model: dict, g: dict) -> str:
     out = [
         f"# Graph `{display_name(g)}` ({g['kind']})",
         f"- id: `{g['id']}`",
-        f"- built at: {_loc(built.get('file'), built.get('line'))}",
+        f"- built at: {_loc(built.get('file'), built.get('line'))}"
+        + (" (inferred)" if built.get("inferred") else ""),
         f"- state: `{schema.get('name', '?')}` ({len(schema.get('fields', []))} fields)",
     ]
     if parent:

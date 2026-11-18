@@ -44,6 +44,9 @@ def iter_source_files(root: str, exclude: tuple[str, ...] = ()) -> list[str]:
             and not any(_match(os.path.join(rel_dir, d), p) for p in exclude)
         ]
         for name in filenames:
+            # test files are not the agent: leave them out of the sweep by default
+            if name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py":
+                continue
             if name.endswith(".py"):
                 path = os.path.join(dirpath, name)
                 if not any(_match(os.path.relpath(path, root), p) for p in exclude):
