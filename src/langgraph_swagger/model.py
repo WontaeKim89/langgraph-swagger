@@ -538,9 +538,36 @@ class Builder:
                 model[extra] = self.schema_id(s)
         for name, spec in builder.nodes.items():
             model["nodes"].append(self.node_model(gid, name, spec))
+        if model["built_at"] is None:
+            model["built_at"] = self._infer_built_at(model["nodes"])
         model["edges"] = self.edges_model(builder, model["nodes"])
         self._cross_check(g, model)
         return model
+
+    def _infer_built_at(self, nodes: list[dict]) -> dict | None:
+        """Where a graph was built when the recorder was not installed yet.
+
+        Happens in-process when graphs are compiled at import time, before
+        ``/agent-docs`` was imported. Pick the ``StateGraph(...)`` call in the
+        file that defines most of the graph's node functions.
+        """
+        import ast
+        from collections import Counter
+
+        files = Counter(
+            (n.get("func") or {}).get("file") for n in nodes if (n.get("func") or {}).get("file")
+        )
+        for rel, _count in files.most_common():
+            tree = self.an.module_ast(os.path.join(self.root, rel))
+            if tree is None:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call):
+                    f = node.func
+                    name = f.id if isinstance(f, ast.Name) else getattr(f, "attr", None)
+                    if name == "StateGraph":
+                        return {"file": rel, "line": node.lineno, "inferred": True}
+        return None
 
     def _fallback_graph(self, g: Any, model: dict) -> dict:
         try:

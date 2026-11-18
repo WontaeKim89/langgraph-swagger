@@ -633,7 +633,7 @@ function renderMap() {
   const g = G[S.graph] || M.graphs[0];
   const llm = count(g, "llm"), tools = count(g, "tool"), http = count(g, "http"), hitl = count(g, "interrupt"), sub = count(g, "subgraph");
   const parent = g.parent ? `<span>called from <button class="loc" data-goto='${JSON.stringify({ tab: "map", graph: g.parent })}'>${esc(displayName(G[g.parent] || { name: g.parent }))}</button></span>` : "";
-  const built = g.built_at ? `<span>built at ${loc(g.built_at.file, g.built_at.line)}</span>` : "";
+  const built = g.built_at ? `<span>built at ${loc(g.built_at.file, g.built_at.line)}${g.built_at.inferred ? ` <span class="chip" title="Compiled before the recorder was installed; located from the file that defines its nodes">inferred</span>` : ""}</span>` : "";
   const schema = g.state_schema ? `<span>state <button class="loc" data-goto='${JSON.stringify({ tab: "state", schema: g.state_schema })}'>${esc(M.schemas[g.state_schema]?.name)}</button></span>` : "";
   const kindChip = { main: `<span class="chip acc">entry graph</span>`, subgraph: `<span class="chip">subgraph node</span>`, hidden: `<span class="chip">invoked inside a node</span>`, orphan: `<span class="chip warn">${icon("warn")}not linked</span>` }[g.kind] || "";
   $("#v-map").innerHTML = `
