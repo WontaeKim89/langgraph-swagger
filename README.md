@@ -71,6 +71,22 @@ Useful `build` options:
 | `--quiet-target-logs` | Silence your app's logging while it imports |
 | `--no-chdir` | Do not `chdir` into `--root` before importing (the default does, so `.env` files load) |
 
+## Serve it from your agent's server (`/agent-docs`)
+
+Like FastAPI's `/docs` for HTTP routes, the map can live next to your API:
+
+```python
+from langgraph_swagger.integrations.fastapi import mount_agent_docs
+
+mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent-docs
+```
+
+- `graph` is the compiled graph, or a function that returns it when the graph is built later (for example in a lifespan handler).
+- The map is built from the live graph on the first request (a few seconds) and cached for the process. `?refresh=1` rebuilds; `--reload` restarts it anyway. `/agent-docs/model.json` returns the raw model.
+- Your app's own routes are mapped as entry points, no `--import` needed.
+- It is **off when `ENV`, `APP_ENV`, `ENVIRONMENT` or `STAGE` is `prod`/`production`**, unless you pass `enabled=True`. Use `dependencies=[Depends(your_auth)]` to put it behind your existing auth. The page exposes your agent's internal structure (node names, state fields, prompts, backend paths), so treat it like an admin page.
+- Plain Starlette apps work too. Other options: `path=`, `root=`, `exclude=`.
+
 ## What the page shows
 
 - **Map**: the flow per graph. Node badges count LLM, embedding, tool, HTTP, interrupt and graph calls. Conditional edges carry the branch key, `Command(goto)` edges are drawn thick, and graphs invoked from inside a node hang off it as dashed boxes you can open.
