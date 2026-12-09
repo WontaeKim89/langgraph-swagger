@@ -36,7 +36,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@v10
+    - uses: astral-sh/setup-uv@v10.4.2  # no floating major tag upstream
       with:
         python-version: ${{ inputs.python-version }}
         working-directory: ${{ inputs.working-directory }}
