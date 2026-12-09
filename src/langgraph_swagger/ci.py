@@ -1,7 +1,8 @@
 """``lgs init-ci`` and ``lgs publish``: a team URL for the map (GitHub Actions + Pages).
 
     lgs init-ci [target] [--branch dev]     # write the workflow file, nothing else
-    lgs publish [path] [--branch dev]       # workflow -> PR (or --direct) -> Pages on
+    lgs publish [path] [--branch dev]       # workflow -> PR merged (or --direct) -> Pages
+                                            #   -> wait for the deploy -> print + open the URL
 
 Every push to the branch rebuilds the map and deploys it to
 https://<owner>.github.io/<repo>/. Repos without Pages keep each map as a run artifact.
@@ -10,11 +11,17 @@ https://<owner>.github.io/<repo>/. Repos without Pages keep each map as a run ar
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
+import webbrowser
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from importlib import resources
 from pathlib import Path
 
@@ -23,6 +30,7 @@ from langgraph_swagger.lgs import find_graphs, project_root
 WORKFLOW = ".github/workflows/langgraph-swagger.yml"
 PR_BRANCH = "lgs/publish-map"
 COMMIT_MSG = "ci: publish the langgraph-swagger map on every push"
+WAIT = 600  # seconds to wait for the run + the Pages site
 GITHUB = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
 
 
@@ -251,6 +259,8 @@ def publish(argv: list[str]) -> int:
     p.add_argument(
         "--direct", action="store_true", help="commit to the current branch and push (no PR)"
     )
+    p.add_argument("--no-merge", action="store_true", help="open the PR but leave it unmerged")
+    p.add_argument("--no-open", action="store_true", help="print the URL, do not open a browser")
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     args = p.parse_args(argv)
     try:
@@ -281,6 +291,7 @@ def _publish(args: argparse.Namespace) -> int:
         step = f"commit {WORKFLOW} to {_git(top, 'branch', '--show-current')} and push"
     else:
         step = f"commit {WORKFLOW} on {PR_BRANCH} and open a PR into {branch}"
+        step += "" if args.no_merge else ", then merge it"
     print(
         f"repo    {repo}\n"
         f"graph   {ctx['target']}" + (f"  (in {ctx['workdir']})" if ctx["workdir"] != "." else "")
@@ -293,10 +304,11 @@ def _publish(args: argparse.Namespace) -> int:
         print("lgs: nothing changed")
         return 1
 
-    pr = None
+    pr = sha = None
     if not already:
         if args.direct:
             pushed = _commit_direct(ctx, text)
+            sha = _git(top, "rev-parse", "HEAD")
             print(f"lgs: pushed {WORKFLOW} to {pushed}")
         else:
             pr = _commit_pr(ctx, text, gh)
@@ -314,19 +326,122 @@ def _publish(args: argparse.Namespace) -> int:
             f"Deployment branches -> add {branch}"
         )
     actions = f"https://github.com/{repo}/actions/workflows/langgraph-swagger.yml"
+    since = datetime.now(timezone.utc) - timedelta(seconds=30)  # runner/local clock skew
     if already:
         wf = Path(WORKFLOW).name
         r = _run(["gh", "workflow", "run", wf, "--repo", repo, "--ref", branch])
-        print("lgs: rebuild started" if r.returncode == 0 else "lgs: could not start a rebuild")
+        if r.returncode:
+            raise Fail(f"could not start a rebuild: {(r.stderr or r.stdout).strip()}; {actions}")
+        print("lgs: rebuild started")
     elif pr:
-        print(f"lgs: merge the PR; the merge to {branch} builds and deploys the map")
-    elif _git(top, "branch", "--show-current") == branch:
-        print(f"lgs: the push to {branch} started the first build")
-    else:
+        if args.no_merge:
+            print(f"lgs: merge the PR; the merge to {branch} builds and deploys the map")
+            print(f"runs: {actions}")
+            print(f"map:  {site}" if site else ARTIFACT_NOTE)
+            return 0
+        sha = merge_pr(repo, pr)
+        if not sha:
+            return 0
+        _git(top, "branch", "-D", PR_BRANCH)  # gh skips the local branch with --repo
+        print(f"lgs: merged into {branch}")
+    elif _git(top, "branch", "--show-current") != branch:
         print(f"lgs: the map builds on the next push to {branch}")
-    print(f"runs: {actions}")
-    if site:
-        print(f"map:  {site}")
-    else:
-        print(ARTIFACT_NOTE)
+        print(f"map:  {site}" if site else ARTIFACT_NOTE)
+        return 0
+
+    deadline = time.time() + WAIT
+    run = follow_run(repo, sha, since, deadline)
+    deploy = next((j for j in run["jobs"] if j["name"] == "deploy"), {})
+    if run["conclusion"] != "success":
+        raise Fail(f"run {run['conclusion']}: {run['url']}")
+    if not site or deploy.get("conclusion") != "success":
+        print("lgs: no Pages deploy; the map is the run's langgraph-swagger artifact:")
+        show(run["url"], not args.no_open)
+        return 0
+    started = datetime.fromisoformat(run["createdAt"].replace("Z", "+00:00"))
+    wait_site(site, started, deadline, run["url"])
+    print("lgs: done, the map is live:")
+    show(site, not args.no_open)
     return 0
+
+
+def merge_pr(repo: str, pr: str) -> str | None:
+    """Merge with a method the repo allows. Returns the merge commit, None when it must wait."""
+    allowed = json.loads(
+        _run(["gh", "repo", "view", repo, "--json",
+              "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"]).stdout or "{}"
+    )  # fmt: skip
+    method = next(
+        (m for m, k in (("merge", "mergeCommitAllowed"), ("squash", "squashMergeAllowed"),
+                        ("rebase", "rebaseMergeAllowed")) if allowed.get(k)),
+        "merge",
+    )  # fmt: skip
+    cmd = ["gh", "pr", "merge", pr, "--repo", repo, f"--{method}", "--delete-branch"]
+    r = _run(cmd)
+    if r.returncode:
+        why = ((r.stderr or r.stdout).strip().splitlines() or ["merge refused"])[-1]
+        auto = _run([*cmd[:-1], "--auto"]).returncode == 0
+        then = "auto-merge is on, it deploys once checks pass" if auto else "merge it by hand"
+        print(f"lgs: could not merge now ({why}); {then}: {pr}")
+        return None
+    oid = ["--json", "mergeCommit", "-q", ".mergeCommit.oid"]
+    return _run(["gh", "pr", "view", pr, "--repo", repo, *oid]).stdout.strip() or None
+
+
+def follow_run(repo: str, sha: str | None, since: datetime, deadline: float) -> dict:
+    """Find the workflow run for ``sha`` (or the newest one since ``since``) and wait for it."""
+    actions = f"https://github.com/{repo}/actions/workflows/langgraph-swagger.yml"
+    wf, run = Path(WORKFLOW).name, None
+    while run is None:
+        out = _run(["gh", "run", "list", "--repo", repo, "--workflow", wf, "-L", "10",
+                    "--json", "databaseId,headSha,createdAt"]).stdout  # fmt: skip
+        for r in json.loads(out or "[]"):
+            created = datetime.fromisoformat(r["createdAt"].replace("Z", "+00:00"))
+            if r["headSha"] == sha if sha else created >= since:
+                run = r
+                break
+        else:
+            if time.time() > deadline:
+                raise Fail(f"no workflow run showed up; check {actions}")
+            time.sleep(3)
+    tty, last, t0 = sys.stdout.isatty(), "", time.time()
+    while True:
+        v = json.loads(_must(["gh", "run", "view", str(run["databaseId"]), "--repo", repo,
+                              "--json", "status,conclusion,jobs,url,createdAt"]))  # fmt: skip
+        jobs = ", ".join(f"{j['name']} {j['conclusion'] or j['status']}" for j in v["jobs"])
+        line = f"lgs: run {v['status']}" + (f" ({jobs})" if jobs else "")
+        if tty:
+            print(f"\r\033[K{line}  {int(time.time() - t0)}s", end="", flush=True)
+        elif line != last:
+            print(line, flush=True)
+        last = line
+        if v["status"] == "completed" or time.time() > deadline:
+            print("\n" if tty else "", end="")
+        if v["status"] == "completed":
+            return v
+        if time.time() > deadline:
+            raise Fail(f"timed out after {WAIT // 60} min waiting for the run: {v['url']}")
+        time.sleep(5)
+
+
+def wait_site(site: str, since: datetime, deadline: float, run_url: str) -> None:
+    """Poll the Pages URL until it answers 200 with content built after ``since``."""
+    n = 0
+    while time.time() < deadline:
+        n += 1
+        try:  # the query string skips the CDN cache
+            with urllib.request.urlopen(f"{site}?lgs={int(time.time())}{n}", timeout=10) as r:
+                lm = r.headers.get("Last-Modified")
+                if r.status == 200 and lm and parsedate_to_datetime(lm) >= since:
+                    return
+        except OSError:
+            pass
+        time.sleep(5)
+    raise Fail(f"timed out after {WAIT // 60} min waiting for {site} to update; run: {run_url}")
+
+
+def show(url: str, open_it: bool) -> None:
+    """The URL on its own line (an OSC 8 hyperlink on a terminal), then the browser."""
+    print(f"\033]8;;{url}\033\\{url}\033]8;;\033\\" if sys.stdout.isatty() else url, flush=True)
+    if open_it:
+        webbrowser.open(url)
