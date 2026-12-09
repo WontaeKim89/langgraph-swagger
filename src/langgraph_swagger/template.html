@@ -75,6 +75,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .results .grp { font-size: 11px; font-weight: 700; color: var(--muted); padding: 8px 9px 4px; }
 .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-md); color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-2); }
+.meta-pill a { color: inherit; }
 .meta-pill { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 .nav { background: var(--surface); border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; overflow: auto; min-width: 0; }
@@ -445,7 +446,9 @@ $("#tabs").innerHTML = TABS.map(([id, label, ic, n, isBad]) =>
 $("#tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) go({ tab: b.dataset.tab }); });
 $("#rootName").textContent = M.meta.root;
 $("#metaPill").innerHTML = `${icon("file")}<span class="mono">${esc((M.meta.git || "no git").replace("+dirty", "*"))}</span><span class="num">${esc((M.meta.generated_at || "").slice(5, 16).replace("T", " "))}</span>`;
-$("#metaPill").title = `target ${M.meta.target}\nloaded via ${M.meta.loaded_via}\nlanggraph ${M.meta.langgraph} · langchain-core ${M.meta.langchain_core} · python ${M.meta.python}\nanalysis ${M.meta.analysis_seconds}s`;
+const SRC = M.meta.source;  // set when built in GitHub Actions
+if (SRC) $("#metaPill").innerHTML = `${icon("file")}<a class="mono" href="${esc(SRC.url)}" target="_blank" rel="noopener" title="built from this commit">${esc(SRC.repo)} · ${esc(SRC.branch)} · ${esc(SRC.commit.slice(0, 7))}</a>`;
+$("#metaPill").title = `${SRC ? `built from ${SRC.repo} ${SRC.branch} ${SRC.commit}\n` : ""}target ${M.meta.target}\nloaded via ${M.meta.loaded_via}\nlanggraph ${M.meta.langgraph} · langchain-core ${M.meta.langchain_core} · python ${M.meta.python}\nanalysis ${M.meta.analysis_seconds}s`;
 
 const root = document.documentElement;
 const savedTheme = localStorage.getItem("lgs-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");

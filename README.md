@@ -42,7 +42,8 @@ uv tool install git+https://github.com/WontaeKim89/langgraph-swagger    # or: pi
 Then, in any LangGraph project folder:
 
 ```bash
-lgs
+lgs            # build the map and open it in your browser
+lgs publish    # give your team a URL that updates on every merge (see below)
 ```
 
 `lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
@@ -54,6 +55,48 @@ lgs
 - Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
 
 Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are `langgraph-swagger serve --open` and so on.
+
+## Share it with your team (GitHub Pages)
+
+One command sets up a GitHub Actions workflow that rebuilds the map on every push to your branch and publishes it at `https://<owner>.github.io/<repo>/`:
+
+```bash
+lgs publish                     # in the repo; or: lgs publish ~/code/my-agent
+lgs publish --branch dev        # follow dev instead of the default branch
+```
+
+1. It finds the graph and the GitHub repo, shows what it will do and asks once (`-y` skips the question).
+2. It commits `.github/workflows/langgraph-swagger.yml` on a new branch and opens a PR (`--direct` commits to your current branch and pushes instead). With `gh` logged in it also turns Pages on with Source: GitHub Actions.
+3. Merge the PR. Every push to the branch rebuilds the map; the page header shows the repo, branch and commit it was built from.
+
+Without `gh`, it prints the two steps to do by hand: Settings → Pages → Source: **GitHub Actions**, and (only if importing your graph needs env vars) a repo secret `LGS_ENV`. To only write the workflow file, with no network and no commit, use `lgs init-ci [--branch dev]`.
+
+**Plans.** Pages is free for public repos. A private repo needs a paid plan (Pro, Team or Enterprise), and on Pro and Team the Pages URL is public to anyone who has it; only Enterprise Cloud can restrict it to repo members. Without Pages, every run still keeps the map as the `langgraph-swagger` artifact (Actions → the run → Artifacts, a zip with `index.html`), and the deploy job is allowed to fail.
+
+**No LLM keys.** The build imports your graph but never calls a model. If a module reads settings at import time (`os.environ["OPENAI_API_KEY"]`, a pydantic `Settings()`), put dummy `KEY=value` lines in a repo secret named `LGS_ENV` and uncomment `env-file: ${{ secrets.LGS_ENV }}` in the workflow. They are written to `.env` and exported before the import.
+
+The workflow uses the action in this repo, which you can also call from your own workflow:
+
+```yaml
+- uses: actions/checkout@v7
+- id: map
+  uses: WontaeKim89/langgraph-swagger@v1
+  with:
+    target: app.graph:build_graph   # default: auto-detect, as `lgs` does
+- uses: actions/upload-pages-artifact@v5
+  with:
+    path: ${{ steps.map.outputs.site-dir }}
+```
+
+| Input | Default |
+|---|---|
+| `target` | auto-detect |
+| `working-directory` | `.` (the folder with `pyproject.toml` or `requirements.txt`) |
+| `python-version` | what the project asks for (`.python-version`, `requires-python`), else the runner's 3.12 |
+| `install` | `uv sync --frozen` with a `uv.lock`, else `pip install -e .` or `-r requirements.txt` into `.venv` |
+| `env-file` | none; dotenv text, usually `${{ secrets.LGS_ENV }}` |
+| `exclude` | `tests scripts .venv venv` (space-separated) |
+| `mermaid` | `true`: mermaid.js is inlined, so the page needs no CDN |
 
 ## Install into a project (advanced)
 
