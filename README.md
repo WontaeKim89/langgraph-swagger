@@ -31,19 +31,36 @@ Tracing shows what one request did. This shows everything the code can do, inclu
 
 The package itself has no dependencies. It runs inside your project's environment because it has to import your graph.
 
-## Install
+## Quickstart
 
-Until the first PyPI release, install from GitHub into your project's virtual environment:
+Install once:
+
+```bash
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger    # or: pipx install git+...
+```
+
+Then, in any LangGraph project folder:
+
+```bash
+lgs
+```
+
+`lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
+
+- **Finds the graph without importing anything.** It reads `langgraph.json` if there is one, otherwise it looks for `X = builder.compile()` at module level and functions with no required arguments that return a compiled graph or a `StateGraph`. Names like `create_*graph`, `build_graph`, `get_graph` win, then the graph with the most nodes. The other candidates are printed; pick one with `lgs app.graph:build_graph`.
+- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run` when there is a `uv.lock`, and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
+- **Maps your HTTP entry point** when exactly one FastAPI app (or router) file imports the graph module (`--import` is added for you).
+- **Remembers the choice** in `.langgraph-swagger/build.json`, so the next `lgs` rebuilds the same graph. Pass a target again to change it.
+- Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
+
+Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are `langgraph-swagger serve --open` and so on.
+
+## Install into a project (advanced)
+
+To run it with a specific environment instead, install it there and call `build` directly:
 
 ```bash
 pip install "git+https://github.com/WontaeKim89/langgraph-swagger"
-# or
-uv pip install "git+https://github.com/WontaeKim89/langgraph-swagger"
-```
-
-## Quickstart
-
-```bash
 langgraph-swagger build my_agent.graph:create_graph --root .
 open .langgraph-swagger/index.html        # Linux: xdg-open, Windows: start
 ```

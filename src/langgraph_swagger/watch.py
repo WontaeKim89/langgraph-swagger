@@ -19,6 +19,8 @@ import shlex
 import subprocess
 import time
 
+from langgraph_swagger.cli import build_command
+
 LOCK_FILES = (
     "uv.lock",
     "poetry.lock",
@@ -104,7 +106,7 @@ def check_once(
                 _log(f"setup failed (exit {proc.returncode}); map not rebuilt")
                 return False
 
-    cmd = [spec["python"], "-m", "langgraph_swagger", "build", *spec["argv"]]
+    cmd = build_command(spec)
     t0 = time.time()
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:

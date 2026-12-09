@@ -45,6 +45,21 @@ def _find_state_dir(explicit: str | None) -> str:
     )
 
 
+# Run langgraph_swagger with another interpreter (the project's) even when it is not
+# installed there: put this package's parent on sys.path just long enough to import it.
+_BOOT = (
+    "import sys; p = sys.argv.pop(1); sys.path.insert(0, p); "
+    "import langgraph_swagger.cli as c; sys.path.remove(p); sys.exit(c.main())"
+)
+PKG_PARENT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def build_command(spec: dict) -> list[str]:
+    """Command that rebuilds the map described by a build.json ``spec``."""
+    python = spec["python"] if isinstance(spec["python"], list) else [spec["python"]]
+    return [*python, "-c", _BOOT, spec.get("pkg", PKG_PARENT), "build", *spec["argv"]]
+
+
 def _load(state_dir: str) -> dict:
     from langgraph_swagger.bridge import load_model
 
@@ -93,7 +108,7 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     # how to rebuild later (serve's Re-analyze button, agents after editing code)
     build_argv = _absolute_build_argv(raw_argv, root, state_dir)
     with open(os.path.join(state_dir, "build.json"), "w", encoding="utf-8") as fh:
-        json.dump({"python": sys.executable, "argv": build_argv}, fh, indent=1)
+        json.dump({"python": sys.executable, "pkg": PKG_PARENT, "argv": build_argv}, fh, indent=1)
     for path in extra:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
@@ -216,7 +231,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if os.path.exists(build_file):
         with open(build_file, encoding="utf-8") as fh:
             spec = json.load(fh)
-        rebuild = [spec["python"], "-m", "langgraph_swagger", "build", *spec["argv"]]
+        rebuild = build_command(spec)
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind outside localhost; the bridge writes files", file=sys.stderr)
         return 2
