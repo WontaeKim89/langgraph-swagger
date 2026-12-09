@@ -39,6 +39,8 @@ Install once:
 uv tool install git+https://github.com/WontaeKim89/langgraph-swagger    # or: pipx install git+...
 ```
 
+Update later with `uv tool upgrade langgraph-swagger` (or `pipx upgrade langgraph-swagger`).
+
 Then, in any LangGraph project folder:
 
 ```bash
@@ -63,7 +65,10 @@ One command sets up a GitHub Actions workflow that rebuilds the map on every pus
 ```bash
 lgs publish                     # in the repo; or: lgs publish ~/code/my-agent
 lgs publish --branch dev        # follow dev instead of the default branch
+lgs publish --repo owner/name   # name the GitHub repo yourself (or set LGS_REPO=owner/name)
 ```
+
+The GitHub repo comes from `origin`: `https://github.com/...` (with or without `user@`), `git@github.com:...`, `ssh://...`, and SSH host aliases such as `git@github-work:owner/repo.git`, where `~/.ssh/config` maps the alias to `HostName github.com` (the usual setup for separate personal and work accounts). Aliases are resolved with `ssh -G`, honoring `GIT_SSH_COMMAND` and `core.sshCommand`. Pushes still go through `origin` as is, and every `gh` call names the repo explicitly.
 
 1. It finds the graph and the GitHub repo, shows what it will do and asks once (`-y` skips the question).
 2. It commits `.github/workflows/langgraph-swagger.yml` on a new branch, opens a PR and merges it (`--no-merge` leaves the PR open; `--direct` commits to your current branch and pushes instead; if the workflow is already there it just starts a rebuild). With `gh` logged in it also turns Pages on with Source: GitHub Actions. If branch protection blocks the merge, it turns on auto-merge, prints why and the PR link, and stops.
@@ -268,6 +273,7 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 |---|---|
 | `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
 | Import fails because settings or `.env` are missing | `build` changes into `--root` before importing; set the same environment variables you use to run the app |
+| `lgs publish` says `origin is not a GitHub repo` | `origin` points at a host lgs could not map to github.com (for example an SSH alias missing from `~/.ssh/config`). Check `ssh -G <alias> \| grep ^hostname`, or run `lgs publish --repo owner/name` (or `LGS_REPO=owner/name lgs publish`) |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
 | The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
 | A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |
