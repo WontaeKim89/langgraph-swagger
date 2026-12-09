@@ -80,6 +80,20 @@ def _install_builder_recorder(root: str | None = None) -> None:
     StateGraph.__init__ = __init__
 
 
+def _ci_source() -> dict | None:
+    """Repo, branch and commit the map was built from, when built in GitHub Actions."""
+    repo, sha = os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_SHA")
+    if not (repo and sha):
+        return None
+    server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
+    return {
+        "repo": repo,
+        "branch": os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME"),
+        "commit": sha,
+        "url": f"{server}/{repo}/commit/{sha}",
+    }
+
+
 def load_target(spec: str, root: str, call_args: dict | None = None) -> tuple[Any, str]:
     """Import ``module:attr`` and return a compiled graph."""
     root = os.path.realpath(root)
@@ -511,6 +525,7 @@ class Builder:
             "langgraph": version("langgraph"),
             "langchain_core": version("langchain-core"),
             "version": version("langgraph-swagger") or "dev",
+            "source": _ci_source(),
         }
 
     # ---- graph

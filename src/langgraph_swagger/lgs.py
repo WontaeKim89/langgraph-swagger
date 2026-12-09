@@ -3,6 +3,8 @@
     lgs                       # find the graph, build the map, open it
     lgs app.graph:build_graph # pick the graph yourself (remembered next time)
     lgs serve --open          # any other langgraph-swagger command passes through
+    lgs publish               # team URL: GitHub Actions + Pages, set up end to end
+    lgs init-ci --branch dev  # only write the workflow (no network)
 
 The tool is usually installed globally (``uv tool install`` / ``pipx``), but the
 build must import *your* project, so it is re-run with the project's Python
@@ -319,6 +321,10 @@ def _arg(argv: list[str], flag: str) -> str | None:
 
 def entry(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("init-ci", "publish"):
+        from langgraph_swagger import ci
+
+        return (ci.init_ci if argv[0] == "init-ci" else ci.publish)(argv[1:])
     if argv and (argv[0] in COMMANDS - {"build"} or argv[0] in ("-h", "--help")):
         if argv[0] in ("-h", "--help"):
             print(__doc__)

@@ -1,0 +1,51 @@
+# Written by `lgs init-ci`. Every push to __BRANCH__ rebuilds the langgraph-swagger map and
+# publishes it to GitHub Pages: https://<owner>.github.io/<repo>/
+# No Pages (private repo on the free plan)? Open the run and download the
+# "langgraph-swagger" artifact instead; the deploy job is allowed to fail.
+name: langgraph-swagger
+
+on:
+  push:
+    branches: [__BRANCH__]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: langgraph-swagger
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: map
+        uses: WontaeKim89/langgraph-swagger@v1
+        with:
+          target: "__TARGET__"
+          working-directory: "__WORKDIR__"
+          # Import needs env vars (API keys read at module level)? Put dummy
+          # KEY=value lines in a repo secret named LGS_ENV and uncomment:
+          # env-file: ${{ secrets.LGS_ENV }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: langgraph-swagger
+          path: ${{ steps.map.outputs.site-dir }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ steps.map.outputs.site-dir }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true  # Pages off or unavailable: the artifact above still has the map
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
