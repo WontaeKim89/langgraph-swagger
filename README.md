@@ -43,7 +43,7 @@ Then, in any LangGraph project folder:
 
 ```bash
 lgs            # build the map and open it in your browser
-lgs publish    # give your team a URL that updates on every merge (see below)
+lgs publish    # done: the team URL is live, printed and opened (see below)
 ```
 
 `lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
@@ -66,8 +66,10 @@ lgs publish --branch dev        # follow dev instead of the default branch
 ```
 
 1. It finds the graph and the GitHub repo, shows what it will do and asks once (`-y` skips the question).
-2. It commits `.github/workflows/langgraph-swagger.yml` on a new branch and opens a PR (`--direct` commits to your current branch and pushes instead). With `gh` logged in it also turns Pages on with Source: GitHub Actions.
-3. Merge the PR. Every push to the branch rebuilds the map; the page header shows the repo, branch and commit it was built from.
+2. It commits `.github/workflows/langgraph-swagger.yml` on a new branch, opens a PR and merges it (`--no-merge` leaves the PR open; `--direct` commits to your current branch and pushes instead; if the workflow is already there it just starts a rebuild). With `gh` logged in it also turns Pages on with Source: GitHub Actions. If branch protection blocks the merge, it turns on auto-merge, prints why and the PR link, and stops.
+3. It follows the workflow run, waits (up to 10 minutes) until the Pages URL serves the new build, then prints the URL on its own line and opens it in your browser (`--no-open` only prints it). Without Pages it prints and opens the run instead, where the map is the artifact.
+
+From then on every push to the branch rebuilds the map; the page header shows the repo, branch and commit it was built from.
 
 Without `gh`, it prints the two steps to do by hand: Settings → Pages → Source: **GitHub Actions**, and (only if importing your graph needs env vars) a repo secret `LGS_ENV`. To only write the workflow file, with no network and no commit, use `lgs init-ci [--branch dev]`.
 
