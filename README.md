@@ -1,0 +1,311 @@
+# langgraph-swagger
+
+See your whole LangGraph agent on one page: every node, the state fields it reads and writes, every LLM, tool and HTTP call it makes (with the call chain down to the line), the sub-graphs it runs from inside other nodes, and a report of what the map could not see. It reads your code and the live graph objects. It never calls an LLM.
+
+The same map is available as markdown from the command line, so a coding agent (Claude Code, Cursor, Codex, ...) understands the graph exactly as well as you do while looking at the page.
+
+![The map: flow on the left, the selected node's reads, writes, calls and routes on the right](assets/map.png)
+
+## Why
+
+`graph.get_graph().draw_mermaid()` gives you the skeleton. In a real agent the important parts live somewhere else:
+
+| | `draw_mermaid()` | LangGraph Studio | Tracing (LangSmith, Langfuse) | langgraph-swagger |
+|---|---|---|---|---|
+| Nodes and edges | yes | yes | from runs | yes |
+| State fields each node reads / writes | no | per run | per run | yes, with file:line |
+| LLM / tool / HTTP calls inside a node | no | per run | per run | yes, every call site and its call chain |
+| Sub-graphs invoked from inside a node | no | partly | per run | yes |
+| Where `Command(goto=...)` really goes | no | per run | per run | yes |
+| Branch conditions on edges | no | no | no | yes |
+| Needs a run, an API key or a server | no | yes | yes | no |
+| Says what it could not see | no | no | no | yes (Coverage) |
+
+Tracing shows what one request did. This shows everything the code can do, including paths no request has taken yet. They work well together.
+
+## Requirements
+
+- Python 3.10 or newer (tested on 3.10, 3.12 and 3.13)
+- LangGraph 1.x (tested on 1.0 and 1.2)
+- Developed and tested on macOS. It is pure Python with no native code, so Linux and Windows should work, but they are not tested yet; reports are welcome. The page works in any current browser.
+
+The package itself has no dependencies. It runs inside your project's environment because it has to import your graph.
+
+## Quickstart
+
+Install once:
+
+```bash
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger    # or: pipx install git+...
+```
+
+Then, in any LangGraph project folder:
+
+```bash
+lgs            # build the map and open it in your browser
+lgs publish    # give your team a URL that updates on every merge (see below)
+```
+
+`lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
+
+- **Finds the graph without importing anything.** It reads `langgraph.json` if there is one, otherwise it looks for `X = builder.compile()` at module level and functions with no required arguments that return a compiled graph or a `StateGraph`. Names like `create_*graph`, `build_graph`, `get_graph` win, then the graph with the most nodes. The other candidates are printed; pick one with `lgs app.graph:build_graph`.
+- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run` when there is a `uv.lock`, and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
+- **Maps your HTTP entry point** when exactly one FastAPI app (or router) file imports the graph module (`--import` is added for you).
+- **Remembers the choice** in `.langgraph-swagger/build.json`, so the next `lgs` rebuilds the same graph. Pass a target again to change it.
+- Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
+
+Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are `langgraph-swagger serve --open` and so on.
+
+## Share it with your team (GitHub Pages)
+
+One command sets up a GitHub Actions workflow that rebuilds the map on every push to your branch and publishes it at `https://<owner>.github.io/<repo>/`:
+
+```bash
+lgs publish                     # in the repo; or: lgs publish ~/code/my-agent
+lgs publish --branch dev        # follow dev instead of the default branch
+```
+
+1. It finds the graph and the GitHub repo, shows what it will do and asks once (`-y` skips the question).
+2. It commits `.github/workflows/langgraph-swagger.yml` on a new branch and opens a PR (`--direct` commits to your current branch and pushes instead). With `gh` logged in it also turns Pages on with Source: GitHub Actions.
+3. Merge the PR. Every push to the branch rebuilds the map; the page header shows the repo, branch and commit it was built from.
+
+Without `gh`, it prints the two steps to do by hand: Settings → Pages → Source: **GitHub Actions**, and (only if importing your graph needs env vars) a repo secret `LGS_ENV`. To only write the workflow file, with no network and no commit, use `lgs init-ci [--branch dev]`.
+
+**Plans.** Pages is free for public repos. A private repo needs a paid plan (Pro, Team or Enterprise), and on Pro and Team the Pages URL is public to anyone who has it; only Enterprise Cloud can restrict it to repo members. Without Pages, every run still keeps the map as the `langgraph-swagger` artifact (Actions → the run → Artifacts, a zip with `index.html`), and the deploy job is allowed to fail.
+
+**No LLM keys.** The build imports your graph but never calls a model. If a module reads settings at import time (`os.environ["OPENAI_API_KEY"]`, a pydantic `Settings()`), put dummy `KEY=value` lines in a repo secret named `LGS_ENV` and uncomment `env-file: ${{ secrets.LGS_ENV }}` in the workflow. They are written to `.env` and exported before the import.
+
+The workflow uses the action in this repo, which you can also call from your own workflow:
+
+```yaml
+- uses: actions/checkout@v7
+- id: map
+  uses: WontaeKim89/langgraph-swagger@v1
+  with:
+    target: app.graph:build_graph   # default: auto-detect, as `lgs` does
+- uses: actions/upload-pages-artifact@v5
+  with:
+    path: ${{ steps.map.outputs.site-dir }}
+```
+
+| Input | Default |
+|---|---|
+| `target` | auto-detect |
+| `working-directory` | `.` (the folder with `pyproject.toml` or `requirements.txt`) |
+| `python-version` | what the project asks for (`.python-version`, `requires-python`), else the runner's 3.12 |
+| `install` | `uv sync --frozen` with a `uv.lock`, else `pip install -e .` or `-r requirements.txt` into `.venv` |
+| `env-file` | none; dotenv text, usually `${{ secrets.LGS_ENV }}` |
+| `exclude` | `tests scripts .venv venv` (space-separated) |
+| `mermaid` | `true`: mermaid.js is inlined, so the page needs no CDN |
+
+## Install into a project (advanced)
+
+To run it with a specific environment instead, install it there and call `build` directly:
+
+```bash
+pip install "git+https://github.com/WontaeKim89/langgraph-swagger"
+langgraph-swagger build my_agent.graph:create_graph --root .
+open .langgraph-swagger/index.html        # Linux: xdg-open, Windows: start
+```
+
+`my_agent.graph:create_graph` is `module:attribute`, where the attribute is a compiled graph, a `StateGraph`, or a function with no required arguments that returns one. The map is written to `.langgraph-swagger/` in your project (`model.json`, `index.html`, `build.json`). The folder ignores itself in git.
+
+Try it on the example agent in this repository:
+
+```bash
+git clone https://github.com/WontaeKim89/langgraph-swagger && cd langgraph-swagger
+uv sync
+uv run langgraph-swagger build demo_agent.graph:create_graph --root examples --import demo_agent.api
+uv run langgraph-swagger serve --dir examples/.langgraph-swagger --open
+```
+
+Useful `build` options:
+
+| Option | What it does |
+|---|---|
+| `--import my_app.api` | Also import your API routers, so HTTP routes are mapped to the graph input |
+| `--exclude tests --exclude scripts` | Leave paths out of the coverage sweep |
+| `--dir PATH` | Write the map somewhere else |
+| `--out map.html` / `--json map.json` | Extra copies of the page or the model |
+| `--mermaid-js ./mermaid.min.js` | Inline Mermaid for offline or air-gapped use (the default loads it from a CDN) |
+| `--quiet-target-logs` | Silence your app's logging while it imports |
+| `--no-chdir` | Do not `chdir` into `--root` before importing (the default does, so `.env` files load) |
+
+## Serve it from your agent's server (`/agent-docs`)
+
+Like FastAPI's `/docs` for HTTP routes, the map can live next to your API:
+
+```python
+from langgraph_swagger.integrations.fastapi import mount_agent_docs
+
+mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent-docs
+```
+
+- `graph` is the compiled graph, or a function that returns it when the graph is built later (for example in a lifespan handler).
+- The map is built from the live graph on the first request (a few seconds) and cached for the process. `?refresh=1` rebuilds; `--reload` restarts it anyway. `/agent-docs/model.json` returns the raw model.
+- Your app's own routes are mapped as entry points, no `--import` needed.
+- It is **off when `ENV`, `APP_ENV`, `ENVIRONMENT` or `STAGE` is `prod`/`production`**, unless you pass `enabled=True`. Use `dependencies=[Depends(your_auth)]` to put it behind your existing auth. The page exposes your agent's internal structure (node names, state fields, prompts, backend paths), so treat it like an admin page.
+- Plain Starlette apps work too. Other options: `path=`, `root=`, `exclude=`.
+
+## What the page shows
+
+- **Map**: the flow per graph. Node badges count LLM, embedding, tool, HTTP, interrupt and graph calls. Conditional edges carry the branch key, `Command(goto)` edges are drawn thick, and graphs invoked from inside a node hang off it as dashed boxes you can open.
+- **Node panel**: reads, writes and in-place mutations; every call with model name, `with_structured_output` schema, bound tools and referenced prompts; the call chain down to the line; outgoing routes with the `if` conditions that lead to each one.
+- **State**: every field with type, reducer, default, and the nodes that read and write it.
+- **Tools**: the full description the model sees, arguments, the backend endpoint each tool reaches, and which nodes bind or call it.
+- **LLM calls**: every model and embedding call site in one table.
+- **Entry points**: HTTP routes, the graph call they make and the state fields they set.
+- **Coverage**: what is missing from the map (see below).
+
+Long lists end in a `+N` chip that expands in place. Long descriptions expand on click.
+
+### Keyboard
+
+| Action | macOS | Windows / Linux |
+|---|---|---|
+| Toggle the graph list (left) | `⌘B` | `Ctrl+B` |
+| Toggle the node panel (right) | `⌥⌘B` | `Ctrl+Alt+B` |
+| Hide or show both, so the map takes the full width | `⌘\` | `Ctrl+\` |
+| Search | `/` | `/` |
+| Close search or the Ask box | `Esc` | `Esc` |
+
+## Use it from a coding agent
+
+Every item on the page has a ref, and the CLI prints the same facts the page shows, as markdown:
+
+```bash
+langgraph-swagger show                                 # graphs, totals, coverage
+langgraph-swagger show lgs://graph/main                # flow: nodes, edges, branch conditions
+langgraph-swagger show lgs://node/main#supervisor      # reads, writes, calls, routes
+langgraph-swagger show lgs://field/MainState.final_answer
+langgraph-swagger show lgs://tool/get_quote
+langgraph-swagger find final_answer                    # search
+langgraph-swagger show all > map.md                    # the whole map in one file
+```
+
+This works with any agent that can run a command or read a file.
+
+### Claude Code
+
+```bash
+langgraph-swagger install-claude --hook    # adds .claude/skills/langgraph-swagger and a UserPromptSubmit hook
+langgraph-swagger serve --open
+```
+
+![Ask Claude: the question and the exact context Claude Code will receive](assets/ask-claude.png)
+
+On the page, **Ask Claude** on a node, field, tool or graph opens a box that shows the exact context Claude Code will receive. Sending it appends the question to `.langgraph-swagger/inbox.jsonl`. On your next prompt the hook adds it to the conversation, so "look at what I just sent" is enough. Without the hook, `langgraph-swagger inbox` prints it. If you open `index.html` directly instead of using `serve`, the button copies the ref and the `show` command to paste.
+
+After the agent changes code, **Re-analyze** on the page (or the command saved in `build.json`) rebuilds the map, and open pages show a reload banner.
+
+| Command | What it does |
+|---|---|
+| `build <module:attr>` | Analyze the graph and write the map |
+| `show [summary\|graphs\|llm\|audit\|all\|<ref>\|<name>]` | Print part of the map as markdown |
+| `find <text>` | Search nodes, state fields, tools and calls |
+| `serve [--open] [--port]` | Host the page on localhost with Ask Claude and Re-analyze |
+| `inbox [--peek\|--all\|--hook]` | Read what the page sent |
+| `install-claude [--hook] [--dir]` | Install the Claude Code skill, and optionally the hook |
+| `watch [--branch dev] [--checkout] [--setup CMD]` | Rebuild the map whenever a remote branch moves |
+
+Refs:
+
+```
+lgs://graph/<graph>
+lgs://node/<graph>#<node>
+lgs://field/<StateSchema>.<field>
+lgs://tool/<tool>
+lgs://audit/<section>
+```
+
+## Keep the map current
+
+`watch` follows a branch and rebuilds the map whenever it moves, for example after every merge to `dev`. Give it a checkout that exists only for the map, so it can move that checkout freely:
+
+```bash
+git worktree add --detach ../my-agent-map origin/dev
+langgraph-swagger build my_agent.graph:create_graph --root ../my-agent-map
+langgraph-swagger serve --dir ../my-agent-map/.langgraph-swagger --live &
+langgraph-swagger watch --dir ../my-agent-map/.langgraph-swagger --branch dev --checkout --setup "uv sync --frozen"
+```
+
+Every `--interval` seconds (default 300) it fetches `origin/dev`. When the commit changed it moves the checkout there, runs `--setup` if a lock file or `pyproject.toml` changed, and rebuilds. With `serve --live`, open pages reload by themselves and the header shows which commit the map is from. It refuses to move a checkout that has uncommitted changes. `--once` does a single check, for cron or CI.
+
+## Coverage report
+
+![Coverage: every LLM-like call site in the source, and whether the map reached it](assets/coverage.png)
+
+The map is only useful if it says what it missed. An independent sweep reads every source file and compares it with the analysis:
+
+- **Call sites**: every `.invoke / .ainvoke / .stream / .batch / ...create(...)` in the source and whether the analysis reached it from the graph. Unreached model-like calls are listed first.
+- **Graph definitions**: every `StateGraph(...)` and whether it was mapped, built at runtime but not linked, or never imported.
+- **Unresolved**: calls the analyzer saw but could not classify, and state passed into code it could not follow.
+- **Unreachable nodes**: nodes with no edge, branch or `Command(goto)` leading to them.
+- **State fields**: unused, read but never written, written but never read, or accessed but not declared.
+- Unused tools, route files that were not imported, and call chains cut by `--max-depth`.
+
+## How it works
+
+1. The target is imported. A recorder on `StateGraph.__init__` remembers where each builder is created. Nothing else in your code is patched.
+2. The compiled graph gives nodes, edges, branches and the state schema. Node callables are unwrapped (bound methods, `functools.partial`, `RunnableCallable`, `RunnableBinding`, decorators) to the real function, so subclass overrides resolve correctly.
+3. Each node function is walked as an AST with abstract values: "this is the state", "this is a chat model bound to these tools", "this is the string `/api/quote`". Names are looked up against the live function (locals, closure cells, globals, function-local imports), and calls into project code are followed with memoisation.
+4. Patterns covered: LLM wrappers that hold a chat model, LCEL pipes, `bind_tools` / `with_structured_output` chains, dict registries of executors, closures and `RunnableLambda` wrappers around sub-graphs, lazy module singletons (`_x = None`, built later under `global _x`), instances of classes never seen alive (constructor arguments flow into `self.attr`), callbacks handed to `asyncio.to_thread` / `run_in_executor`, `httpx` / `requests` clients with `base_url`, raw OpenAI / Anthropic SDK clients, recursion, `interrupt()`, `Command`, `Send`.
+
+`examples/demo_agent` uses every one of these patterns.
+
+## Privacy and security
+
+- No LLM is called and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
+- `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph.
+- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins.
+- The Claude Code hook only reads a local file. It does not call any model or service.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
+| Import fails because settings or `.env` are missing | `build` changes into `--root` before importing; set the same environment variables you use to run the app |
+| `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
+| The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
+| A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |
+| Huge graph is hard to read | `⌘\` / `Ctrl+\` hides both sidebars; "Actual size" plus scrolling keeps text legible |
+
+## Limits
+
+- It is static analysis over live objects. Paths chosen purely by runtime data (a tool name read from a database, `getattr(obj, name)` with a computed name) show up as dispatch over the known candidates or as unresolved, not as one answer.
+- A branch that returns a value read from state is shown as "any mapped destination, decided by `state.<field>`".
+- The functional API (`@entrypoint`) and graphs without a `StateGraph` builder fall back to `get_graph()` structure only.
+
+## Contributing
+
+Issues and pull requests are welcome, especially new code patterns the analyzer misses (a minimal example in `examples/demo_agent` is the best bug report).
+
+```bash
+uv sync
+uv run ruff check src examples
+uv run ruff format src examples
+uv run langgraph-swagger build demo_agent.graph:create_graph --root examples --import demo_agent.api
+```
+
+Repository layout:
+
+```
+src/langgraph_swagger/
+  analyzer.py      abstract interpretation of functions
+  model.py         graphs, nodes, edges, schemas, tools, entry points
+  audit.py         independent source sweep and coverage checks
+  views.py         markdown views behind `show`, `find` and Ask Claude
+  bridge.py        `serve`, the inbox and the Claude Code hook payload
+  watch.py         follow a branch and rebuild
+  render.py        HTML output
+  template.html    the page
+  cli.py           commands
+  claude_skill.md  skill installed by `install-claude`
+examples/demo_agent/  an agent that uses every supported pattern
+assets/               screenshots for this README
+```
+
+## License
+
+MIT

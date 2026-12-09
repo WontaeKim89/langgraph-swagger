@@ -1,0 +1,97 @@
+name: langgraph-swagger
+description: Build the langgraph-swagger map (one self-contained HTML page) of the LangGraph project in this repo.
+author: Wontae Kim
+branding:
+  icon: git-branch
+  color: blue
+
+inputs:
+  target:
+    description: "Graph to map, as module:attr (e.g. app.graph:build_graph). Empty = auto-detect."
+    default: ""
+  working-directory:
+    description: "Project directory inside the repo (where pyproject.toml / requirements.txt live)."
+    default: "."
+  python-version:
+    description: "Python version. Empty = what the project asks for (.python-version / requires-python), else the runner's 3.12."
+    default: ""
+  install:
+    description: "Command that installs the project into .venv. Empty = `uv sync --frozen` if uv.lock, else `pip install -e .` or `-r requirements.txt` into .venv."
+    default: ""
+  env-file:
+    description: "dotenv text written to .env (and exported) before the graph is imported. Pass a secret, e.g. secrets.LGS_ENV. Dummy values are fine; no LLM is called."
+    default: ""
+  exclude:
+    description: "Space-separated path prefixes to skip in the audit. Empty = tests scripts .venv venv."
+    default: ""
+  mermaid:
+    description: "Inline mermaid.js into the page so it renders with no CDN. 'true' or 'false'."
+    default: "true"
+
+outputs:
+  site-dir:
+    description: "Directory holding index.html (plus model.json), ready for upload-pages-artifact."
+    value: ${{ steps.build.outputs.site-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.2  # no floating major tag upstream
+      with:
+        python-version: ${{ inputs.python-version }}
+        working-directory: ${{ inputs.working-directory }}
+        enable-cache: "false"
+
+    - name: Write .env
+      if: inputs.env-file != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LGS_ENV_TEXT: ${{ inputs.env-file }}
+      run: printf '%s\n' "$LGS_ENV_TEXT" > .env
+
+    - name: Install project
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LGS_INSTALL: ${{ inputs.install }}
+      run: |
+        set -euo pipefail
+        if [ -n "$LGS_INSTALL" ]; then
+          bash -c "$LGS_INSTALL"
+        elif [ -f uv.lock ]; then
+          uv sync --frozen
+        elif [ -f pyproject.toml ] || [ -f setup.py ]; then
+          uv venv && uv pip install --python .venv -e .
+        elif [ -f requirements.txt ]; then
+          uv venv && uv pip install --python .venv -r requirements.txt
+        else
+          echo "::error::no uv.lock, pyproject.toml or requirements.txt; set the install input"
+          exit 1
+        fi
+
+    - name: Build map
+      id: build
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LGS_TARGET: ${{ inputs.target }}
+        LGS_EXCLUDE: ${{ inputs.exclude }}
+        LGS_MERMAID: ${{ inputs.mermaid }}
+        # ponytail: pinned to the major the page's CDN fallback uses; bump with template.html
+        MERMAID_URL: https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js
+      run: |
+        set -euo pipefail
+        if [ -f .env ]; then set -a; . ./.env; set +a; fi
+        site="$RUNNER_TEMP/langgraph-swagger-site"
+        args=(--no-open --dir "$site")
+        [ -n "$LGS_TARGET" ] && args=("$LGS_TARGET" "${args[@]}")
+        for e in $LGS_EXCLUDE; do args+=(--exclude "$e"); done
+        if [ "$LGS_MERMAID" = "true" ]; then
+          curl -fsSL "$MERMAID_URL" -o "$RUNNER_TEMP/mermaid.min.js"
+          args+=(--mermaid-js "$RUNNER_TEMP/mermaid.min.js")
+        fi
+        # the launcher is stdlib-only; it re-runs the build with the project's .venv
+        PYTHONPATH="$GITHUB_ACTION_PATH/src" uv run --no-project python -m langgraph_swagger.lgs "${args[@]}"
+        rm -f "$site/build.json" "$site/.gitignore"  # runner paths, not for publishing
+        echo "site-dir=$site" >> "$GITHUB_OUTPUT"

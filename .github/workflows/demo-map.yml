@@ -1,0 +1,29 @@
+# Runs this repo's own action on examples/demo_agent, the way a team repo would.
+# The repo is private, so the map is kept as the "langgraph-swagger" run artifact.
+name: demo-map
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: map
+        uses: ./
+        with:
+          target: demo_agent.graph:create_graph
+          working-directory: examples
+          install: uv sync --frozen  # the project (and its uv.lock) is the repo root
+          env-file: OPENAI_API_KEY=dummy-not-used
+      - uses: actions/upload-artifact@v7
+        with:
+          name: langgraph-swagger
+          path: ${{ steps.map.outputs.site-dir }}

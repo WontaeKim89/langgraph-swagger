@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__LGS_TITLE__</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root {
+  --body: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", system-ui, "Noto Sans KR", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, "Pretendard Variable", monospace;
+  --bg: #F4F6FA; --surface: #FFFFFF; --surface-2: #EEF2F8; --line: #DDE3EE; --line-2: #C9D2E3;
+  --ink: #0F1A2E; --muted: #55617A; --accent: #2557D6; --accent-ink: #1D47B3; --on-accent: #FFFFFF; --tint: #E8EEFC;
+  --ok: #12805C; --warn: #A15C00; --bad: #C2332B; --ok-bg: #E4F4EE; --warn-bg: #FBF0DF; --bad-bg: #FBE7E5;
+  /* event categories — kept apart from the ok/warn/bad state colours */
+  --k-llm: #2557D6; --k-llm-bg: #E8EEFC;
+  --k-tool: #0B7A6B; --k-tool-bg: #DFF3EF;
+  --k-http: #9A4A12; --k-http-bg: #F8EADF;
+  --k-hitl: #B0306E; --k-hitl-bg: #F9E4EE;
+  --k-sub: #4E5A73; --k-sub-bg: #E8EBF2;
+  --k-emb: #087489; --k-emb-bg: #DDF1F5;
+  --scrim: rgba(10, 16, 32, .42);
+  --e1: 0 1px 2px rgba(15, 26, 46, .06); --e2: 0 6px 20px -6px rgba(15, 26, 46, .16); --e3: 0 24px 64px -12px rgba(15, 26, 46, .32);
+  --r-sm: 6px; --r-md: 9px; --r-lg: 12px; --gap: 14px;
+  --t-fast: 160ms; --ease: cubic-bezier(.2, .7, .2, 1);
+}
+:root[data-theme="dark"] {
+  --bg: #0B1020; --surface: #121829; --surface-2: #192036; --line: #263049; --line-2: #34405E;
+  --ink: #E6EBF5; --muted: #9AA6BD; --accent: #5B9CFF; --accent-ink: #8AB8FF; --on-accent: #06101F; --tint: #15264A;
+  --ok: #3CCB91; --warn: #F0B04A; --bad: #FF7A70; --ok-bg: #10291F; --warn-bg: #2D2110; --bad-bg: #331616;
+  --k-llm: #7DB0FF; --k-llm-bg: #15264A; --k-tool: #4FD1BC; --k-tool-bg: #0E2A27;
+  --k-http: #F2A36B; --k-http-bg: #2E1D10; --k-hitl: #F28BBE; --k-hitl-bg: #301427;
+  --k-sub: #AAB5CC; --k-sub-bg: #1E2638; --k-emb: #5CCFE6; --k-emb-bg: #0D2730;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--body); font-size: 13px; line-height: 1.5; color: var(--ink); background: var(--bg); letter-spacing: -0.005em; -webkit-font-smoothing: antialiased; }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+
+.app { display: grid; grid-template-columns: 248px 1fr; grid-template-rows: 52px 1fr; height: 100vh; transition: grid-template-columns var(--t-fast) var(--ease); }
+.app.nav-collapsed { grid-template-columns: 0 1fr; }
+.app.nav-collapsed .nav { visibility: hidden; }
+.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; letter-spacing: -0.02em; white-space: nowrap; }
+.brand-mark { width: 26px; height: 26px; border-radius: 7px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.brand-mark svg.i { width: 15px; height: 15px; }
+.brand small { font-weight: 600; color: var(--muted); font-size: 12px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.tabs { display: flex; gap: 2px; height: 100%; }
+.tab { background: none; border: 0; padding: 0 9px; height: 100%; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab .cnt { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.tab .cnt.bad { background: var(--bad-bg); color: var(--bad); }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.tabs { overflow: hidden; min-width: 0; }
+@media (max-width: 1500px) { .meta-pill .num { display: none; } .brand small { display: none; } }
+@media (max-width: 1800px) { .brand small { display: none; } .meta-pill .num { display: none; } #rebuildBtn .lbl { display: none; } #rebuildBtn { padding: 0 9px; } .search { width: 220px; } }
+.ttable td:nth-child(4), .ttable td:nth-child(5) { min-width: 190px; }
+.ttable td:nth-child(4) .mono, .ttable td:nth-child(5) .mono { word-break: normal; overflow-wrap: anywhere; }
+.clamp-hint { white-space: nowrap; }
+@media (max-width: 1700px) { .tab svg.i { display: none; } }
+.searchbox { position: relative; }
+.search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; width: 260px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); color: var(--muted); }
+.search input { border: 0; background: none; outline: none; font: inherit; color: var(--ink); flex: 1; min-width: 0; }
+.results { position: absolute; top: 38px; right: 0; width: 420px; max-height: 420px; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); z-index: 30; padding: 6px; display: none; }
+.results.open { display: block; }
+.results button { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: var(--r-sm); }
+.results button:hover, .results button.sel { background: var(--surface-2); }
+.results .grp { font-size: 11px; font-weight: 700; color: var(--muted); padding: 8px 9px 4px; }
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-md); color: var(--muted); }
+.icon-btn:hover { color: var(--ink); background: var(--surface-2); }
+.meta-pill a { color: inherit; }
+.meta-pill { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.nav { background: var(--surface); border-right: 1px solid var(--line); padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; overflow: auto; min-width: 0; }
+.nav-label { font-size: 11px; font-weight: 700; color: var(--muted); padding: 10px 8px 4px; }
+.nav-item { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; column-gap: 9px; padding: 7px 8px; border-radius: var(--r-md); border: 0; background: none; text-align: left; color: var(--muted); width: 100%; }
+.nav-item:hover { background: var(--surface-2); color: var(--ink); }
+.nav-item[aria-current="true"] { background: var(--tint); color: var(--accent-ink); }
+.nav-item .nm { font-weight: 650; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.nav-item .sub { grid-column: 2 / -1; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-item .badge { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.nav-item[aria-current="true"] .badge { background: var(--accent); color: var(--on-accent); }
+.totals { display: grid; gap: 2px; padding: 0 2px; }
+.totals button { display: grid; grid-template-columns: 76px 30px 1fr; white-space: nowrap; align-items: center; gap: 6px; border: 0; background: none; padding: 5px 6px; border-radius: var(--r-sm); text-align: left; color: var(--muted); font-size: 12px; }
+.totals button:hover { background: var(--surface-2); color: var(--ink); }
+.totals b { color: var(--ink); font-size: 13px; text-align: right; }
+.nav-card { margin-top: auto; padding: 12px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); display: grid; gap: 6px; font-size: 12px; }
+.nav-card strong { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.nav-card .row { display: flex; justify-content: space-between; color: var(--muted); border: 0; background: none; padding: 2px 0; width: 100%; }
+.nav-card .row:hover { color: var(--ink); }
+.nav-card .row b { color: var(--ink); }
+.nav-card .row b.bad { color: var(--bad); }
+
+.main { overflow: hidden; display: flex; flex-direction: column; gap: var(--gap); padding: 16px 20px; min-width: 0; }
+.view { display: none; flex-direction: column; gap: var(--gap); min-height: 0; flex: 1; }
+.view.on { display: flex; }
+.head { display: flex; align-items: flex-end; gap: 14px; min-width: 0; }
+.head h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.025em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.head-actions { margin-left: auto; display: flex; gap: 8px; flex: none; }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: var(--r-md); font-size: 12.5px; font-weight: 700; border: 1px solid var(--line); background: var(--surface); }
+.btn:hover { background: var(--surface-2); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: var(--accent-ink); }
+
+.kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px 12px; box-shadow: var(--e1); display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; }
+.kpi .lab { font-size: 12px; font-weight: 600; color: var(--muted); }
+.kpi .val { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.kpi .ico { grid-row: 1 / 3; grid-column: 2; width: 32px; height: 32px; border-radius: var(--r-md); display: grid; place-items: center; }
+
+.grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(380px, 1fr); gap: var(--gap); transition: grid-template-columns var(--t-fast) var(--ease); }
+.grid.detail-collapsed { grid-template-columns: minmax(0, 1fr) 0; gap: 0; }
+.grid.detail-collapsed > .panel:last-child { visibility: hidden; border: 0; }
+.kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--muted); background: var(--surface); }
+.more { border: 1px dashed var(--line-2); background: var(--surface); color: var(--accent-ink); font-weight: 700; cursor: pointer; }
+.more:hover { border-color: var(--accent); }
+.extra { display: none; }
+.expanded > .extra { display: inline-flex; }
+.stack { display: grid; gap: 2px; justify-items: start; }
+.stack .more { margin-top: 3px; }
+.expanded > div.extra { display: block; }
+.clamp { cursor: pointer; }
+.clamp.open { display: block; -webkit-line-clamp: unset; max-width: 560px; white-space: pre-wrap; }
+.clamp:not(.open)::after { content: ""; }
+.doc-full { white-space: pre-wrap; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent-ink); font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.ask { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); font-size: 11.5px; font-weight: 700; color: var(--accent-ink); }
+.ask:hover { border-color: var(--accent); background: var(--tint); }
+.ask.icon-only { width: 26px; padding: 0; justify-content: center; }
+.banner { display: none; align-items: center; gap: 10px; padding: 8px 12px; border-radius: var(--r-md); background: var(--tint); color: var(--accent-ink); font-weight: 650; font-size: 12.5px; }
+.banner.on { display: flex; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); backdrop-filter: blur(2px); display: none; place-items: center; z-index: 60; }
+.scrim.on { display: grid; }
+.modal { width: min(720px, 92vw); max-height: 86vh; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); overflow: hidden; }
+.modal-h { display: flex; align-items: center; gap: 9px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.modal-h h2 { margin: 0; font-size: 15px; }
+.modal-b { padding: 14px 16px; display: grid; gap: 10px; overflow: auto; }
+.modal-b label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.modal-b input { height: 38px; border: 1px solid var(--line); border-radius: var(--r-md); padding: 0 12px; font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); }
+.modal-b input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.modal-b pre { margin: 0; max-height: 300px; overflow: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; color: var(--ink); }
+.modal-f { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e1); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.panel-h { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 46px; }
+.panel-h h2 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; }
+.panel-h .act { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+.scroll { overflow: auto; flex: 1; min-height: 0; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 18px; height: 0; border-top: 2px solid var(--muted); display: inline-block; }
+.legend i.dash { border-top-style: dashed; }
+.legend i.thick { border-top-width: 3px; border-color: var(--k-hitl); }
+
+#diagram { padding: 16px; min-height: 100%; display: grid; place-items: start center; }
+#diagram svg { max-width: none !important; height: auto; }
+#diagram.fit svg { max-width: 100% !important; height: auto !important; }
+#diagram .node { cursor: pointer; }
+#diagram .node.sel rect, #diagram .node.sel polygon, #diagram .node.sel path { stroke: var(--accent) !important; stroke-width: 3px !important; }
+.diagram-error { color: var(--bad); padding: 20px; font-family: var(--mono); white-space: pre-wrap; }
+
+/* chips */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: var(--surface-2); color: var(--muted); border: 1px solid transparent; white-space: nowrap; }
+.chip svg.i { width: 12px; height: 12px; }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.bad { background: var(--bad-bg); color: var(--bad); }
+.chip.acc { background: var(--tint); color: var(--accent-ink); }
+.chip.field { font-family: var(--mono); font-size: 11.5px; font-weight: 600; background: var(--surface); border-color: var(--line); color: var(--ink); cursor: pointer; }
+.chip.field:hover { border-color: var(--accent); }
+.chip.field.w { border-color: color-mix(in oklch, var(--ok) 50%, var(--line)); }
+.chip.field.m { border-color: color-mix(in oklch, var(--warn) 55%, var(--line)); background: var(--warn-bg); }
+.k-llm { background: var(--k-llm-bg); color: var(--k-llm); }
+.k-tool { background: var(--k-tool-bg); color: var(--k-tool); }
+.k-http { background: var(--k-http-bg); color: var(--k-http); }
+.k-interrupt { background: var(--k-hitl-bg); color: var(--k-hitl); }
+.k-subgraph, .k-dispatch, .k-command, .k-send { background: var(--k-sub-bg); color: var(--k-sub); }
+.k-embedding { background: var(--k-emb-bg); color: var(--k-emb); }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+
+/* detail */
+.detail { padding: 4px 0 14px; }
+.sec { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.sec:last-child { border-bottom: 0; }
+.sec h3 { margin: 0 0 7px; font-size: 12px; font-weight: 700; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.sec h3 .n { font-weight: 700; color: var(--ink); }
+.fn { display: grid; gap: 3px; }
+.fn .q { font-family: var(--mono); font-size: 12.5px; font-weight: 600; word-break: break-all; }
+.loc { font-family: var(--mono); font-size: 11.5px; color: var(--accent-ink); background: none; border: 0; padding: 0; text-align: left; cursor: copy; }
+.loc:hover { text-decoration: underline; }
+.ev { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; padding: 8px 0; border-top: 1px dashed transparent; }
+.ev + .ev { border-top: 1px solid var(--line); }
+.ev .lbl { font-family: var(--mono); font-size: 12px; font-weight: 600; word-break: break-all; }
+.ev .ex { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; color: var(--muted); }
+.ev .ex b { color: var(--ink); font-weight: 600; }
+.ev details { grid-column: 2; font-size: 11.5px; color: var(--muted); }
+.ev summary { cursor: pointer; }
+.ev ol { margin: 4px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 11px; }
+.route { padding: 7px 0; display: grid; gap: 3px; }
+.route + .route { border-top: 1px solid var(--line); }
+.route .to { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.route ul { margin: 0; padding-left: 16px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.empty { display: grid; place-items: center; gap: 10px; padding: 40px 20px; text-align: center; color: var(--muted); }
+.empty svg.i { width: 30px; height: 30px; color: var(--line-2); }
+.callout { margin: 0; padding: 9px 11px; border-radius: var(--r-md); background: var(--surface-2); font-size: 12px; color: var(--muted); display: flex; gap: 8px; }
+.callout.warn { background: var(--warn-bg); color: var(--warn); }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { position: sticky; top: 0; z-index: 1; background: var(--surface-2); text-align: left; font-size: 12px; font-weight: 700; color: var(--muted); padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:hover td { background: color-mix(in oklch, var(--surface-2) 55%, transparent); }
+td .mono { word-break: break-all; }
+.clamp { max-width: 440px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.clamp-hint { font-size: 11px; color: var(--accent-ink); font-weight: 650; }
+.ftable td:first-child { min-width: 210px; }
+.ftable td:first-child > .mono { word-break: normal; white-space: nowrap; }
+.ftable td:nth-child(2) { max-width: 240px; word-break: break-word; }
+.ftable td:nth-child(5), .ftable td:nth-child(6) { min-width: 200px; }
+.ftable .chips { gap: 4px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); flex-wrap: wrap; }
+.seg button { border: 0; background: none; padding: 4px 10px; border-radius: var(--r-sm); font-size: 12px; font-weight: 650; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--e1); }
+.filter { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); width: 240px; }
+.filter input { border: 0; outline: none; background: none; font: inherit; color: var(--ink); width: 100%; }
+
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translate(-50%, 12px); opacity: 0; background: var(--ink); color: var(--surface); padding: 8px 14px; border-radius: var(--r-md); font-size: 12.5px; box-shadow: var(--e3); transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); pointer-events: none; z-index: 50; }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (max-width: 1180px) { .kpis { grid-template-columns: repeat(3, 1fr); } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.2 7.3 10.8 16M15.8 7.3 13.2 16M8.5 6h7"/></symbol>
+  <symbol id="i-llm" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 10h4v4h-4z"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="i-http" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-hitl" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/><path d="M17.5 4.5 20 2"/></symbol>
+  <symbol id="i-sub" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-emb" viewBox="0 0 24 24"><path d="M4 4h4M4 4v4M20 20h-4M20 20v-4"/><circle cx="12" cy="12" r="3"/><path d="M6 6l3.8 3.8M18 18l-3.8-3.8"/></symbol>
+  <symbol id="i-state" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></symbol>
+  <symbol id="i-audit" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-entry" viewBox="0 0 24 24"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M14 4h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-side" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-read" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4V5z"/><path d="M8 9h8M8 12h5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><span class="brand-mark"><svg class="i"><use href="#i-graph"/></svg></span>langgraph-swagger <small id="rootName"></small></div>
+    <nav class="tabs" role="tablist" aria-label="Views" id="tabs"></nav>
+    <div class="top-actions">
+      <div class="searchbox">
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" placeholder="Search nodes, state fields, tools  ( / )" autocomplete="off" aria-label="Search"></label>
+        <div class="results" id="results" role="listbox"></div>
+      </div>
+      <span class="meta-pill" id="metaPill"></span>
+      <button class="btn" id="rebuildBtn" hidden title="Re-run the analysis on the current code"><svg class="i"><use href="#i-route"/></svg><span class="lbl">Re-analyze</span></button>
+      <button class="icon-btn" id="navBtn" title="Toggle left sidebar" aria-label="Toggle left sidebar"><svg class="i"><use href="#i-side"/></svg></button>
+      <button class="icon-btn" id="detailBtn" title="Toggle node panel" aria-label="Toggle node panel"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button>
+      <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"><svg class="i"><use href="#i-moon"/></svg></button>
+    </div>
+  </header>
+
+  <aside class="nav" id="nav" aria-label="Graphs"></aside>
+
+  <main class="main">
+    <div class="banner" id="banner" role="status"><svg class="i"><use href="#i-route"/></svg><span>The map was rebuilt from new code.</span><button class="btn btn-primary" onclick="location.reload()">Reload</button></div>
+    <section class="view" id="v-map" role="tabpanel"></section>
+    <section class="view" id="v-state" role="tabpanel"></section>
+    <section class="view" id="v-tools" role="tabpanel"></section>
+    <section class="view" id="v-llm" role="tabpanel"></section>
+    <section class="view" id="v-entry" role="tabpanel"></section>
+    <section class="view" id="v-audit" role="tabpanel"></section>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="scrim" id="askScrim" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="askTitle">
+    <div class="modal-h"><svg class="i"><use href="#i-prompt"/></svg><h2 id="askTitle">Ask Claude Code</h2><span class="mono muted" id="askRef"></span>
+      <button class="icon-btn" style="margin-left:auto" onclick="closeAsk()" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="modal-b">
+      <label for="askQ">Question</label>
+      <input id="askQ" autocomplete="off" placeholder="e.g. Why does this node write final_response, and where is it read next?">
+      <label>Context Claude Code receives (same as <span class="mono">langgraph-swagger show</span>)</label>
+      <pre id="askCtx">loading…</pre>
+    </div>
+    <div class="modal-f"><span class="muted" id="askHint" style="margin-right:auto;align-self:center;font-size:12px"></span>
+      <button class="btn" onclick="closeAsk()">Cancel</button><button class="btn btn-primary" id="askSend">Send to Claude Code</button></div>
+  </div>
+</div>
+
+<!--__MERMAID__-->
+<script>
+const M = /*__LGS_DATA__*/null;
+const BR = /*__BRIDGE__*/null;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const icon = (n, cls = "i") => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
+const KIND = { llm: ["LLM", "llm"], tool: ["Tool", "tool"], http: ["HTTP", "http"], interrupt: ["HITL", "hitl"],
+  subgraph: ["Graph", "sub"], dispatch: ["Dispatch", "route"], command: ["Goto", "route"], send: ["Send", "route"], embedding: ["Embed", "emb"] };
+const kchip = (k, n) => `<span class="chip k-${k}">${icon(KIND[k]?.[1] || "graph")}${KIND[k]?.[0] || k}${n != null ? ` <span class="num">${n}</span>` : ""}</span>`;
+const S = { tab: "map", graph: M.graphs[0]?.id, node: null, auditSeg: "sites", schema: null, zoomFit: true };
+const G = Object.fromEntries(M.graphs.map(g => [g.id, g]));
+const short = (id) => { const p = String(id).split("."); return p.length > 2 ? p.slice(-2).join(".") : id; };
+const displayName = (g) => {
+  if (g.kind === "main") return "main";
+  const p = String(g.name || g.id).split(/[./]/).filter(Boolean);
+  let last = p.pop() || String(g.id);
+  while (p.length && (last.startsWith("_") || /^(graph|compiled|app|workflow)$/.test(last))) last = p.pop();
+  return last;
+};
+const count = (g, k) => g.nodes.reduce((a, n) => a + (n.events || []).filter(e => e.kind === k).length, 0);
+const loc = (f, l) => f ? `<button class="loc" data-copy="${esc(f)}:${l ?? ""}" title="Copy path">${esc(f)}${l ? ":" + l : ""}</button>` : "";
+
+/* refs: the address of an item, shared with `langgraph-swagger show <ref>` */
+const refGraph = (g) => `lgs://graph/${displayName(g)}`;
+const refNode = (g, n) => `lgs://node/${displayName(g)}#${n.name}`;
+const refField = (schemaName, f) => `lgs://field/${schemaName}.${f}`;
+const refTool = (t) => `lgs://tool/${t}`;
+function askBtn(ref, small) {
+  const label = BR.enabled ? "Ask Claude" : "Copy for Claude";
+  const ic = BR.enabled ? "prompt" : "file";
+  return `<button class="ask ${small ? "icon-only" : ""}" data-ask="${esc(ref)}" title="${BR.enabled ? "Send this item and a question to Claude Code" : "Copy a ref Claude Code can open with `langgraph-swagger show`"}">${icon(ic)}${small ? "" : label}</button>`;
+}
+/* first `limit` items, the rest behind a "+N" chip that expands in place */
+function moreChips(items, limit, render, cls = "chips") {
+  if (!items || !items.length) return `<span class="muted">—</span>`;
+  const head = items.slice(0, limit).map(render).join("");
+  const tail = items.slice(limit);
+  if (!tail.length) return `<div class="${cls}">${head}</div>`;
+  const hidden = tail.map(x => render(x).replace(/^<(\w+) class="/, '<$1 class="extra ').replace(/^<(\w+)(?![^>]*class=)/, '<$1 class="extra"')).join("");
+  return `<div class="${cls}">${head}${hidden}<button class="chip more" data-more title="Show all ${items.length}">+${tail.length}</button></div>`;
+}
+document.addEventListener("click", (e) => {
+  const more = e.target.closest("[data-more]");
+  if (more) { const box = more.parentElement; box.classList.toggle("expanded"); more.textContent = box.classList.contains("expanded") ? "less" : `+${box.querySelectorAll(".extra").length}`; return; }
+  const clamp = e.target.closest(".clamp");
+  if (clamp && !e.target.closest("button")) { clamp.classList.toggle("open"); return; }
+  const ask = e.target.closest("[data-ask]");
+  if (ask) { e.stopPropagation(); openAsk(ask.dataset.ask); }
+});
+
+/* Ask Claude: page -> local serve -> .langgraph-swagger/inbox.jsonl -> Claude Code hook */
+let askRefNow = null;
+async function openAsk(ref) {
+  if (!BR.enabled) {
+    const text = `[langgraph-swagger] ${ref}\nRun: langgraph-swagger show ${ref}\nQuestion: `;
+    navigator.clipboard?.writeText(text);
+    toast("Copied. Paste into Claude Code and add your question.");
+    return;
+  }
+  askRefNow = ref;
+  $("#askRef").textContent = ref; $("#askQ").value = ""; $("#askCtx").textContent = "loading…";
+  $("#askHint").textContent = "Arrives on your next prompt in Claude Code.";
+  $("#askScrim").classList.add("on"); $("#askScrim").setAttribute("aria-hidden", "false");
+  setTimeout(() => $("#askQ").focus(), 30);
+  try { const r = await fetch(`/api/show?ref=${encodeURIComponent(ref)}`); $("#askCtx").textContent = (await r.json()).markdown; }
+  catch { $("#askCtx").textContent = "(could not load context)"; }
+}
+function closeAsk() { $("#askScrim")?.classList.remove("on"); $("#askScrim")?.setAttribute("aria-hidden", "true"); askRefNow = null; }
+async function sendAsk() {
+  if (!askRefNow) return;
+  const btn = $("#askSend"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ref: askRefNow, question: $("#askQ").value }) });
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    closeAsk(); toast("Sent. Ask anything in Claude Code and it will see this item.");
+  } catch (err) { $("#askHint").textContent = `Not sent: ${err.message}. Is langgraph-swagger serve still running?`; }
+  finally { btn.disabled = false; }
+}
+$("#askSend").onclick = sendAsk;
+$("#askQ").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendAsk(); } });
+$("#askScrim").addEventListener("click", e => { if (e.target.id === "askScrim") closeAsk(); });
+
+if (BR.enabled) {
+  if (BR.rebuild) {
+    const rb = $("#rebuildBtn"); rb.hidden = false;
+    rb.onclick = async () => {
+      rb.disabled = true; rb.lastChild.textContent = "Analyzing…";
+      try { const r = await fetch("/api/rebuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        const j = await r.json(); if (!j.ok) throw new Error(j.log || "failed"); location.reload(); }
+      catch (err) { toast("Re-analyze failed. See the terminal running serve."); console.error(err); rb.disabled = false; rb.lastChild.textContent = "Re-analyze"; }
+    };
+  }
+  // Rebuilt map: live mode reloads (state is in the URL hash, so the view is kept);
+  // otherwise a banner offers it. Never reload under an open Ask box.
+  let seen = null;
+  const showSource = (w) => {
+    if (!w || !w.built_sha) return;
+    const pill = $("#metaPill");
+    pill.title = `${w.ref} @ ${w.built_sha.slice(0, 8)}: ${w.subject || ""}\nrebuilt ${w.built_at}\n` + pill.title;
+    pill.querySelector(".mono").textContent = `${w.ref.split("/").pop()} @ ${w.built_sha.slice(0, 7)}`;
+  };
+  setInterval(async () => {
+    try {
+      const j = await (await fetch("/api/version")).json();
+      if (seen === null) { seen = j.version; showSource(j.watch); return; }
+      if (j.version === seen) return;
+      if (BR.live && !askRefNow) { location.reload(); return; }
+      const w = j.watch || {};
+      $("#banner span").textContent = w.built_sha ? `Updated to ${w.ref} @ ${w.built_sha.slice(0, 7)}: ${w.subject || ""}` : "The map was rebuilt from new code.";
+      $("#banner").classList.add("on");
+    } catch {}
+  }, 4000);
+}
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1600); }
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast(`Copied ${c.dataset.copy}`); }
+  const j = e.target.closest("[data-goto]"); if (j) { go(JSON.parse(j.dataset.goto)); }
+});
+
+/* ---------- top bar ---------- */
+const A = M.audit.summary;
+const TABS = [
+  ["map", "Map", "graph", M.graphs.length],
+  ["state", "State", "state", Object.keys(M.schemas).length],
+  ["tools", "Tools", "tool", M.tools.length],
+  ["llm", "LLM calls", "llm", M.graphs.reduce((a, g) => a + count(g, "llm") + count(g, "embedding"), 0)],
+  ["entry", "Entry points", "entry", M.entrypoints.length],
+  ["audit", "Coverage", "audit", A.unresolved + A.unreached_llm_like + A.statgraph_sites_unmapped + (A.unreachable_nodes || 0), true],
+];
+$("#tabs").innerHTML = TABS.map(([id, label, ic, n, isBad]) =>
+  `<button class="tab" role="tab" data-tab="${id}" aria-selected="false">${icon(ic)}${label}<span class="cnt ${isBad && n ? "bad" : ""} num">${n}</span></button>`).join("");
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) go({ tab: b.dataset.tab }); });
+$("#rootName").textContent = M.meta.root;
+$("#metaPill").innerHTML = `${icon("file")}<span class="mono">${esc((M.meta.git || "no git").replace("+dirty", "*"))}</span><span class="num">${esc((M.meta.generated_at || "").slice(5, 16).replace("T", " "))}</span>`;
+const SRC = M.meta.source;  // set when built in GitHub Actions
+if (SRC) $("#metaPill").innerHTML = `${icon("file")}<a class="mono" href="${esc(SRC.url)}" target="_blank" rel="noopener" title="built from this commit">${esc(SRC.repo)} · ${esc(SRC.branch)} · ${esc(SRC.commit.slice(0, 7))}</a>`;
+$("#metaPill").title = `${SRC ? `built from ${SRC.repo} ${SRC.branch} ${SRC.commit}\n` : ""}target ${M.meta.target}\nloaded via ${M.meta.loaded_via}\nlanggraph ${M.meta.langgraph} · langchain-core ${M.meta.langchain_core} · python ${M.meta.python}\nanalysis ${M.meta.analysis_seconds}s`;
+
+const root = document.documentElement;
+const savedTheme = localStorage.getItem("lgs-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+root.dataset.theme = savedTheme;
+function syncThemeIcon() { $("#themeBtn").innerHTML = icon(root.dataset.theme === "dark" ? "sun" : "moon"); }
+syncThemeIcon();
+$("#themeBtn").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("lgs-theme", root.dataset.theme); syncThemeIcon(); if (S.tab === "map") renderMap(); };
+/* sidebars: Cmd/Ctrl+B left, Opt/Alt+Cmd/Ctrl+B node panel, Cmd/Ctrl+\ both. Remembered across reloads.
+   Labels follow the platform so Windows/Linux users see Ctrl, not ⌘. */
+const IS_MAC = /Mac|iPhone|iPad/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
+const KEYS = IS_MAC ? { nav: "⌘B", detail: "⌥⌘B", both: "⌘\\" } : { nav: "Ctrl+B", detail: "Ctrl+Alt+B", both: "Ctrl+\\" };
+$("#navBtn").title = `Toggle left sidebar (${KEYS.nav})`;
+$("#detailBtn").title = `Toggle node panel (${KEYS.detail})`;
+const UI = JSON.parse(localStorage.getItem("lgs-ui") || "{}");
+function saveUI() { localStorage.setItem("lgs-ui", JSON.stringify(UI)); }
+function applyPanels() {
+  $("#app").classList.toggle("nav-collapsed", !!UI.navCollapsed);
+  document.querySelector("#v-map .grid")?.classList.toggle("detail-collapsed", !!UI.detailCollapsed);
+  $("#detailBtn").setAttribute("aria-pressed", String(!UI.detailCollapsed));
+  $("#navBtn").setAttribute("aria-pressed", String(!UI.navCollapsed));
+}
+function toggleNav() { UI.navCollapsed = !UI.navCollapsed; saveUI(); applyPanels(); }
+function toggleDetail(force) { UI.detailCollapsed = force ?? !UI.detailCollapsed; saveUI(); applyPanels(); }
+function toggleBoth() { const hide = !(UI.navCollapsed && UI.detailCollapsed); UI.navCollapsed = hide; UI.detailCollapsed = hide; saveUI(); applyPanels(); }
+$("#navBtn").onclick = toggleNav;
+$("#detailBtn").onclick = () => toggleDetail();
+document.addEventListener("keydown", e => {
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
+  if (mod && e.code === "KeyB") { e.preventDefault(); toggleNav(); return; }
+  if (mod && e.code === "Backslash") { e.preventDefault(); toggleBoth(); return; }
+  if (e.key === "/" && !typing) { e.preventDefault(); $("#q").focus(); }
+  if (e.key === "Escape") { $("#results").classList.remove("open"); closeAsk(); }
+});
+
+/* ---------- navigation ---------- */
+function go(p) {
+  Object.assign(S, p);
+  if (p.graph && !p.node) S.node = null;
+  history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "" }));
+  render();
+}
+function render() {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", t.dataset.tab === S.tab));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + S.tab));
+  renderNav();
+  ({ map: renderMap, state: renderState, tools: renderTools, llm: renderLLM, entry: renderEntry, audit: renderAudit })[S.tab]();
+}
+
+const KIND_LABEL = { main: "Entry graph", subgraph: "Subgraph nodes", hidden: "Called from nodes", orphan: "Not linked" };
+function renderNav() {
+  const groups = {};
+  M.graphs.forEach(g => (groups[g.kind] ||= []).push(g));
+  let html = "";
+  for (const k of ["main", "subgraph", "hidden", "orphan"]) {
+    if (!groups[k]) continue;
+    html += `<div class="nav-label">${KIND_LABEL[k]}</div>`;
+    html += groups[k].map(g => {
+      const llm = count(g, "llm"), tools = count(g, "tool");
+      const parent = g.parent ? `from ${displayName(G[g.parent] || { name: g.parent, kind: "" })}` : (g.built_at ? `${g.built_at.file.split("/").pop()}:${g.built_at.line}` : "");
+      return `<button class="nav-item" data-goto='${JSON.stringify({ tab: "map", graph: g.id })}' aria-current="${S.tab === "map" && S.graph === g.id}">
+        ${icon(k === "main" ? "graph" : "sub")}<span class="nm">${esc(displayName(g))}</span><span class="badge num">${g.nodes.length}</span>
+        <span class="sub">${llm} LLM · ${tools} tool · ${esc(parent)}</span></button>`;
+    }).join("");
+  }
+  const tot = (k) => M.graphs.reduce((a, g) => a + count(g, k), 0);
+  const eps = new Set(M.tools.flatMap(t => t.endpoints)).size;
+  html += `<div class="nav-label">Across all graphs</div><div class="totals">
+    <button data-goto='{"tab":"llm"}'>${kchip("llm")}<b class="num">${tot("llm")}</b><span>model calls</span></button>
+    <button data-goto='{"tab":"llm"}'>${kchip("embedding")}<b class="num">${tot("embedding")}</b><span>embedding calls</span></button>
+    <button data-goto='{"tab":"tools"}'>${kchip("tool")}<b class="num">${M.tools.length}</b><span>tools</span></button>
+    <button data-goto='{"tab":"tools"}'>${kchip("http")}<b class="num">${eps}</b><span>endpoints</span></button>
+    <button data-goto='{"tab":"map","graph":"${M.graphs[0].id}"}'>${kchip("interrupt")}<b class="num">${tot("interrupt")}</b><span>interrupts</span></button>
+    <button data-goto='{"tab":"entry"}'>${kchip("subgraph")}<b class="num">${M.entrypoints.filter(e => e.invokes_graph).length}</b><span>graph routes</span></button></div>`;
+  html += `<div class="nav-card"><strong>${icon("audit")}Coverage</strong>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"sites"}'><span>Call sites reached</span><b class="num">${A.invoke_sites_reached}/${A.invoke_sites_total}</b></button>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"unresolved"}'><span>Unresolved</span><b class="num ${A.unresolved ? "bad" : ""}">${A.unresolved}</b></button>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"graphs"}'><span>Unmapped graphs</span><b class="num ${A.statgraph_sites_unmapped ? "bad" : ""}">${A.statgraph_sites_unmapped}</b></button>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"unreachable"}'><span>Unreachable nodes</span><b class="num ${A.unreachable_nodes ? "bad" : ""}">${A.unreachable_nodes || 0}</b></button>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"tools"}'><span>Unused tools</span><b class="num">${A.tools_unused}</b></button>
+    <button class="row" data-goto='{"tab":"audit","auditSeg":"fields"}'><span>Flagged state fields</span><b class="num">${A.fields_flagged}</b></button></div>`;
+  $("#nav").innerHTML = html;
+}
+
+/* ---------- map ---------- */
+let mmSeq = 0;
+function mid(name) { return "n_" + String(name).replace(/[^A-Za-z0-9_]/g, "_"); }
+function evCounts(n) { const c = {}; (n.events || []).forEach(e => c[e.kind] = (c[e.kind] || 0) + 1); return c; }
+function mlabel(text) { return String(text).replace(/"/g, "#quot;"); }
+
+function mermaidSource(g) {
+  const L = ["flowchart TD"];
+  const cls = [];
+  L.push(`  __start__(("start")):::term`, `  __end__(("end")):::term`);
+  const linked = new Set();
+  for (const n of g.nodes) {
+    const c = evCounts(n);
+    const tags = [];
+    if (c.llm) tags.push(`LLM ${c.llm}`);
+    if (c.embedding) tags.push(`EMB ${c.embedding}`);
+    if (c.tool) tags.push(`TOOL ${c.tool}`);
+    if (c.http) tags.push(`HTTP ${c.http}`);
+    if (c.interrupt) tags.push(`HITL`);
+    if (c.subgraph) tags.push(`GRAPH ${c.subgraph}`);
+    const label = mlabel(n.name) + (tags.length ? `<br/><span class='mt'>${tags.join(" · ")}</span>` : "");
+    const id = mid(n.name);
+    const shape = n.kind === "subgraph" ? [`[["`, `"]]`] : n.kind === "tools" ? [`{{"`, `"}}`] : n.kind === "opaque" ? [`[/"`, `"/]`] : [`["`, `"]`];
+    L.push(`  ${id}${shape[0]}${label}${shape[1]}`);
+    cls.push(`  class ${id} ${c.interrupt ? "hitl" : c.llm ? "llm" : c.tool || n.kind === "tools" ? "tool" : n.kind === "subgraph" ? "sub" : "plain"}`);
+    L.push(`  click ${id} lgsClick`);
+    for (const e of n.events || []) {
+      const target = e.extra && e.extra.graph;
+      if (e.kind === "subgraph" && target && !linked.has(n.name + target)) {
+        linked.add(n.name + target);
+        const gid = "g_" + mid(target);
+        L.push(`  ${gid}[["${mlabel(displayName(G[target] || { name: target }))}"]]:::called`);
+        L.push(`  ${id} -. calls .-> ${gid}`);
+        L.push(`  click ${gid} lgsClick`);
+      }
+    }
+  }
+  const node = (x) => x === "__start__" ? "__start__" : x === "__end__" ? "__end__" : x === "?" ? "unknown_target" : mid(x);
+  if (g.edges.some(e => e.target === "?")) L.push(`  unknown_target{{"?"}}:::bad`);
+  const seen = new Set();
+  for (const e of g.edges) {
+    const k = `${e.source}>${e.target}>${e.kind}`;
+    if (seen.has(k)) continue; seen.add(k);
+    const lab = e.label ? `|"${mlabel(e.label.length > 28 ? e.label.slice(0, 27) + "…" : e.label)}"|` : "";
+    const arrow = e.kind === "conditional" ? "-.->" : e.kind === "command" ? "==>" : "-->";
+    L.push(`  ${node(e.source)} ${arrow}${lab} ${node(e.target)}`);
+  }
+  const css = getComputedStyle(root);
+  const v = (n) => css.getPropertyValue(n).trim();
+  L.push(...cls);
+  L.push(`  classDef plain fill:${v("--surface")},stroke:${v("--line-2")},color:${v("--ink")}`);
+  L.push(`  classDef llm fill:${v("--k-llm-bg")},stroke:${v("--k-llm")},color:${v("--ink")}`);
+  L.push(`  classDef tool fill:${v("--k-tool-bg")},stroke:${v("--k-tool")},color:${v("--ink")}`);
+  L.push(`  classDef hitl fill:${v("--k-hitl-bg")},stroke:${v("--k-hitl")},stroke-width:2.5px,color:${v("--ink")}`);
+  L.push(`  classDef sub fill:${v("--k-sub-bg")},stroke:${v("--k-sub")},color:${v("--ink")}`);
+  L.push(`  classDef called fill:${v("--surface-2")},stroke:${v("--k-sub")},stroke-dasharray:4 3,color:${v("--muted")}`);
+  L.push(`  classDef term fill:${v("--surface-2")},stroke:${v("--line-2")},color:${v("--muted")}`);
+  L.push(`  classDef bad fill:${v("--bad-bg")},stroke:${v("--bad")},color:${v("--bad")}`);
+  return L.join("\n");
+}
+
+window.lgsClick = (id) => {
+  const g = G[S.graph];
+  if (id.startsWith("g_")) {
+    const target = g.nodes.flatMap(n => n.events || []).map(e => e.extra?.graph).find(t => t && "g_" + mid(t) === id);
+    if (target) go({ tab: "map", graph: target });
+    return;
+  }
+  const n = g.nodes.find(x => mid(x.name) === id);
+  if (n) {
+    S.node = n.name; history.replaceState(null, "", "#" + new URLSearchParams({ tab: "map", graph: S.graph, node: S.node }));
+    if (UI.detailCollapsed) toggleDetail(false);  // picking a node brings its panel back
+    renderDetail(); markSelected();
+  }
+};
+function markSelected() {
+  // Mermaid writes classDef colours as inline styles, so CSS alone cannot win: set them inline too.
+  const accent = getComputedStyle(root).getPropertyValue("--accent").trim();
+  document.querySelectorAll("#diagram .node").forEach(el => {
+    const id = (el.id || "").replace(/^.*?-(n_[A-Za-z0-9_]+)-\d+$/, "$1");
+    const on = !!S.node && id === mid(S.node);
+    el.classList.toggle("sel", on);
+    el.querySelectorAll("rect, polygon, path, circle").forEach(shape => {
+      if (on) {
+        if (!shape.dataset.lgsStroke) { shape.dataset.lgsStroke = shape.style.stroke || "-"; shape.dataset.lgsWidth = shape.style.strokeWidth || "-"; }
+        shape.style.setProperty("stroke", accent, "important");
+        shape.style.setProperty("stroke-width", "3px", "important");
+      } else if (shape.dataset.lgsStroke) {
+        shape.style.removeProperty("stroke"); shape.style.removeProperty("stroke-width");
+        if (shape.dataset.lgsStroke !== "-") shape.style.stroke = shape.dataset.lgsStroke;
+        if (shape.dataset.lgsWidth !== "-") shape.style.strokeWidth = shape.dataset.lgsWidth;
+        delete shape.dataset.lgsStroke; delete shape.dataset.lgsWidth;
+      }
+    });
+    el.style.filter = on ? `drop-shadow(0 0 6px ${accent}66)` : "";
+  });
+}
+
+function renderMap() {
+  const g = G[S.graph] || M.graphs[0];
+  const llm = count(g, "llm"), tools = count(g, "tool"), http = count(g, "http"), hitl = count(g, "interrupt"), sub = count(g, "subgraph");
+  const parent = g.parent ? `<span>called from <button class="loc" data-goto='${JSON.stringify({ tab: "map", graph: g.parent })}'>${esc(displayName(G[g.parent] || { name: g.parent }))}</button></span>` : "";
+  const built = g.built_at ? `<span>built at ${loc(g.built_at.file, g.built_at.line)}${g.built_at.inferred ? ` <span class="chip" title="Compiled before the recorder was installed; located from the file that defines its nodes">inferred</span>` : ""}</span>` : "";
+  const schema = g.state_schema ? `<span>state <button class="loc" data-goto='${JSON.stringify({ tab: "state", schema: g.state_schema })}'>${esc(M.schemas[g.state_schema]?.name)}</button></span>` : "";
+  const kindChip = { main: `<span class="chip acc">entry graph</span>`, subgraph: `<span class="chip">subgraph node</span>`, hidden: `<span class="chip">invoked inside a node</span>`, orphan: `<span class="chip warn">${icon("warn")}not linked</span>` }[g.kind] || "";
+  $("#v-map").innerHTML = `
+    <div class="head"><div style="min-width:0"><h1>${esc(displayName(g))}</h1><p>${kindChip}${built}${schema}${parent}</p></div>
+      <div class="head-actions">${askBtn(refGraph(g))}<button class="btn" id="focusBtn" title="Hide both sidebars (${esc(KEYS.both)})">${icon("fit")}Focus map <span class="kbd">${esc(KEYS.both)}</span></button><button class="btn" id="fitBtn">${icon("fit")}${S.zoomFit ? "Actual size" : "Fit to panel"}</button><button class="btn" id="mmdBtn">${icon("file")}Copy Mermaid</button></div></div>
+    <div class="kpis">
+      ${kpi("Nodes", g.nodes.length, "graph", "--k-sub")}${kpi("LLM calls", llm, "llm", "--k-llm")}${kpi("Tool calls", tools, "tool", "--k-tool")}
+      ${kpi("HTTP endpoints", http, "http", "--k-http")}${kpi("Human-in-the-loop", hitl, "hitl", "--k-hitl")}${kpi("Graph calls", sub, "sub", "--k-sub")}
+    </div>
+    ${(g.notes || []).length ? `<p class="callout warn">${icon("warn")}${g.notes.map(esc).join(" · ")}</p>` : ""}
+    <div class="grid">
+      <div class="panel"><div class="panel-h">${icon("graph")}<h2>Flow</h2>
+        <div class="act legend"><span><i></i>always</span><span><i class="dash"></i>conditional</span><span><i class="thick"></i>Command goto</span>
+        ${kchip("llm")}${kchip("tool")}${kchip("interrupt")}
+        <button class="icon-btn" title="Toggle node panel (${esc(KEYS.detail)})" aria-label="Toggle node panel" onclick="toggleDetail()"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button></div></div>
+        <div class="scroll"><div id="diagram" class="${S.zoomFit ? "fit" : ""}"></div></div></div>
+      <div class="panel"><div class="panel-h" id="detailHead">${icon("read")}<h2>Node</h2></div><div class="scroll" id="detail"></div></div>
+    </div>`;
+  $("#fitBtn").onclick = () => { S.zoomFit = !S.zoomFit; renderMap(); };
+  $("#focusBtn").onclick = toggleBoth;
+  const src = mermaidSource(g);
+  $("#mmdBtn").onclick = () => { navigator.clipboard?.writeText(src); toast("Mermaid source copied"); };
+  applyPanels();
+  drawDiagram(src);
+  renderDetail();
+}
+function kpi(lab, val, ic, color) {
+  return `<div class="kpi"><span class="lab">${lab}</span><span class="val num">${val}</span><span class="ico" style="background:var(${color}-bg, var(--surface-2));color:var(${color})">${icon(ic)}</span></div>`;
+}
+async function drawDiagram(src) {
+  const el = $("#diagram");
+  if (!window.mermaid) { el.innerHTML = `<div class="diagram-error">Mermaid could not load (offline?). Re-run with --mermaid-js path/to/mermaid.min.js\n\n${esc(src)}</div>`; return; }
+  const css = getComputedStyle(root), v = (n) => css.getPropertyValue(n).trim();
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: "base",
+    themeVariables: { fontFamily: getComputedStyle(document.body).fontFamily, fontSize: "13px",
+      lineColor: v("--muted"), primaryTextColor: v("--ink"), edgeLabelBackground: v("--surface") },
+    flowchart: { htmlLabels: true, curve: "basis", nodeSpacing: 30, rankSpacing: 46, padding: 10, useMaxWidth: false } });
+  try {
+    const { svg, bindFunctions } = await mermaid.render("mm" + (++mmSeq), src);
+    el.innerHTML = svg; bindFunctions?.(el);
+    const style = document.createElement("style");
+    style.textContent = `.mt{font-size:11px;font-weight:700;opacity:.8;letter-spacing:.01em}`;
+    const svgEl = el.querySelector("svg");
+    svgEl?.appendChild(style);
+    // Fit only while text stays legible; big graphs fall back to actual size + box scroll.
+    if (svgEl && S.zoomFit) {
+      const natural = svgEl.viewBox?.baseVal?.width || svgEl.getBBox().width;
+      const room = el.clientWidth - 32;
+      if (natural && room / natural < 0.7) { el.classList.remove("fit"); S.autoActual = true; $("#fitBtn").innerHTML = `${icon("fit")}Fit to panel`; S.zoomFit = false; }
+    }
+    markSelected();
+    // At actual size a wide graph is mostly off-screen: bring the selected node, or the
+    // start of the flow, into view instead of leaving the top-left corner (often empty).
+    const focus = (S.node && el.querySelector(".node.sel")) || el.querySelector('[id*="-__start__-"]');
+    if (focus && !el.classList.contains("fit")) {
+      focus.scrollIntoView({ block: S.node ? "center" : "start", inline: "center" });
+    }
+  } catch (err) { el.innerHTML = `<div class="diagram-error">${esc(err.message || err)}\n\n${esc(src)}</div>`; }
+}
+
+function fieldChips(list, cls, sites) {
+  if (!list || !list.length) return `<span class="muted">none</span>`;
+  return `<div class="chips">${list.map(f => {
+    const where = sites && sites[f] ? sites[f].map(s => s.join(":")).slice(0, 6).join("\n") : "";
+    return `<span class="chip field ${cls}" title="${esc(where)}" data-goto='${JSON.stringify({ tab: "state", schema: G[S.graph].state_schema, field: f })}'>${esc(f)}</span>`;
+  }).join("")}</div>`;
+}
+function eventRow(e) {
+  const x = e.extra || {};
+  const bits = [];
+  if (x.model) bits.push(`model <b>${esc(x.model)}</b>`);
+  if (x.structured_output) bits.push(`structured <b>${esc(x.structured_output)}</b>`);
+  if (x.tools) bits.push(`tools <b>${x.tools.map(esc).join(", ")}</b>`);
+  if (x.stream) bits.push(`<b>streaming</b>`);
+  if (x.graph) bits.push(`<button class="loc" data-goto='${JSON.stringify({ tab: "map", graph: x.graph })}'>open ${esc(displayName(G[x.graph] || { name: x.graph }))}</button>`);
+  if (x.candidates) bits.push(`candidates <b>${x.candidates.map(esc).join(", ")}</b>`);
+  if (x.prompts) bits.push(`prompts <b>${x.prompts.map(esc).join(", ")}</b>`);
+  if (x.confidence) bits.push(`<span class="chip warn">${esc(x.confidence)}</span>`);
+  if (x.deferred) bits.push(`<span class="chip">deferred</span>`);
+  const label = e.kind === "subgraph" && x.graph ? `${displayName(G[x.graph] || { name: x.graph })}.${e.label.split(".").pop()}` : e.label;
+  const chain = (e.chain || []).length ? `<details><summary>via ${e.chain.length} call${e.chain.length > 1 ? "s" : ""}</summary><ol>${e.chain.map(c => `<li>${esc(c)}</li>`).join("")}</ol></details>` : "";
+  return `<div class="ev">${kchip(e.kind)}<span class="lbl">${esc(label)}</span><div class="ex">${bits.join("")}${loc(e.file, e.line)}</div>${chain}</div>`;
+}
+function docBlock(fn) {
+  if (!fn.doc) return "";
+  const full = fn.doc_full && fn.doc_full !== fn.doc;
+  return `<span class="muted">${esc(fn.doc)}</span>${full ? `<div><button class="linkbtn" onclick="this.parentElement.nextElementSibling.hidden=!this.parentElement.nextElementSibling.hidden;this.textContent=this.parentElement.nextElementSibling.hidden?'Show full docstring':'Hide full docstring'">Show full docstring</button></div><div class="doc-full" hidden>${esc(fn.doc_full)}</div>` : ""}`;
+}
+function renderDetail() {
+  const g = G[S.graph];
+  const n = g.nodes.find(x => x.name === S.node);
+  const head = $("#detailHead"), body = $("#detail");
+  if (!n) {
+    head.innerHTML = `${icon("read")}<h2>Node</h2>`;
+    const order = ["llm", "embedding", "tool", "http", "interrupt", "subgraph"];
+    body.innerHTML = `<div class="empty">${icon("graph")}<div><b>Select a node in the flow</b><br>Its state reads and writes, every model and tool call (with the path that reaches it) and outgoing routes show here.</div></div>
+      <div class="sec"><h3>${icon("route")}Nodes in this graph</h3>${g.nodes.map(x => {
+        const c = evCounts(x);
+        return `<div class="route"><div class="to"><button class="loc" style="font-weight:700" onclick="lgsClick('${mid(x.name)}')">${esc(x.name)}</button>
+          <span class="chips">${order.filter(k => c[k]).map(k => kchip(k, c[k])).join("")}</span></div></div>`;
+      }).join("")}</div>`;
+    return;
+  }
+  const kindChip = { subgraph: "subgraph", tools: "ToolNode", opaque: "opaque", function: "function" }[n.kind];
+  head.innerHTML = `${icon("read")}<h2>${esc(n.name)}</h2><span class="chip">${kindChip}</span>
+    <div class="act">${askBtn(refNode(g, n))}${n.subgraph ? `<button class="btn btn-primary" data-goto='${JSON.stringify({ tab: "map", graph: n.subgraph })}'>${icon("arrow")}Open subgraph</button>` : ""}
+    <button class="icon-btn" title="Close" aria-label="Close" onclick="S.node=null;renderDetail();markSelected()">${icon("x")}</button></div>`;
+  const out = g.edges.filter(e => e.source === n.name);
+  const routes = out.map(e => {
+    const conds = (e.conds || []).map(c => c.conds.length ? `<li>${c.conds.map(esc).join(" <b>and</b> ")}</li>` : `<li>otherwise</li>`).join("");
+    const how = e.kind === "conditional" ? `<span class="chip">${esc(e.branch?.name || "branch")}</span>` : e.kind === "command" ? `<span class="chip k-interrupt">${esc(e.label)}</span>` : `<span class="chip">always</span>`;
+    const warn = e.unreachable_by_code ? `<span class="chip warn">${icon("warn")}no return reaches this key</span>` : "";
+    return `<div class="route"><div class="to">${icon("arrow")}${e.target === "__end__" ? "END" : `<button class="loc" style="font-weight:700" onclick="lgsClick('${mid(e.target)}')">${esc(e.target)}</button>`}${how}${warn}</div>${conds ? `<ul>${conds}</ul>` : ""}</div>`;
+  }).join("");
+  const branchFn = out.find(e => e.branch?.func)?.branch?.func;
+  const groups = ["llm", "embedding", "tool", "http", "interrupt", "subgraph", "dispatch", "command", "send"];
+  const evs = (n.events || []).slice().sort((a, b) => groups.indexOf(a.kind) - groups.indexOf(b.kind));
+  const writesNote = n.returns_state ? `<p class="callout" style="margin-top:7px">${icon("write")}Returns the state object; edited fields count as writes.</p>` : "";
+  const partial = n.writes_partial ? `<span class="chip warn" title="Some return paths could not be resolved">${icon("warn")}partial</span>` : "";
+  const via = n.io_via_subgraph ? `<span class="chip">from inner nodes</span>` : "";
+  body.innerHTML = `<div class="detail">
+    ${n.func ? `<div class="sec"><h3>${icon("file")}Function</h3><div class="fn"><span class="q">${esc(n.func.qualname)}</span>${loc(n.func.file, n.func.line)}${docBlock(n.func)}<span class="mono muted" style="font-size:11px">${esc(refNode(g, n))}</span></div></div>` : ""}
+    <div class="sec"><h3>${icon("read")}Reads <span class="n num">${n.reads.length}</span>${via}</h3>${fieldChips(n.reads, "", n.read_sites)}</div>
+    <div class="sec"><h3>${icon("write")}Writes <span class="n num">${n.writes.length}</span>${partial}</h3>${fieldChips(n.writes, "w")}${writesNote}</div>
+    ${n.mutations?.length ? `<div class="sec"><h3>${icon("warn")}In-place mutations <span class="n num">${n.mutations.length}</span></h3>${fieldChips(n.mutations, "m", n.mutation_sites)}</div>` : ""}
+    <div class="sec"><h3>${icon("llm")}Calls <span class="n num">${evs.length}</span></h3>${evs.length ? evs.map(eventRow).join("") : `<span class="muted">No model, tool, HTTP or graph calls.</span>`}</div>
+    ${out.length ? `<div class="sec"><h3>${icon("route")}Routes out ${branchFn ? loc(branchFn.file, branchFn.line) : ""}</h3>${routes}</div>` : ""}
+    ${n.prompts?.length ? `<div class="sec"><h3>${icon("prompt")}Prompts referenced</h3><div class="chips">${n.prompts.map(p => `<span class="chip">${esc(p)}</span>`).join("")}</div></div>` : ""}
+    ${n.unresolved?.length ? `<div class="sec"><h3>${icon("warn")}Not resolved <span class="n num">${n.unresolved.length}</span></h3>${n.unresolved.map(u => `<div class="ev"><span class="chip bad">${icon("x")}${esc(u.reason)}</span><span class="lbl">${esc(u.what)}</span><div class="ex">${loc(u.file, u.line)}</div></div>`).join("")}</div>` : ""}
+    ${Object.keys(n.meta || {}).length ? `<div class="sec"><h3>Node options</h3>${Object.entries(n.meta).map(([k, v]) => `<div class="mono muted">${esc(k)} = ${esc(Array.isArray(v) ? v.join(", ") : v)}</div>`).join("")}</div>` : ""}
+  </div>`;
+}
+
+/* ---------- state ---------- */
+function renderState() {
+  const ids = Object.keys(M.schemas);
+  if (!S.schema || !M.schemas[S.schema]) S.schema = G[S.graph]?.state_schema || ids[0];
+  const sc = M.schemas[S.schema];
+  const statusChip = (s) => !s ? `<span class="chip">not used by a graph</span>` : s === "ok" ? `<span class="chip ok">${icon("check")}read + written</span>`
+    : s.startsWith("unused") ? `<span class="chip warn">${icon("warn")}${esc(s)}</span>` : s.startsWith("accessed") ? `<span class="chip bad">${icon("x")}${esc(s)}</span>` : `<span class="chip">${esc(s)}</span>`;
+  // chips open the node; past 8, a "+N" chip expands the rest in place
+  const who = (list) => moreChips(list, 8, (w) => {
+    const [gid, node] = w.split(" › ");
+    const target = node && !node.startsWith("branch:") ? { tab: "map", graph: gid, node } : { tab: "map", graph: gid };
+    return `<button class="chip" title="${esc(w)}" data-goto='${esc(JSON.stringify(target))}'>${esc((node || w))}</button>`;
+  });
+  $("#v-state").innerHTML = `
+    <div class="head"><div><h1>State</h1><p>Every field, its reducer, and which nodes read or write it. Hover a node chip for its graph.</p></div></div>
+    <div class="seg" role="group" aria-label="Schemas">${ids.map(id => `<button aria-pressed="${id === S.schema}" data-goto='${JSON.stringify({ schema: id, field: null })}'>${icon("state")}${esc(M.schemas[id].name)} <span class="num muted">${M.schemas[id].fields.length}</span></button>`).join("")}</div>
+    <div class="panel" style="flex:1"><div class="panel-h">${icon("state")}<h2>${esc(sc.name)}</h2><span class="mono muted">${esc(sc.id)}</span>
+      <div class="act"><label class="filter">${icon("search")}<input id="fq" placeholder="Filter fields" value="${esc(S.field || "")}"></label></div></div>
+      <div class="scroll"><table class="ftable"><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Default</th><th>Read by</th><th>Written by</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
+  const draw = () => {
+    const q = $("#fq").value.toLowerCase();
+    $("#ftb").innerHTML = sc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).map(f => `<tr>
+      <td><span class="mono" style="font-weight:600">${esc(f.name)}</span> ${askBtn(refField(sc.name, f.name), true)}${f.owner && f.owner !== sc.name ? `<div class="muted" style="font-size:11px">from ${esc(f.owner)}</div>` : ""}${f.api_input ? `<div><span class="chip acc">API input</span></div>` : ""}</td>
+      <td class="mono muted">${esc(f.type)}</td><td class="mono">${esc(f.reducer || "replace")}</td><td class="mono muted">${esc(f.default || "")}</td>
+      <td title="${esc((f.readers || []).join("\n"))}">${who(f.readers)}</td><td title="${esc((f.writers || []).join("\n"))}">${who(f.writers)}</td><td>${statusChip(f.status)}</td></tr>`).join("")
+      || `<tr><td colspan="7"><div class="empty">No field matches.</div></td></tr>`;
+  };
+  $("#fq").oninput = draw; draw();
+}
+
+/* ---------- tools ---------- */
+function renderTools() {
+  $("#v-tools").innerHTML = `
+    <div class="head"><div><h1>Tools</h1><p>Each tool, the backend it reaches, and the nodes that bind (offer to a model) or call it.</p></div></div>
+    <div class="panel" style="flex:1"><div class="panel-h">${icon("tool")}<h2>All tools</h2><span class="chip">${M.tools.length}</span>
+      <div class="act"><label class="filter">${icon("search")}<input id="tq" placeholder="Filter tools or endpoints"></label></div></div>
+      <div class="scroll"><table class="ttable"><thead><tr><th>Tool</th><th>Arguments</th><th>Reaches</th><th>Bound by</th><th>Called by</th></tr></thead><tbody id="ttb"></tbody></table></div></div>`;
+  const dispatched = new Set(M.graphs.flatMap(g => g.nodes.flatMap(n => (n.events || []).flatMap(e => e.extra?.candidates || []))));
+  const where = (w) => { const [gid, node] = w.split(" › "); return `${displayName(G[gid] || { name: gid })} › ${node}`; };
+  const draw = () => {
+    const q = $("#tq").value.toLowerCase();
+    $("#ttb").innerHTML = M.tools.filter(t => !q || JSON.stringify(t).toLowerCase().includes(q)).map(t => {
+      const used = t.bound_by.length || t.called_by.length;
+      const viaReg = dispatched.has(t.name) ? `<span class="chip k-dispatch">${icon("route")}runs via registry</span>` : "";
+      return `<tr><td><span class="mono" style="font-weight:600">${esc(t.name)}</span> ${used ? "" : `<span class="chip warn">${icon("warn")}unused</span>`} ${viaReg}
+        <div class="muted clamp" title="Click to show the full description">${esc(t.description)}</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:3px">${t.description.length > 160 ? `<span class="clamp-hint">click text for full description</span>` : ""}${t.func ? loc(t.func.file, t.func.line) : ""}${askBtn(refTool(t.name), true)}</div></td>
+        <td>${Object.keys(t.args).length ? `<div class="chips">${Object.entries(t.args).map(([k, v]) => `<span class="chip field" title="${esc(v.description || "")}">${esc(k)}${v.type ? `: ${esc(v.type)}` : ""}</span>`).join("")}</div>` : `<span class="muted">—</span>`}</td>
+        <td>${t.endpoints.map(u => `<div>${kchip("http")} <span class="mono">${esc(u)}</span></div>`).join("") + (t.llm_calls || []).map(u => `<div>${kchip("llm")} <span class="mono">${esc(u)}</span></div>`).join("") || `<span class="muted">—</span>`}</td>
+        <td>${moreChips(t.bound_by, 4, w => `<div class="mono" title="${esc(w)}">${esc(where(w))}</div>`, "stack")}</td>
+        <td>${t.called_by.length ? moreChips(t.called_by, 4, w => `<div class="mono" title="${esc(w)}">${esc(where(w))}</div>`, "stack") : (viaReg ? `<span class="muted">registry executor</span>` : `<span class="muted">—</span>`)}</td></tr>`;
+    }).join("");
+  };
+  $("#tq").oninput = draw; draw();
+}
+
+/* ---------- llm calls ---------- */
+function renderLLM() {
+  const rows = [];
+  M.graphs.forEach(g => g.nodes.forEach(n => (n.events || []).forEach(e => { if (e.kind === "llm" || e.kind === "embedding") rows.push({ g, n, e }); })));
+  const models = [...new Set(rows.map(r => r.e.extra?.model).filter(Boolean))];
+  $("#v-llm").innerHTML = `
+    <div class="head"><div><h1>LLM calls</h1><p>Every place a model or embedding is invoked, grouped by the node that triggers it. ${models.length ? `Models: ${models.map(m => `<span class="chip acc">${esc(m)}</span>`).join(" ")}` : ""}</p></div></div>
+    <div class="panel" style="flex:1"><div class="panel-h">${icon("llm")}<h2>Call sites</h2><span class="chip">${rows.length}</span></div>
+      <div class="scroll"><table><thead><tr><th>Graph › node</th><th>Call</th><th>Shape</th><th>Prompts</th><th>Site</th><th>Depth</th></tr></thead><tbody>
+      ${rows.map(({ g, n, e }) => { const x = e.extra || {}; return `<tr>
+        <td><button class="loc" style="font-weight:700" data-goto='${JSON.stringify({ tab: "map", graph: g.id, node: n.name })}'>${esc(displayName(g))} › ${esc(n.name)}</button> ${askBtn(refNode(g, n), true)}</td>
+        <td>${kchip(e.kind)} <span class="mono">${esc(e.label)}</span></td>
+        <td>${[x.structured_output && `<span class="chip acc">structured: ${esc(x.structured_output)}</span>`, x.tools && `<span class="chip k-tool" title="${esc(x.tools.join(", "))}">${x.tools.length} tools bound</span>`, x.stream && `<span class="chip">streaming</span>`].filter(Boolean).join(" ") || `<span class="muted">plain</span>`}</td>
+        <td>${(x.prompts || []).map(p => `<span class="chip">${esc(p)}</span>`).join(" ") || `<span class="muted">—</span>`}</td>
+        <td>${loc(e.file, e.line)}</td><td class="num" title="${esc((e.chain || []).join("\n"))}">${(e.chain || []).length}</td></tr>`; }).join("")}
+      </tbody></table></div></div>`;
+}
+
+/* ---------- entry points ---------- */
+function renderEntry() {
+  const eps = M.entrypoints;
+  $("#v-entry").innerHTML = `
+    <div class="head"><div><h1>Entry points</h1><p>HTTP routes found in imported modules and how they feed the graph.</p></div></div>
+    ${eps.length ? "" : `<p class="callout warn">${icon("warn")}No routes were imported. Pass <span class="mono">--import your_app.api</span> so routers are loaded. Files with routes that were not imported are listed under Coverage.</p>`}
+    <div class="panel" style="flex:1"><div class="panel-h">${icon("entry")}<h2>Routes</h2><span class="chip">${eps.length}</span></div>
+      <div class="scroll"><table><thead><tr><th>Route</th><th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
+      ${eps.map(ep => `<tr><td>${ep.routes.map(r => `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>
+        <td><span class="mono">${esc(ep.function)}</span><div>${loc(ep.file, ep.line)}</div><div class="muted">${esc(ep.doc)}</div></td>
+        <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || `<span class="muted">—</span>`}</td>
+        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : `<span class="muted">—</span>`}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+}
+
+/* ---------- audit ---------- */
+function renderAudit() {
+  const a = M.audit;
+  const segs = [["sites", "Call sites", a.invoke_sites.filter(s => !s.reached).length], ["graphs", "Graph definitions", a.graph_sites.filter(s => !s.mapped).length],
+    ["unresolved", "Unresolved", a.unresolved.length], ["unreachable", "Unreachable nodes", (a.unreachable_nodes || []).length],
+    ["fields", "State fields", a.fields.length], ["tools", "Unused tools", a.tools_unused.length],
+    ["routes", "Routes not imported", (a.route_files_not_imported || []).length], ["truncated", "Depth limit", a.truncated.length]];
+  const pct = A.invoke_sites_total ? Math.round(100 * A.invoke_sites_reached / A.invoke_sites_total) : 100;
+  let table = "";
+  const yes = `<span class="chip ok">${icon("check")}reached</span>`;
+  if (S.auditSeg === "sites") table = `<thead><tr><th>Status</th><th>Call</th><th>In function</th><th>Site</th><th>Module</th></tr></thead><tbody>${a.invoke_sites.map(s => `<tr>
+      <td>${s.reached ? yes : s.llm_like ? `<span class="chip bad">${icon("warn")}not reached · model-like</span>` : `<span class="chip warn">not reached</span>`}</td>
+      <td class="mono">${esc(s.call)}</td><td class="mono muted">${esc(s.function)}</td><td>${loc(s.file, s.line)}</td><td>${s.imported ? `<span class="chip">imported</span>` : `<span class="chip warn">never imported</span>`}</td></tr>`).join("")}</tbody>`;
+  if (S.auditSeg === "graphs") table = `<thead><tr><th>Status</th><th>StateGraph(...) at</th></tr></thead><tbody>${a.graph_sites.map(s => `<tr>
+      <td>${s.mapped ? `<span class="chip ok">${icon("check")}mapped</span>` : `<span class="chip warn">${icon("warn")}${esc(s.status)}</span>`}</td><td>${loc(s.file, s.line)}</td></tr>`).join("")}</tbody>`;
+  if (S.auditSeg === "unresolved") table = `<thead><tr><th>Where</th><th>Reason</th><th>Expression</th><th>Site</th></tr></thead><tbody>${a.unresolved.map(u => `<tr>
+      <td><button class="loc" data-goto='${JSON.stringify({ tab: "map", graph: u.graph, node: u.node })}'>${esc(displayName(G[u.graph] || { name: u.graph }))} › ${esc(u.node)}</button></td>
+      <td><span class="chip bad">${esc(u.reason)}</span></td><td class="mono">${esc(u.what)}</td><td>${loc(u.file, u.line)}</td></tr>`).join("") || emptyRow(4, "Nothing unresolved.")}</tbody>`;
+  if (S.auditSeg === "unreachable") table = `<thead><tr><th>Graph › node</th><th>Why</th></tr></thead><tbody>${(a.unreachable_nodes || []).map(u => `<tr>
+      <td><button class="loc" data-goto='${JSON.stringify({ tab: "map", graph: u.graph, node: u.node })}'>${esc(displayName(G[u.graph] || { name: u.graph }))} › ${esc(u.node)}</button></td>
+      <td class="muted">${esc(u.hint)}</td></tr>`).join("") || emptyRow(2, "Every node is reachable from start.")}</tbody>`;
+  if (S.auditSeg === "fields") table = `<thead><tr><th>Schema</th><th>Field</th><th>Status</th></tr></thead><tbody>${a.fields.map(f => `<tr><td>${esc(f.schema)}</td><td class="mono">${esc(f.field)}</td><td>${f.status.startsWith("accessed") ? `<span class="chip bad">${esc(f.status)}</span>` : `<span class="chip warn">${esc(f.status)}</span>`}</td></tr>`).join("") || emptyRow(3, "Every field is read and written.")}</tbody>`;
+  if (S.auditSeg === "tools") table = `<thead><tr><th>Tool</th><th>Defined as</th></tr></thead><tbody>${a.tools_unused.map(t => `<tr><td class="mono">${esc(t.name)}</td><td class="mono muted">${esc(t.defined_as || "")}</td></tr>`).join("") || emptyRow(2, "Every tool is bound or called.")}</tbody>`;
+  if (S.auditSeg === "routes") table = `<thead><tr><th>File</th><th>Hint</th></tr></thead><tbody>${(a.route_files_not_imported || []).map(r => `<tr><td>${loc(r.file, r.line)}</td><td class="muted">${esc(r.hint)}</td></tr>`).join("") || emptyRow(2, "All route files were imported.")}</tbody>`;
+  if (S.auditSeg === "truncated") table = `<thead><tr><th>Function</th><th>Site</th></tr></thead><tbody>${a.truncated.map(t => `<tr><td class="mono">${esc(t.function)}</td><td>${loc(t.file, t.line)}</td></tr>`).join("") || emptyRow(2, "No call chain hit the depth limit.")}</tbody>`;
+  $("#v-audit").innerHTML = `
+    <div class="head"><div><h1>Coverage</h1><p>What the map does not show, found by sweeping every source file independently of the analysis. ${A.files_scanned} files scanned.</p></div></div>
+    <div class="kpis">
+      ${kpi("Call sites reached", `${pct}%`, "check", "--k-tool")}${kpi("Model-like sites missed", A.unreached_llm_like, "warn", A.unreached_llm_like ? "--k-hitl" : "--k-sub")}
+      ${kpi("Unresolved", A.unresolved, "x", A.unresolved ? "--k-hitl" : "--k-sub")}${kpi("Graphs mapped", A.graphs_mapped, "graph", "--k-llm")}
+      ${kpi("Unmapped StateGraph", A.statgraph_sites_unmapped, "sub", "--k-sub")}${kpi("Flagged fields", A.fields_flagged, "state", "--k-sub")}
+    </div>
+    <div class="seg" role="group" aria-label="Coverage sections">${segs.map(([id, l, n]) => `<button aria-pressed="${S.auditSeg === id}" data-goto='${JSON.stringify({ auditSeg: id })}'>${l} <span class="num muted">${n}</span></button>`).join("")}</div>
+    <div class="panel" style="flex:1"><div class="scroll"><table>${table}</table></div></div>`;
+}
+const emptyRow = (n, msg) => `<tr><td colspan="${n}"><div class="empty">${icon("check")}${msg}</div></td></tr>`;
+
+/* ---------- search ---------- */
+const INDEX = [];
+M.graphs.forEach(g => g.nodes.forEach(n => INDEX.push({ t: "Node", label: `${displayName(g)} › ${n.name}`, key: n.name, go: { tab: "map", graph: g.id, node: n.name } })));
+Object.values(M.schemas).forEach(s => s.fields.forEach(f => INDEX.push({ t: "State field", label: `${s.name}.${f.name}`, key: f.name, go: { tab: "state", schema: s.id, field: f.name } })));
+M.tools.forEach(t => INDEX.push({ t: "Tool", label: t.name, key: t.name + " " + t.endpoints.join(" "), go: { tab: "tools" } }));
+$("#q").addEventListener("input", () => {
+  const q = $("#q").value.trim().toLowerCase(), box = $("#results");
+  if (!q) { box.classList.remove("open"); return; }
+  const hits = INDEX.filter(x => x.key.toLowerCase().includes(q) || x.label.toLowerCase().includes(q)).slice(0, 300);
+  const groups = {}; hits.forEach(h => (groups[h.t] ||= []).push(h));
+  box.innerHTML = Object.entries(groups).map(([t, hs]) => `<div class="grp">${t}</div>` + hs.map(h => `<button data-goto='${JSON.stringify(h.go)}'>${icon(t === "Node" ? "graph" : t === "Tool" ? "tool" : "state")}<span class="mono">${esc(h.label)}</span></button>`).join("")).join("") || `<div class="grp">No match</div>`;
+  box.classList.add("open");
+});
+$("#results").addEventListener("click", () => { $("#results").classList.remove("open"); $("#q").value = ""; });
+
+/* ---------- boot ---------- */
+const hp = new URLSearchParams(location.hash.slice(1));
+if (hp.get("tab")) S.tab = hp.get("tab");
+if (hp.get("graph")) {
+  const want = hp.get("graph");
+  const hit = G[want] || M.graphs.find(g => displayName(g) === want);
+  if (hit) S.graph = hit.id;
+}
+if (hp.get("node")) S.node = hp.get("node");
+if (hp.get("panels") === "focus") { UI.navCollapsed = true; UI.detailCollapsed = true; }
+render();
+if (hp.get("ask") && BR.enabled) openAsk(hp.get("ask"));  // deep link: #ask=lgs://node/main#x
+</script>
+</body>
+</html>
