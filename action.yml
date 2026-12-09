@@ -19,7 +19,7 @@ inputs:
     description: "Command that installs the project into .venv. Empty = `uv sync --frozen` if uv.lock, else `pip install -e .` or `-r requirements.txt` into .venv."
     default: ""
   env-file:
-    description: "dotenv text written to .env (and exported) before the graph is imported. Pass a secret: `env-file: ${{ secrets.LGS_ENV }}`. Dummy values are fine; no LLM is called."
+    description: "dotenv text written to .env (and exported) before the graph is imported. Pass a secret, e.g. secrets.LGS_ENV. Dummy values are fine; no LLM is called."
     default: ""
   exclude:
     description: "Space-separated path prefixes to skip in the audit. Empty = tests scripts .venv venv."
