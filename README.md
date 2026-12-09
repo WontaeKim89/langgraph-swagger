@@ -58,7 +58,7 @@ Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are 
 
 ## Share it with your team (GitHub Pages)
 
-One command sets up a GitHub Actions workflow that rebuilds the map on every push to your branch and publishes it at `https://<owner>.github.io/<repo>/`:
+One command sets up a GitHub Actions workflow that rebuilds the map on every push to your branch and publishes it at `https://<owner>.github.io/<repo>/`. Live example: [wontaekim89.github.io/lgs-demo](https://wontaekim89.github.io/lgs-demo/), the map of [WontaeKim89/lgs-demo](https://github.com/WontaeKim89/lgs-demo) (this repo's `examples/demo_agent`), set up with nothing but `lgs publish`.
 
 ```bash
 lgs publish                     # in the repo; or: lgs publish ~/code/my-agent
