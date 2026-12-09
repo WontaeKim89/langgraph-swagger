@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,7 +33,14 @@ WORKFLOW = ".github/workflows/langgraph-swagger.yml"
 PR_BRANCH = "lgs/publish-map"
 COMMIT_MSG = "ci: publish the langgraph-swagger map on every push"
 WAIT = 600  # seconds to wait for the run + the Pages site
-GITHUB = re.compile(r"github\.com[:/]([^/]+)/(.+?)(?:\.git)?/?$")
+# scheme://[user@]host[:port]/owner/repo  or  [user@]host:owner/repo (scp-style)
+REMOTE = re.compile(
+    r"^(?:(?P<scheme>[a-z][a-z0-9+.-]*)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d*)?/"
+    r"|(?:[^@/:]+@)?(?P<scp>[^/:]+):)"
+    r"/*(?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/*$",
+    re.I,
+)
+GITHUB_HOSTS = {"github.com", "ssh.github.com"}  # ssh.github.com = SSH over port 443
 
 
 class Fail(Exception):
@@ -59,7 +68,29 @@ def _must(cmd: list[str], cwd: Path | str | None = None) -> str:
 
 
 # --------------------------------------------------------------------------- shared
-def resolve(path: str | None, target: str | None, branch: str | None, github: bool) -> dict:
+def github_slug(url: str, cwd: Path | None = None) -> tuple[str, str] | None:
+    """(owner, repo) when ``url`` points at github.com, else None. SSH host aliases
+    (``git@github-work:o/r.git`` with ``HostName github.com`` in ~/.ssh/config) are
+    resolved with ``ssh -G``, using the same ssh command git would."""
+    m = REMOTE.match(url.strip())
+    if not m:
+        return None
+    host = (m["host"] or m["scp"]).lower()
+    if host not in GITHUB_HOSTS:
+        if m["scheme"] and m["scheme"].lower() not in ("ssh", "git+ssh", "ssh+git"):
+            return None  # an http(s)/git host is what it says it is
+        ssh = os.environ.get("GIT_SSH_COMMAND") or (cwd and _git(cwd, "config", "core.sshCommand"))
+        r = _run([*shlex.split(ssh or "ssh"), "-G", host])
+        real = next((ln.split()[1] for ln in r.stdout.splitlines()
+                     if ln.lower().startswith("hostname ")), "")  # fmt: skip
+        if r.returncode or real.lower() not in GITHUB_HOSTS:
+            return None
+    return m["owner"], m["repo"]
+
+
+def resolve(
+    path: str | None, target: str | None, branch: str | None, github: bool, repo: str | None = None
+) -> dict:
     """Repo top, project dir, GitHub slug, graph target and branch for the workflow."""
     start = Path(path or ".").expanduser().resolve()
     if not start.is_dir():
@@ -75,11 +106,20 @@ def resolve(path: str | None, target: str | None, branch: str | None, github: bo
     origin = _git(top, "config", "--get", "remote.origin.url")  # raw, before insteadOf
     if github and not origin:
         raise Fail("no `origin` remote; add the GitHub repo with `git remote add origin <url>`")
-    m = GITHUB.search(origin)
-    if m:
-        slug = (m[1], m[2])
-    elif github:
-        raise Fail(f"origin is not a GitHub repo: {origin}")
+    repo = repo or os.environ.get("LGS_REPO")
+    if repo:
+        owner, _, name = repo.strip().strip("/").partition("/")
+        if not owner or not name or "/" in name:
+            raise Fail(f"--repo/LGS_REPO must be owner/name, got: {repo}")
+        slug = (owner, name)
+    else:
+        slug = github_slug(origin, top) if origin else None
+    if github and not slug:
+        raise Fail(
+            f"origin is not a GitHub repo: {origin}\n"
+            "     if it is (e.g. an ssh alias lgs could not resolve), pass --repo owner/name "
+            "or set LGS_REPO=owner/name"
+        )
     if not target:
         cands = find_graphs(root)
         if not cands:
@@ -259,6 +299,7 @@ def publish(argv: list[str]) -> int:
     p.add_argument(
         "--direct", action="store_true", help="commit to the current branch and push (no PR)"
     )
+    p.add_argument("--repo", help="GitHub owner/name (default: from origin; env LGS_REPO)")
     p.add_argument("--no-merge", action="store_true", help="open the PR but leave it unmerged")
     p.add_argument("--no-open", action="store_true", help="print the URL, do not open a browser")
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
@@ -272,7 +313,7 @@ def publish(argv: list[str]) -> int:
 
 def _publish(args: argparse.Namespace) -> int:
     gh = _gh_ok()
-    ctx = resolve(args.path, args.target, args.branch, github=True)
+    ctx = resolve(args.path, args.target, args.branch, github=True, repo=args.repo)
     top, branch, repo = ctx["top"], ctx["branch"], "/".join(ctx["slug"])
     text = workflow_text(ctx)
     if _run(["git", "-C", str(top), "fetch", "-q", "origin", branch]).returncode:
