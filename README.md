@@ -33,6 +33,44 @@ The package itself has no dependencies. It runs inside your project's environmen
 
 ## Quickstart
 
+### Download the app (macOS)
+
+No terminal needed. The app installs what it needs on first launch.
+
+1. Download [LangGraph-Swagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip), unzip it and move `LangGraph Swagger.app` to Applications.
+2. Open it. The app is not signed with an Apple Developer ID, so macOS blocks the first launch once (see below).
+3. Click **폴더 열기 / Open folder**, pick your LangGraph project, and the map appears.
+
+On the first launch it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` if it is missing and installs langgraph-swagger with `uv tool install` (a notification shows while it works, about a minute). After that it checks for an update at most once a day.
+
+**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraph Swagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
+
+1. Click **완료 / Done**.
+2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraph Swagger’을(를) 차단했습니다".
+3. Confirm with your password or Touch ID, then **열기 / Open**.
+
+On macOS 14 and earlier, right-click the app → Open → Open also works.
+
+**Or skip the warning entirely** with one line in Terminal. It installs uv and langgraph-swagger and builds the app into `~/Applications` on your Mac (an app built locally is not quarantined, so macOS does not ask):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
+```
+
+What the app does:
+
+- **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv sync 실행** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the end of the traceback.
+- **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node.
+- **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)), shows the log live and ends with the Pages URL. It needs `gh` logged in.
+- **Remembers recent projects** with the graph, the Python it used and the last build.
+- **종료 / Quit** in the window or Quit from the Dock stops the local server. Opening the app again while it runs just opens another window.
+
+The window is Chrome or Edge in app mode when one is installed, otherwise your default browser. The server listens on `127.0.0.1` only, on a random port. Its settings and log are in `~/Library/Application Support/langgraph-swagger/`.
+
+The same window works without the app on any OS: `lgs app` (Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there).
+
+### Command line
+
 Install once:
 
 ```bash
@@ -264,7 +302,7 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 
 - No LLM is called and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
 - `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph.
-- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins.
+- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address.
 - The Claude Code hook only reads a local file. It does not call any model or service.
 
 ## Troubleshooting
@@ -274,6 +312,8 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
 | Import fails because settings or `.env` are missing | `build` changes into `--root` before importing; set the same environment variables you use to run the app |
 | `lgs publish` says `origin is not a GitHub repo` | `origin` points at a host lgs could not map to github.com (for example an SSH alias missing from `~/.ssh/config`). Check `ssh -G <alias> \| grep ^hostname`, or run `lgs publish --repo owner/name` (or `LGS_REPO=owner/name lgs publish`) |
+| The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
+| "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
 | The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
 | A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |
