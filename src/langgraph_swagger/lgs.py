@@ -4,6 +4,7 @@
     lgs app.graph:build_graph # pick the graph yourself (remembered next time)
     lgs serve --open          # any other langgraph-swagger command passes through
     lgs publish               # team URL: GitHub Actions + Pages, set up end to end
+    lgs app                   # the same in a window: pick a folder, see the map
     lgs init-ci --branch dev  # only write the workflow (no network)
 
 The tool is usually installed globally (``uv tool install`` / ``pipx``), but the
@@ -240,6 +241,44 @@ def project_python(root: Path, remembered: str | None) -> list[str]:
     return [sys.executable]
 
 
+# --------------------------------------------------------------------------- plan
+def load_build_json(root: Path) -> dict:
+    try:
+        return json.loads((root / STATE_DIR / "build.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def plan(root: Path, argv: list[str], remembered: dict) -> tuple[list[str] | None, list[dict]]:
+    """Build arguments for ``lgs [argv]`` in ``root``: (None, []) when no graph is found.
+
+    No arguments reuses ``build.json``; a leading ``module:attr`` names the target,
+    otherwise the best detected candidate is used. The candidates come back too.
+    """
+    if not argv and remembered.get("argv"):
+        return remembered["argv"], []
+    cands = find_graphs(root)
+    if argv and not argv[0].startswith("-"):
+        target, rest = argv[0], argv[1:]
+    elif cands:
+        target, rest = cands[0]["target"], argv
+    else:
+        return None, []
+    build_argv = [target, *rest]
+    if not _has(rest, "--root"):
+        build_argv += ["--root", str(root)]
+    if not _has(rest, "--exclude"):
+        for e in DEFAULT_EXCLUDES:
+            build_argv += ["--exclude", e]
+    if "--quiet-target-logs" not in rest:
+        build_argv.append("--quiet-target-logs")
+    if not _has(rest, "--import"):
+        api = find_api(root, target)
+        if api:
+            build_argv += ["--import", api]
+    return build_argv, cands
+
+
 # --------------------------------------------------------------------------- entry
 def _has(argv: list[str], flag: str) -> bool:
     return any(a == flag or a.startswith(flag + "=") for a in argv)
@@ -251,48 +290,25 @@ def run(argv: list[str]) -> int:
     if argv and argv[0] == "build":
         argv = argv[1:]
     root = project_root(Path.cwd())
-    state = root / STATE_DIR
-    remembered: dict = {}
-    if (state / "build.json").exists():
-        try:
-            remembered = json.loads((state / "build.json").read_text("utf-8"))
-        except ValueError:
-            remembered = {}
+    remembered = load_build_json(root)
 
+    build_argv, cands = plan(root, argv, remembered)
+    if build_argv is None:
+        print(
+            f"lgs: no LangGraph graph found under {root}; run `lgs <module:attr>` to name it",
+            file=sys.stderr,
+        )
+        return 1
     if not argv and remembered.get("argv"):
-        build_argv = remembered["argv"]
         print(f"lgs: {build_argv[0]} (from {STATE_DIR}/build.json)", file=sys.stderr)
     else:
-        if argv and not argv[0].startswith("-"):
-            target, rest = argv[0], argv[1:]
-        else:
-            cands = find_graphs(root)
-            if not cands:
-                print(
-                    f"lgs: no LangGraph graph found under {root}; "
-                    "run `lgs <module:attr>` to name it",
-                    file=sys.stderr,
-                )
-                return 1
-            target, rest = cands[0]["target"], argv
-            print(f"lgs: {target}", file=sys.stderr)
-            if len(cands) > 1:
-                print("     other graphs (pick one with `lgs <target>`):", file=sys.stderr)
-                for c in cands[1:8]:
-                    print(f"       {c['target']}", file=sys.stderr)
-        build_argv = [target, *rest]
-        if not _has(rest, "--root"):
-            build_argv += ["--root", str(root)]
-        if not _has(rest, "--exclude"):
-            for e in DEFAULT_EXCLUDES:
-                build_argv += ["--exclude", e]
-        if "--quiet-target-logs" not in rest:
-            build_argv.append("--quiet-target-logs")
-        if not _has(rest, "--import"):
-            api = find_api(root, target)
-            if api:
-                build_argv += ["--import", api]
-                print(f"lgs: API entry {api}", file=sys.stderr)
+        print(f"lgs: {build_argv[0]}", file=sys.stderr)
+        if len(cands) > 1 and not (argv and not argv[0].startswith("-")):
+            print("     other graphs (pick one with `lgs <target>`):", file=sys.stderr)
+            for c in cands[1:8]:
+                print(f"       {c['target']}", file=sys.stderr)
+        if _arg(build_argv, "--import") and not _has(argv, "--import"):
+            print(f"lgs: API entry {_arg(build_argv, '--import')}", file=sys.stderr)
 
     python = project_python(root, remembered.get("python") if not argv else None)
     cmd = build_command({"python": python, "argv": build_argv})
@@ -321,6 +337,14 @@ def _arg(argv: list[str], flag: str) -> str | None:
 
 def entry(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "app":
+        from langgraph_swagger import app
+
+        return app.main(argv[1:])
+    if argv and argv[0] == "make-app":
+        from langgraph_swagger import macapp
+
+        return macapp.main(argv[1:])
     if argv and argv[0] in ("init-ci", "publish"):
         from langgraph_swagger import ci
 

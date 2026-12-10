@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LangGraph Swagger</title>
+<style>
+:root {
+  --body: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", system-ui, "Noto Sans KR", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --bg: #F4F6FA; --surface: #FFFFFF; --surface-2: #EEF2F8; --line: #DDE3EE; --line-2: #C9D2E3;
+  --ink: #0F1A2E; --muted: #55617A; --accent: #2557D6; --accent-ink: #1D47B3; --on-accent: #FFFFFF; --tint: #E8EEFC;
+  --ok: #12805C; --warn: #A15C00; --bad: #C2332B; --ok-bg: #E4F4EE; --warn-bg: #FBF0DF; --bad-bg: #FBE7E5;
+  --r-sm: 6px; --r-md: 9px; --r-lg: 12px;
+}
+:root[data-theme="dark"] {
+  --bg: #0B1020; --surface: #121829; --surface-2: #192036; --line: #263049; --line-2: #34405E;
+  --ink: #E6EBF5; --muted: #9AA6BD; --accent: #5B9CFF; --accent-ink: #8AB8FF; --on-accent: #06101F; --tint: #15264A;
+  --ok: #3CCB91; --warn: #F0B04A; --bad: #FF7A70; --ok-bg: #10291F; --warn-bg: #2D2110; --bad-bg: #331616;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--body); font-size: 13px; line-height: 1.5; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; display: flex; flex-direction: column; }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+header { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--line); min-height: 50px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -0.01em; background: none; border: 0; color: var(--ink); padding: 0; }
+.logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
+.logo svg { width: 14px; height: 14px; }
+.proj { min-width: 0; display: flex; flex-direction: column; padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--line); }
+.proj b { font-size: 13px; }
+.proj span { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+.grow { flex: 1; }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: var(--r-sm); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-ink); }
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+.btn.ghost:hover { color: var(--ink); background: var(--surface-2); }
+.btn[disabled] { opacity: .5; cursor: default; }
+.btn.lg { height: 42px; padding: 0 18px; font-size: 14px; border-radius: var(--r-md); }
+.pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+.pill.run { background: var(--tint); color: var(--accent-ink); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.run .dot { animation: pulse 1s infinite ease-in-out; }
+@keyframes pulse { 50% { opacity: .25; } }
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.home { max-width: 880px; width: 100%; margin: 0 auto; padding: 48px 20px 40px; overflow: auto; }
+.hero { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 28px; display: flex; gap: 24px; align-items: center; }
+.hero h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.02em; }
+.hero p { margin: 0; color: var(--muted); font-size: 13.5px; }
+.hero .grow { min-width: 0; }
+.typed { display: flex; gap: 6px; margin-top: 14px; }
+.typed input { flex: 1; min-width: 0; height: 30px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); padding: 0 9px; font-family: var(--mono); font-size: 12px; }
+h2 { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 30px 2px 10px; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row:hover { background: var(--surface-2); }
+.row .t { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.row .t b { font-size: 14px; }
+.row .t span { font-family: var(--mono); font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 5px; font-size: 12px; color: var(--muted); }
+.facts .k { color: var(--ink); font-weight: 600; margin-right: 4px; }
+.facts .mono { font-size: 11.5px; }
+.empty { padding: 26px; text-align: center; color: var(--muted); }
+.stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+.banner { display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line); background: var(--tint); color: var(--accent-ink); }
+.banner.bad { background: var(--bad-bg); color: var(--bad); }
+.panel { max-width: 920px; width: 100%; margin: 28px auto; padding: 0 20px; overflow: auto; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 20px; }
+.card h3 { margin: 0 0 4px; font-size: 16px; }
+.card p { margin: 4px 0 0; color: var(--muted); }
+.card.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+pre.log { margin: 12px 0 0; max-height: 46vh; overflow: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.cands { margin-top: 12px; display: grid; gap: 6px; }
+.cand { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; color: var(--ink); }
+.cand:hover { border-color: var(--accent); background: var(--tint); }
+.cand .mono { flex: 1; }
+.drawer { position: fixed; inset: 0; background: rgba(10, 16, 32, .42); display: none; align-items: flex-start; justify-content: center; padding-top: 8vh; z-index: 10; }
+.drawer.open { display: flex; }
+.drawer .card { width: min(760px, calc(100% - 32px)); box-shadow: 0 16px 48px rgba(10, 16, 32, .25); }
+.url { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: var(--r-md); background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+.url a { color: inherit; font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+.opts { display: grid; grid-template-columns: 90px 1fr; gap: 8px 12px; align-items: center; margin-top: 14px; }
+.opts select, .opts input { height: 30px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); padding: 0 8px; font-family: var(--mono); font-size: 12px; min-width: 0; width: 100%; }
+.opts .line { display: flex; gap: 6px; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: var(--r-md); font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.on { opacity: 1; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <button class="brand" id="home-btn" title="처음 화면">
+    <span class="logo"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="4" cy="4" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="4" cy="12" r="2"/><path d="M6 4.6 10.2 7.2M6 11.4l4.2-2.6"/></svg></span>
+    LangGraph Swagger
+  </button>
+  <div class="proj" id="proj" hidden><b id="proj-name"></b><span id="proj-path"></span></div>
+  <span id="status"></span>
+  <span class="grow"></span>
+  <div id="proj-actions" hidden style="display:flex;gap:6px">
+    <button class="btn ghost" id="b-switch">폴더 바꾸기</button>
+    <button class="btn ghost" id="b-opts">그래프·Python</button>
+    <button class="btn" id="b-rebuild">다시 빌드</button>
+    <button class="btn" id="b-browser">브라우저로 열기</button>
+    <button class="btn primary" id="b-publish">팀에 게시</button>
+  </div>
+  <button class="btn ghost" id="b-quit" title="서버를 끄고 앱을 닫습니다">종료</button>
+</header>
+
+<main id="main"></main>
+
+<div class="drawer" id="drawer"><div class="card" id="drawer-card"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+try { const t = localStorage.getItem("lgs-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); document.documentElement.dataset.theme = t; } catch (e) {}
+
+let S = null;              // last /api/state
+let shownVersion = null;   // map version in the iframe
+let shownPath = null;
+let drawer = null;         // "publish" | "opts" | null
+let cands = {};
+
+async function api(route, body) {
+  const r = await fetch(route, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (j.error) toast(j.error);
+  return j;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 3200); }
+function ago(iso) {
+  if (!iso) return "-";
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (s < 60) return "방금"; if (s < 3600) return `${Math.floor(s / 60)}분 전`; if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+  return new Date(iso).toLocaleDateString("ko-KR");
+}
+function shortPy(p) { return p ? p.replace(/^\/Users\/[^/]+/, "~") : "-"; }
+const PYSRC = { chosen: "직접 선택", "build.json": "지난 빌드", detected: "자동 감지", "uv run": "uv run", LGS_PYTHON: "LGS_PYTHON", "this app": "앱 내장", none: "없음" };
+
+function statusPill(p, job) {
+  if (job && job.running && job.path === p.path) return `<span class="pill run"><span class="dot"></span>${{ build: "빌드 중", sync: "환경 설치 중", publish: "게시 중" }[job.kind]} ${Math.round(job.elapsed)}s</span>`;
+  if (p.error) return `<span class="pill bad"><span class="dot"></span>${p.error.kind === "no_env" ? "Python 환경 필요" : p.error.kind === "no_graph" ? "그래프 없음" : "빌드 실패"}</span>`;
+  if (p.map) return `<span class="pill ok"><span class="dot"></span>최신 · 자동 재빌드</span>`;
+  return `<span class="pill">지도 없음</span>`;
+}
+
+// ---------------------------------------------------------------- home
+function renderHome() {
+  const rows = S.recent.map((p) => `
+    <div class="row">
+      <div style="min-width:0">
+        <div class="t"><b>${esc(p.name)}</b><span title="${esc(p.path)}">${esc(shortPy(p.path))}</span></div>
+        <div class="facts">
+          ${statusPill(p, S.job)}
+          <span><span class="k">그래프</span><span class="mono">${esc(p.target || "자동 탐지")}</span></span>
+          <span><span class="k">Python</span><span class="mono" title="${esc(p.python_used)}">${esc(PYSRC[p.python_source] || p.python_source)}</span></span>
+          <span><span class="k">마지막 빌드</span>${p.last_build ? `${ago(p.last_build.at)}${p.last_build.ok ? "" : " (실패)"}` : "-"}</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn" data-open="${esc(p.path)}" ${p.exists ? "" : "disabled title='폴더가 없습니다'"}>열기</button>
+        <button class="btn ghost" data-forget="${esc(p.path)}" title="목록에서 빼기">✕</button>
+      </div>
+    </div>`).join("");
+  $("#main").innerHTML = `
+    <div class="home">
+      <div class="hero">
+        <div class="grow">
+          <h1>LangGraph 에이전트 지도</h1>
+          <p>프로젝트 폴더를 고르면 그래프를 찾아 노드·State·LLM/tool 호출 지도를 그립니다. 코드를 고치면 저절로 다시 그립니다.</p>
+          <form class="typed" id="typed"><input id="typed-path" placeholder="또는 경로 붙여넣기: ~/code/my-agent" spellcheck="false"><button class="btn">열기</button></form>
+        </div>
+        <button class="btn primary lg" id="pick">폴더 열기</button>
+      </div>
+      <h2>최근 프로젝트</h2>
+      <div class="list">${rows || `<div class="empty">아직 연 프로젝트가 없습니다.</div>`}</div>
+    </div>`;
+  $("#pick").onclick = pick;
+  $("#typed").onsubmit = (ev) => { ev.preventDefault(); const v = $("#typed-path").value.trim(); if (v) api("/api/open", { path: v }).then(refresh); };
+  document.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => api("/api/open", { path: b.dataset.open }).then(refresh)));
+  document.querySelectorAll("[data-forget]").forEach((b) => (b.onclick = () => api("/api/forget", { path: b.dataset.forget }).then(refresh)));
+}
+async function pick() { const j = await api("/api/pick", {}); if (!j.cancelled) refresh(); }
+
+// ---------------------------------------------------------------- project
+async function loadCands(path) {
+  if (!cands[path]) cands[path] = (await api(`/api/candidates?path=${encodeURIComponent(path)}`)).candidates || [];
+  return cands[path];
+}
+function candList(path, list) {
+  if (!list.length) return `<p>자동으로 찾지 못했습니다. <span class="mono">모듈:이름</span> 형식으로 직접 적어 주세요 (예: <span class="mono">app.graph:build_graph</span>).</p>`;
+  return `<div class="cands">${list.map((c) => `<button class="cand" data-target="${esc(c.target)}"><span class="mono">${esc(c.target)}</span><span class="muted">${c.nodes ? c.nodes + " 노드" : ""}</span><span class="btn">이 그래프로</span></button>`).join("")}</div>`;
+}
+function targetForm() {
+  return `<form class="typed" id="target-form"><input id="target-in" placeholder="module.path:graph_name" spellcheck="false"><button class="btn">이 그래프로 빌드</button></form>`;
+}
+function wireTargets(path) {
+  document.querySelectorAll("[data-target]").forEach((b) => (b.onclick = () => api("/api/options", { path, target: b.dataset.target }).then(refresh)));
+  const f = $("#target-form"); if (f) f.onsubmit = (ev) => { ev.preventDefault(); const v = $("#target-in").value.trim(); if (v) api("/api/options", { path, target: v }).then(refresh); };
+}
+
+async function renderProject() {
+  const p = S.current, job = S.job && S.job.path === p.path ? S.job : null;
+  const main = $("#main");
+  const working = job && job.running && job.kind !== "publish";
+  // 1) error that blocks the map
+  if (p.error && !working) {
+    shownPath = null;
+    const e = p.error;
+    let body = "";
+    if (e.kind === "no_env") {
+      const can = p.has_pyproject || p.has_requirements;
+      body = `<p>지도를 그리려면 이 프로젝트의 패키지(langgraph 등)가 설치된 Python 이 필요합니다. 지금 찾은 것: <span class="mono">${esc(PYSRC[p.python_source] || "")} ${esc(shortPy(p.python_used))}</span></p>
+        <div class="actions">
+          ${can ? `<button class="btn primary" id="b-sync">uv sync 실행</button>` : ""}
+          <button class="btn" id="b-pickpy">Python 환경 폴더 고르기</button>
+        </div>
+        <p class="muted" style="margin-top:10px">${can ? "uv sync 는 이 폴더에 .venv 를 만들고 의존성을 설치합니다." : "pyproject.toml / requirements.txt 가 없어 자동 설치는 못 합니다."} 다른 곳에 이미 .venv 가 있으면 그 폴더(또는 .venv 를 가진 프로젝트 폴더)를 고르세요.</p>`;
+    } else if (e.kind === "no_graph") {
+      body = `<p>langgraph.json, 모듈 수준 <span class="mono">X = builder.compile()</span>, 인자 없는 그래프 함수를 찾았지만 없었습니다.</p>${candList(p.path, await loadCands(p.path))}${targetForm()}`;
+    } else {
+      const list = await loadCands(p.path);
+      body = `<p>그래프를 import 하다 오류가 났습니다. 아래 로그 끝부분을 확인하세요. 다른 그래프를 고를 수도 있습니다.</p>
+        <pre class="log">${esc(e.traceback || "")}</pre>
+        <div class="actions"><button class="btn primary" id="b-retry">다시 빌드</button><button class="btn" id="b-pickpy">Python 환경 바꾸기</button>${p.has_pyproject ? `<button class="btn" id="b-sync">uv sync 실행</button>` : ""}</div>
+        ${list.length > 1 ? `<h2 style="margin-top:20px">다른 그래프</h2>${candList(p.path, list)}` : ""}${targetForm()}`;
+    }
+    main.innerHTML = `<div class="panel"><div class="card bad"><h3>${esc(e.message)}</h3>${body}</div>
+      ${job && !job.running && job.code ? `<h2>마지막 작업 로그</h2><pre class="log">${esc(job.log)}</pre>` : ""}</div>`;
+    wireTargets(p.path);
+    const s = $("#b-sync"); if (s) s.onclick = () => api("/api/sync", { path: p.path }).then(refresh);
+    const r = $("#b-retry"); if (r) r.onclick = () => api("/api/build", { path: p.path }).then(refresh);
+    const py = $("#b-pickpy"); if (py) py.onclick = () => api("/api/pick-python", { path: p.path }).then(refresh);
+    return;
+  }
+  // 2) working, no map yet: show the log
+  if (!p.map) {
+    shownPath = null;
+    main.innerHTML = `<div class="panel"><div class="card"><h3>${job && job.kind === "sync" ? "환경 설치 중 (uv sync)" : "지도를 그리는 중"}</h3>
+      <p>처음 빌드는 그래프를 import 하느라 10~60초 걸릴 수 있습니다.</p><pre class="log" id="live-log">${esc(job ? job.log : "")}</pre></div></div>`;
+    const l = $("#live-log"); l.scrollTop = l.scrollHeight;
+    return;
+  }
+  // 3) the map (with a banner while a rebuild runs)
+  const banner = working
+    ? `<div class="banner"><span class="pill run"><span class="dot"></span>${job.kind === "sync" ? "환경 설치 중" : "다시 그리는 중"}</span>${esc((job.log.split("\n").pop() || "").slice(0, 160))}</div>`
+    : "";
+  if (shownPath !== p.path || !$("#map")) {
+    main.innerHTML = `<div class="stage"><div id="banner-slot"></div><iframe id="map" title="지도"></iframe></div>`;
+    $("#map").src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}`;
+    shownPath = p.path; shownVersion = p.map_version;
+  } else if (shownVersion !== p.map_version) {
+    shownVersion = p.map_version;  // live reload, keeping the selection in the URL hash
+    const f = $("#map"), hash = (() => { try { return f.contentWindow.location.hash; } catch (e) { return ""; } })();
+    f.src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${hash}`;
+    toast("코드가 바뀌어 지도를 다시 그렸습니다");
+  }
+  $("#banner-slot").innerHTML = banner;
+}
+
+// ---------------------------------------------------------------- drawers
+function openDrawer(kind) { drawer = kind; $("#drawer-card").dataset.for = ""; $("#drawer").classList.add("open"); renderDrawer(); }
+function closeDrawer() { drawer = null; $("#drawer").classList.remove("open"); }
+$("#drawer").onclick = (ev) => { if (ev.target.id === "drawer" && !(S.job && S.job.running && S.job.kind === "publish")) closeDrawer(); };
+
+async function renderDrawer() {
+  if (!drawer || !S.current) return;
+  const p = S.current, card = $("#drawer-card");
+  if (drawer === "publish") {
+    const job = S.job && S.job.kind === "publish" && S.job.path === p.path ? S.job : null;
+    const done = job && !job.running, ok = done && job.code === 0;
+    card.innerHTML = `<h3>팀에 게시 (GitHub Pages)</h3>
+      <p>GitHub Actions 워크플로를 PR 로 추가해 머지하고, 배포가 끝날 때까지 기다린 뒤 URL 을 보여 줍니다. 이후에는 브랜치에 push 할 때마다 지도가 자동으로 갱신됩니다. <span class="mono">gh</span> 로그인이 필요합니다.</p>
+      ${!job ? `<div class="actions"><button class="btn primary" id="b-go">게시 시작</button><button class="btn ghost" id="b-close">닫기</button></div>` : ""}
+      ${job ? `<pre class="log" id="pub-log">${esc(job.log)}</pre>` : ""}
+      ${job && job.running ? `<p><span class="pill run"><span class="dot"></span>진행 중 ${Math.round(job.elapsed)}s</span> 배포 대기까지 최대 10분 걸릴 수 있습니다.</p>` : ""}
+      ${ok && job.url ? `<div class="url">게시 완료 <a href="${esc(job.url)}" target="_blank" rel="noopener">${esc(job.url)}</a><button class="btn" id="b-copy">복사</button></div>` : ""}
+      ${done && !ok ? `<div class="url" style="background:var(--bad-bg);color:var(--bad)">게시 실패 (exit ${job.code}). 위 로그를 확인하세요.</div>` : ""}
+      ${done ? `<div class="actions"><button class="btn" id="b-close">닫기</button></div>` : ""}`;
+    const l = $("#pub-log"); if (l) l.scrollTop = l.scrollHeight;
+    const go = $("#b-go"); if (go) go.onclick = () => api("/api/publish", { path: p.path }).then(refresh);
+    const c = $("#b-copy"); if (c) c.onclick = () => { navigator.clipboard.writeText(job.url); toast("URL 을 복사했습니다"); };
+  } else if (drawer === "opts") {
+    if (card.dataset.for === p.path) return;  // render once per opening; keeps what was typed
+    card.dataset.for = p.path;
+    const list = await loadCands(p.path);
+    const opts = list.map((c) => `<option value="${esc(c.target)}" ${c.target === p.target ? "selected" : ""}>${esc(c.target)}${c.nodes ? ` (${c.nodes} 노드)` : ""}</option>`).join("");
+    card.innerHTML = `<h3>그래프 · Python</h3>
+      <p>지도는 이 프로젝트의 Python 으로 그래프를 import 해서 그립니다.</p>
+      <div class="opts">
+        <label for="o-target">그래프</label>
+        <select id="o-target">${p.target && !list.some((c) => c.target === p.target) ? `<option selected>${esc(p.target)}</option>` : ""}${opts}</select>
+        <label for="o-py">Python</label>
+        <div class="line"><input id="o-py" value="${esc(p.python || "")}" placeholder="${esc(PYSRC[p.python_source] || "")}: ${esc(p.python_used)}" spellcheck="false"><button class="btn" id="o-pick">폴더 고르기</button></div>
+      </div>
+      <p class="muted" style="margin-top:8px">Python 칸을 비우면 자동 감지(.venv → venv → uv run)로 돌아갑니다. 다른 체크아웃의 .venv 를 써도 됩니다.</p>
+      <div class="actions"><button class="btn primary" id="o-save">저장하고 다시 빌드</button><button class="btn ghost" id="b-close">닫기</button></div>`;
+    $("#o-pick").onclick = async () => { const j = await api("/api/pick-python", { path: p.path }); if (!j.cancelled && !j.error) { closeDrawer(); refresh(); } };
+    $("#o-save").onclick = async () => { const j = await api("/api/options", { path: p.path, target: $("#o-target").value, python: $("#o-py").value.trim() }); if (!j.error) { closeDrawer(); refresh(); } };
+  }
+  const x = $("#b-close"); if (x) x.onclick = closeDrawer;
+}
+
+// ---------------------------------------------------------------- shell
+$("#home-btn").onclick = () => api("/api/home", {}).then(() => { shownPath = null; refresh(); });
+$("#b-switch").onclick = pick;
+$("#b-rebuild").onclick = () => api("/api/build", { path: S.current.path }).then(refresh);
+$("#b-browser").onclick = () => api("/api/browser", { path: S.current.path }).then(() => toast("기본 브라우저에서 열었습니다"));
+$("#b-publish").onclick = () => openDrawer("publish");
+$("#b-opts").onclick = () => openDrawer("opts");
+$("#b-quit").onclick = async () => {
+  if (S.job && S.job.running && !confirm("작업이 진행 중입니다. 그래도 종료할까요?")) return;
+  await api("/api/quit", {});
+  document.body.innerHTML = `<div class="home"><div class="hero"><div><h1>종료했습니다</h1><p>이 창은 닫아도 됩니다. 다시 쓰려면 앱을 실행하세요.</p></div></div></div>`;
+  setTimeout(() => window.close(), 300);
+  stopped = true;
+};
+
+let stopped = false, key = "";
+async function refresh() {
+  if (stopped) return;
+  try { S = await (await fetch("/api/state")).json(); } catch (e) { $("#status").innerHTML = `<span class="pill bad">서버 연결 끊김</span>`; return; }
+  const p = S.current;
+  $("#proj").hidden = $("#proj-actions").hidden = !p;
+  $("#proj-actions").style.display = p ? "flex" : "none";
+  if (p) {
+    $("#proj-name").textContent = p.name; $("#proj-path").textContent = p.path; $("#proj-path").title = p.path;
+    $("#status").innerHTML = statusPill(p, S.job);
+    const busy = S.job && S.job.running;
+    $("#b-rebuild").disabled = $("#b-publish").disabled = !!busy && S.job.kind !== "publish" ? true : !!busy;
+    $("#b-browser").disabled = !p.map;
+    document.title = `${p.name} · LangGraph Swagger`;
+  } else { $("#status").innerHTML = ""; document.title = "LangGraph Swagger"; }
+  // re-render only when something visible changed (keeps the iframe and inputs alive)
+  const k = JSON.stringify([p && [p.path, p.error, p.map, p.map_version], !p && S.recent, S.job && [S.job.running, S.job.code, S.job.path, p && !p.map ? S.job.log : ""]]);
+  if (!p) { if (k !== key) renderHome(); }
+  else if (k !== key || (S.job && S.job.running)) await renderProject();
+  key = k;
+  if (drawer) renderDrawer();
+}
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 1000);
+</script>
+</body>
+</html>
