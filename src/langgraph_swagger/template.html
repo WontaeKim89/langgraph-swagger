@@ -195,6 +195,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fn .q { font-family: var(--mono); font-size: 12.5px; font-weight: 600; word-break: break-all; }
 .loc { font-family: var(--mono); font-size: 11.5px; color: var(--accent-ink); background: none; border: 0; padding: 0; text-align: left; cursor: copy; }
 .loc:hover { text-decoration: underline; }
+.code-ic { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: 4px; padding: 0; vertical-align: -5px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--accent-ink); cursor: pointer; transition: background .15s, border-color .15s; }
+.code-ic:hover { background: var(--surface-2); border-color: var(--accent); }
+.code-ic svg.i { width: 13px; height: 13px; }
 .ev { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; padding: 8px 0; border-top: 1px dashed transparent; }
 .ev + .ev { border-top: 1px solid var(--line); }
 .ev .lbl { font-family: var(--mono); font-size: 12px; font-weight: 600; word-break: break-all; }
@@ -260,6 +263,7 @@ td .mono { word-break: break-all; }
   <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h7"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.2 5.5l-2.4 13"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M14 3v6h6"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
   <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4V5z"/><path d="M8 9h8M8 12h5"/></symbol>
@@ -331,7 +335,10 @@ const displayName = (g) => {
   return last;
 };
 const count = (g, k) => g.nodes.reduce((a, n) => a + (n.events || []).filter(e => e.kind === k).length, 0);
-const loc = (f, l) => f ? `<button class="loc" data-copy="${esc(f)}:${l ?? ""}" title="Copy path">${esc(f)}${l ? ":" + l : ""}</button>` : "";
+// inside the lgs app (same-origin iframe at /map) every file:line also opens the app's code viewer
+const IN_APP = window.parent !== window && location.pathname === "/map";
+const codeBtn = (f, l) => IN_APP ? `<button class="code-ic" data-code="${esc(f)}" data-line="${l ?? ""}" title="View code${l ? " at line " + l : ""}" aria-label="View code">${icon("code")}</button>` : "";
+const loc = (f, l) => f ? `<button class="loc" data-copy="${esc(f)}:${l ?? ""}" title="Copy path">${esc(f)}${l ? ":" + l : ""}</button>${codeBtn(f, l)}` : "";
 
 /* refs: the address of an item, shared with `langgraph-swagger show <ref>` */
 const refGraph = (g) => `lgs://graph/${displayName(g)}`;
@@ -427,6 +434,7 @@ if (BR.enabled) {
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1600); }
 document.addEventListener("click", (e) => {
+  const cb = e.target.closest("[data-code]"); if (cb) { parent.postMessage({ lgs: "code", file: cb.dataset.code, line: cb.dataset.line }, location.origin); return; }
   const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast(`Copied ${c.dataset.copy}`); }
   const j = e.target.closest("[data-goto]"); if (j) { go(JSON.parse(j.dataset.goto)); }
 });
@@ -455,6 +463,8 @@ const savedTheme = localStorage.getItem("lgs-theme") || (matchMedia("(prefers-co
 root.dataset.theme = savedTheme;
 function syncThemeIcon() { $("#themeBtn").innerHTML = icon(root.dataset.theme === "dark" ? "sun" : "moon"); }
 syncThemeIcon();
+// no theme picked yet: follow the system live (the lgs app window does too)
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (m) => { if (!localStorage.getItem("lgs-theme")) { root.dataset.theme = m.matches ? "dark" : "light"; syncThemeIcon(); if (S.tab === "map") renderMap(); } });
 $("#themeBtn").onclick = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; localStorage.setItem("lgs-theme", root.dataset.theme); syncThemeIcon(); if (S.tab === "map") renderMap(); };
 /* sidebars: Cmd/Ctrl+B left, Opt/Alt+Cmd/Ctrl+B node panel, Cmd/Ctrl+\ both. Remembered across reloads.
    Labels follow the platform so Windows/Linux users see Ctrl, not ⌘. */
@@ -478,6 +488,7 @@ $("#detailBtn").onclick = () => toggleDetail();
 document.addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
   const mod = e.metaKey || e.ctrlKey;
+  if (IN_APP && mod && e.code === "KeyP") { e.preventDefault(); parent.postMessage({ lgs: "quick" }, location.origin); return; }
   if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
   if (mod && e.code === "KeyB") { e.preventDefault(); toggleNav(); return; }
   if (mod && e.code === "Backslash") { e.preventDefault(); toggleBoth(); return; }
