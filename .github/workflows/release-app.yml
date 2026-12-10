@@ -1,0 +1,47 @@
+# On a version tag (v1.2.3), build "LangGraph Swagger.app" and attach it to the
+# GitHub Release as LangGraph-Swagger-macOS.zip. The moving major tag (v1) is
+# not a release, so it does not match.
+name: release-app
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: existing tag to (re)attach the app to
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Build the app
+        run: |
+          PYTHONPATH=src python3 -m langgraph_swagger.macapp dist --version "${TAG#v}"
+          codesign --verify --deep --strict "dist/LangGraph Swagger.app"
+          cd dist && ditto -c -k --keepParent "LangGraph Swagger.app" LangGraph-Swagger-macOS.zip
+      - name: Attach to the release
+        run: |
+          cat > notes.md <<'NOTES'
+          ## macOS 앱 / macOS app
+
+          **한국어**: `LangGraph-Swagger-macOS.zip` 을 받아 풀고 `LangGraph Swagger.app` 을 응용 프로그램 폴더로 옮긴 뒤 실행하세요. 처음 한 번은 macOS 가 막습니다: 시스템 설정 → 개인정보 보호 및 보안 → "그래도 열기". 첫 실행에 uv 와 langgraph-swagger 를 알아서 설치합니다. 경고 없이 설치하려면 터미널에 한 줄:
+          `curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh`
+
+          **English**: download `LangGraph-Swagger-macOS.zip`, unzip, move `LangGraph Swagger.app` to Applications and open it. The app is not notarized, so the first launch is blocked once: System Settings → Privacy & Security → "Open Anyway". On first launch it installs uv and langgraph-swagger by itself. To skip the warning, use the one-liner above.
+          NOTES
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/LangGraph-Swagger-macOS.zip --clobber
+          else
+            gh release create "$TAG" dist/LangGraph-Swagger-macOS.zip --title "$TAG" --notes-file notes.md --verify-tag
+          fi
