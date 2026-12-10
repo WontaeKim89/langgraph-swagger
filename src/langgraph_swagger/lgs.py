@@ -58,6 +58,87 @@ def py_files(root: Path):
                 yield Path(dirpath, f)
 
 
+def touch_files(root: Path):
+    """Read one byte of every file a build reads, yielding (phase, n, total, path).
+
+    A cloud-synced folder (iCloud "Desktop & Documents") can hold files that are not
+    downloaded yet; reading one blocks until it arrives, possibly forever. Doing it
+    up front, where a watchdog can see it stop, beats hanging somewhere deep inside.
+    """
+    files = []
+    for f in py_files(root):
+        files.append(f)
+        yield "scan", len(files), 0, f
+    extra = [root / "langgraph.json", root / "pyproject.toml", root / STATE_DIR / "build.json"]
+    files += [f for f in extra if f.exists()]
+    for i, f in enumerate(files, 1):
+        yield "read", i, len(files), f  # before the read, so a watcher sees which one hangs
+        try:
+            with open(f, "rb") as fh:
+                fh.read(1)
+        except OSError:
+            pass
+
+
+def icloud_place(path: Path) -> str:
+    """ "iCloud Drive", "~/Desktop" or "~/Documents" when ``path`` is iCloud-synced, else ""."""
+    home, p = Path.home(), Path(os.path.abspath(path))
+    mobile = home / "Library" / "Mobile Documents"
+    if p == mobile or mobile in p.parents:
+        return "iCloud Drive"
+    for name in ("Desktop", "Documents"):
+        top = home / name
+        if (p == top or top in p.parents) and (mobile / "com~apple~CloudDocs" / name).exists():
+            return f"~/{name}"
+    return ""
+
+
+def is_dataless(path: Path) -> bool:
+    """macOS: the file's contents are still only in the cloud (SF_DATALESS)."""
+    try:
+        return bool(getattr(os.lstat(path), "st_flags", 0) & 0x40000000)
+    except OSError:
+        return False
+
+
+def preflight(root: Path, stall: float = 10.0) -> str | None:
+    """``touch_files`` under a watchdog: a message when reading stops for ``stall`` s."""
+    import threading
+    import time
+
+    seen = {"n": 0, "file": root}
+
+    def work() -> None:
+        for _, n, _, f in touch_files(root):
+            seen["n"], seen["file"] = seen["n"] + 1, f
+
+    t = threading.Thread(target=work, daemon=True)  # a blocked read cannot be interrupted
+    t.start()
+    last, at = -1, time.monotonic()
+    while t.is_alive():
+        t.join(0.5)
+        if seen["n"] != last:
+            last, at = seen["n"], time.monotonic()
+        elif time.monotonic() - at >= stall:
+            f = seen["file"]
+            place = icloud_place(f)
+            why = (
+                f"{place} is synced with iCloud."
+                if place
+                else "The file is not downloaded from iCloud yet."
+                if is_dataless(f)
+                else ""
+            )
+            return (
+                f"reading files stopped for {int(stall)}s (stuck on {f}).\n"
+                "     It may be a file that lives only in iCloud and is not downloaded yet. "
+                f"{why}\n"
+                "     Download the folder (Finder > right click > Download Now) or move the "
+                "project out of iCloud-synced folders, then rerun."
+            )
+    return None
+
+
 def module_name(root: Path, path: Path) -> str:
     parts = list(path.relative_to(root).with_suffix("").parts)
     if parts[-1] == "__init__":

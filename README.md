@@ -57,12 +57,17 @@ On macOS 14 and earlier, right-click the app → Open → Open also works.
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
+![The app: drop a project folder, recent projects with their build state](assets/app-home.png)
+
 What the app does:
 
-- **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv sync 실행** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the end of the traceback.
-- **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node.
-- **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)), shows the log live and ends with the Pages URL. It needs `gh` logged in.
-- **Remembers recent projects** with the graph, the Python it used and the last build.
+- **Opens a project the way you have it at hand.** Drop the folder on the window, click to pick it (`⌘O`), or paste a path. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
+- **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv 로 환경 만들기** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the traceback with the failing line in red.
+- **Tells you when reading files stops.** All file work runs in a separate process. If a step makes no progress for 10 seconds (typically a project in an iCloud-synced Desktop or Documents folder whose files are not downloaded yet), it says so, names the file it is stuck on, and offers retry or cancel. Cancel stops that process.
+- **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
+- **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)) in a side panel with the live log and ends with the Pages URL to copy. It needs `gh` logged in.
+- **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it.
+- **Checks for updates** from the footer (the app also upgrades itself once a day).
 - **종료 / Quit** in the window or Quit from the Dock stops the local server. Opening the app again while it runs just opens another window.
 
 The window is Chrome or Edge in app mode when one is installed, otherwise your default browser. The server listens on `127.0.0.1` only, on a random port. Its settings and log are in `~/Library/Application Support/langgraph-swagger/`.
@@ -312,6 +317,7 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
 | Import fails because settings or `.env` are missing | `build` changes into `--root` before importing; set the same environment variables you use to run the app |
 | `lgs publish` says `origin is not a GitHub repo` | `origin` points at a host lgs could not map to github.com (for example an SSH alias missing from `~/.ssh/config`). Check `ssh -G <alias> \| grep ^hostname`, or run `lgs publish --repo owner/name` (or `LGS_REPO=owner/name lgs publish`) |
+| The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. `lgs publish` stops with the same message instead of hanging |
 | The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
 | "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
