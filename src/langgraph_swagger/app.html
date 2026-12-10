@@ -353,9 +353,143 @@ body.dragging.in-project .dropmask { display: grid; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast .i { color: #7DD3B8; }
 
+/* ---------------- source switch + branch chip (header) */
+.src { display: flex; align-items: center; gap: 6px; flex: none; }
+.src-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); flex: none; }
+.src-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.src-seg button:hover { color: var(--ink); }
+.src-seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--e1); }
+.src-seg button[aria-selected="true"] .i { color: var(--accent); }
+.chip-br { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 10px 0 9px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.chip-br:hover { border-color: var(--line-2); background: var(--surface-2); }
+.chip-br > .i { color: var(--accent); }
+.chip-br .br { font-family: var(--mono); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip-br .meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chip-br .meta .sha { font-family: var(--mono); color: var(--muted); }
+.chip-br .tag { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
+.chip-br .tag.new { background: var(--tint); color: var(--accent-2); }
+.chip-br .tag.new .dot { animation: pulse 1.4s infinite ease-in-out; }
+.chip-br .tag.bad { background: var(--bad-bg); color: var(--bad); }
+.chip-br .chev { color: var(--faint); }
+
+/* ---------------- git popup */
+.modal.wide { width: min(620px, calc(100vw - 32px)); top: 9vh; }
+.gitbox { display: flex; flex-direction: column; gap: 12px; }
+.origin-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); min-width: 0; }
+.origin-row .t { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.35; }
+.origin-row .t b { font-size: 12px; color: var(--faint); font-weight: 600; }
+.origin-row .t span { font-family: var(--mono); font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gitbox > .field { flex: none; height: 36px; }
+.brlist { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-md); padding: 4px; }
+.brlist button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 6px; background: none; text-align: left; font-family: var(--mono); font-size: 12.5px; }
+.brlist button:hover, .brlist button.kb { background: var(--surface-2); }
+.brlist button.sel { background: var(--tint); color: var(--accent-2); font-weight: 600; }
+.brlist button .i { color: var(--faint); }
+.brlist .b-tag { margin-left: auto; font-family: var(--body); font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; background: var(--ok-bg); color: var(--ok); }
+.brlist .b-tag.mine { background: var(--surface-3); color: var(--muted); }
+.brlist .none { padding: 14px; color: var(--faint); font-size: 12.5px; text-align: center; font-family: var(--body); }
+.authcard { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--warn-bg); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); }
+.authcard.bad { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
+.authcard .h { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; color: var(--ink); }
+.authcard .h .i { color: var(--warn); }
+.authcard.bad .h .i { color: var(--bad); }
+.authcard p { margin: 0 !important; font-size: 12.5px !important; color: var(--ink-2) !important; }
+.authcard pre { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
+.authcard .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.device { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 16px 18px; border-radius: var(--r-lg); background: linear-gradient(180deg in oklch, var(--tint), color-mix(in srgb, var(--tint) 30%, var(--surface))); border: 1px solid var(--tint-2); text-align: center; animation: fade .3s var(--ease) both; }
+.device .lbl2 { font-size: 12px; font-weight: 600; color: var(--muted); }
+.device .code { margin: 0; padding: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 34px; font-weight: 700; letter-spacing: .12em; line-height: 1.1; white-space: nowrap; }
+.device .wait { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.device .url { font-family: var(--mono); font-size: 12px; color: var(--accent-2); text-decoration: none; }
+.mini-log { margin: 0; max-height: 140px; overflow: auto; padding: 10px 12px; border-radius: var(--r-md); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; }
+
+/* ---------------- code viewer */
+.cv { position: fixed; top: 52px; left: 0; right: 0; bottom: 0; z-index: 8; display: grid; grid-template-columns: 264px minmax(0, 1fr); background: var(--bg); animation: fade .22s var(--ease) both; }
+.cv-side { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.cv-side-h { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--line); flex: none; }
+.cv-side-h b { font-size: 11.5px; font-weight: 700; color: var(--faint); letter-spacing: .02em; }
+.cv-side-h .icon-btn { width: 26px; height: 26px; }
+.cv-root { display: flex; align-items: center; gap: 7px; padding: 8px 14px 6px; font-weight: 700; font-size: 12.5px; color: var(--ink); min-width: 0; }
+.cv-root span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-root .i { color: var(--accent); }
+.tree { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 12px; font-size: 12.5px; }
+.tree button { width: 100%; display: flex; align-items: center; gap: 6px; height: 25px; padding-right: 8px; border: 0; border-radius: 5px; background: none; color: var(--ink-2); text-align: left; white-space: nowrap; }
+.tree button:hover { background: var(--surface-2); }
+.tree button.on { background: var(--tint); color: var(--accent-2); font-weight: 600; }
+.tree button .tw { width: 14px; height: 14px; flex: none; color: var(--faint); transition: transform var(--t-fast) var(--ease); transform: rotate(-90deg); }
+.tree button.open .tw { transform: none; }
+.tree button .fi { width: 15px; height: 15px; color: var(--faint); }
+.tree button.d .fi { color: color-mix(in srgb, var(--accent) 70%, var(--faint)); }
+.tree button.py .fi { color: var(--teal); }
+.tree button span { overflow: hidden; text-overflow: ellipsis; }
+.tree .ld { padding: 4px 8px; color: var(--faint); font-size: 12px; }
+.cv-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; height: 40px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; flex: none; scrollbar-width: none; }
+.tab { position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 6px 0 11px; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0; background: none; color: var(--muted); font-size: 12.5px; white-space: nowrap; flex: none; }
+.tab:hover { color: var(--ink); background: var(--surface-2); }
+.tab.on { background: var(--bg); border-color: var(--line); color: var(--ink); font-weight: 600; margin-bottom: -1px; height: 33px; }
+.tab.on::before { content: ""; position: absolute; left: 8px; right: 8px; top: -1px; height: 2px; border-radius: 0 0 2px 2px; background: var(--accent); }
+.tab .i { width: 14px; height: 14px; color: var(--faint); }
+.tab.py > .i { color: var(--teal); }
+.tab .x { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; color: var(--faint); opacity: 0; }
+.tab:hover .x, .tab.on .x { opacity: 1; }
+.tab .x:hover { background: var(--surface-3); color: var(--ink); }
+.tab .x .i { width: 12px; height: 12px; color: inherit; }
+.crumbs { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--line); background: var(--bg); flex: none; }
+.crumbs .path { min-width: 0; flex: 1; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); overflow: hidden; white-space: nowrap; }
+.crumbs .path b { color: var(--ink); font-weight: 600; }
+.crumbs .path .sep { color: var(--line-2); }
+.crumbs .where { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--muted); white-space: nowrap; flex: none; }
+.crumbs .where.remote { background: var(--tint); color: var(--accent-2); }
+.crumbs .where .mono { font-size: 11px; }
+.crumbs .btn { height: 28px; padding: 0 10px; font-size: 12px; }
+.pane { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
+.rows { min-width: max-content; padding: 8px 0 40vh; font-family: var(--mono); font-size: 12.5px; line-height: 20px; letter-spacing: 0; }
+.rows .r { display: flex; }
+.rows .r:hover { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
+.rows .n { position: sticky; left: 0; z-index: 1; width: 58px; padding-right: 16px; flex: none; text-align: right; color: var(--faint); background: var(--bg); user-select: none; font-variant-numeric: tabular-nums; cursor: pointer; }
+.rows .x { white-space: pre; tab-size: 4; color: var(--ink-2); padding-right: 32px; }
+.rows .r.hl { background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.rows .r.hl .n { color: var(--accent-2); font-weight: 700; background: color-mix(in srgb, var(--accent) 13%, var(--bg)); }
+.rows .r.flash { animation: flash 1.2s var(--ease); }
+@keyframes flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 30%, transparent); } }
+.rows .r.hit { background: color-mix(in srgb, var(--warn) 9%, transparent); }
+::highlight(cv-find) { background-color: color-mix(in srgb, #F0B04A 42%, transparent); }
+::highlight(cv-cur) { background-color: #F0A020; color: #10131C; }
+.tk { color: #1D47B3; font-weight: 600; } .ts { color: #0B7A57; } .tc { color: #7D879E; font-style: italic; } .tn { color: #B25A00; }
+.tf { color: #A1347A; font-weight: 600; } .tb { color: #0A7894; } .td { color: #8A5A00; } .tv { color: #B4433A; font-style: italic; }
+:root[data-theme="dark"] .tk { color: #8AB8FF; } :root[data-theme="dark"] .ts { color: #7FD8AE; } :root[data-theme="dark"] .tc { color: #6F7B96; }
+:root[data-theme="dark"] .tn { color: #F0B04A; } :root[data-theme="dark"] .tf { color: #FF9BCF; } :root[data-theme="dark"] .tb { color: #6CCFEA; }
+:root[data-theme="dark"] .td { color: #E8BE6A; } :root[data-theme="dark"] .tv { color: #FF948B; }
+.cv-empty { height: 100%; display: grid; place-items: center; text-align: center; color: var(--muted); padding: 24px; }
+.cv-empty > div { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; }
+.cv-empty .badge { width: 56px; height: 56px; border-radius: 16px; }
+.cv-empty b { color: var(--ink); font-size: 16px; letter-spacing: -0.01em; }
+.cv-empty p { margin: 0; font-size: 13px; line-height: 1.6; }
+.cv-empty .keys { display: flex; gap: 14px; margin-top: 4px; font-size: 12px; }
+.cv-empty .keys span { display: inline-flex; align-items: center; gap: 6px; }
+.findbar { position: absolute; top: 8px; right: 18px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e2); animation: fade .16s var(--ease) both; }
+.findbar input { width: 220px; height: 26px; border: 0; outline: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.findbar .cnt { min-width: 54px; text-align: right; padding-right: 4px; font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.findbar .cnt.none { color: var(--bad); }
+.findbar .icon-btn { width: 26px; height: 26px; }
+.palette { position: absolute; top: 10px; left: 50%; z-index: 4; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e3); overflow: hidden; animation: fade .16s var(--ease) both; }
+.palette .field { margin: 8px; height: 36px; flex: none; }
+.palette ul { list-style: none; margin: 0; padding: 0 6px 6px; max-height: 360px; overflow: auto; }
+.palette li { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.palette li.on { background: var(--tint); }
+.palette li .i { width: 15px; height: 15px; color: var(--faint); }
+.palette li b { font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.palette li span { min-width: 0; font-family: var(--mono); font-size: 11.5px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette li mark { background: none; color: var(--accent); font-weight: 700; }
+.palette .none { padding: 12px 10px; color: var(--faint); font-size: 12.5px; }
+.notice.inpane { margin: 24px; }
+
 /* narrow windows */
+@media (max-width: 1560px) { .bar .actions .lbl2 { display: none; } }
 @media (max-width: 1180px) {
   .bar .actions .lbl { display: none; }
+  .chip-br .meta .ago, .chip-br .meta .dotsep { display: none; }
   .bar .actions .seg .btn { padding: 0 9px; }
 }
 @media (max-width: 980px) {
@@ -375,6 +509,8 @@ body.dragging.in-project .dropmask { display: grid; }
   .firstrun .art { display: none; }
   .switcher { max-width: 32vw; }
   .bar .pill .sub { display: none; }
+  .chip-br .meta > :not(.tag) { display: none; }
+  .src-seg button { padding: 0 7px; }
 }
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -434,6 +570,15 @@ body.dragging.in-project .dropmask { display: grid; }
   <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M18 10.2c0 4-4.5 3.6-10.3 6.2"/></symbol>
   <symbol id="i-state" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12.5h5M8 16h6"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 9.5h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 8-4 4 4 4M15.5 8l4 4-4 4M13.2 5.5l-2.4 13"/></symbol>
+  <symbol id="i-cloud-git" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.3 4.6 4.6 0 0 0 7 18.5z"/><path d="M12 15.5v-4M10 13.3 12 11.3l2 2"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="8" r="2"/><path d="M7 7.5v9M17 10c0 4-5 3.5-9.4 6.9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 8.7-8.7M16.5 6.5l2.5 2.5M14 9l2 2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
+  <symbol id="i-pull" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><circle cx="12" cy="19.5" r="1.2"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/></symbol>
 </defs>
 </svg>
@@ -445,13 +590,21 @@ body.dragging.in-project .dropmask { display: grid; }
     <span class="txt"><b id="proj-name"></b><span id="proj-path"></span></span>
     <svg class="i sm"><use href="#i-chev"/></svg>
   </button>
+  <div class="src" id="src">
+    <div class="src-seg" role="tablist" aria-label="지도를 그릴 코드">
+      <button role="tab" data-src="remote" title="원격 브랜치의 최신 코드로 지도를 그려요 (내 폴더는 건드리지 않아요)"><svg class="i sm"><use href="#i-cloud-git"/></svg>원격</button>
+      <button role="tab" data-src="local" title="내 작업 폴더 그대로 — 저장하면 다시 그려요"><svg class="i sm"><use href="#i-folder"/></svg>로컬</button>
+    </div>
+    <button class="chip-br" id="chip-br" aria-haspopup="dialog" title="원격 · 브랜치 설정"></button>
+  </div>
   <span id="status"></span>
   <span class="grow"></span>
   <div class="actions">
+    <button class="btn" id="b-code" title="코드 보기 (⌘P 로 파일 찾기)"><svg class="i"><use href="#i-code"/></svg><span class="lbl">코드 보기</span></button>
     <div class="seg">
-      <button class="btn" id="b-opts" title="그래프·Python 설정"><svg class="i"><use href="#i-sliders"/></svg><span class="lbl">설정</span></button>
-      <button class="btn" id="b-rebuild" title="다시 빌드 (⌘R)"><svg class="i"><use href="#i-refresh"/></svg><span class="lbl">다시 빌드</span></button>
-      <button class="btn" id="b-browser" title="기본 브라우저로 열기"><svg class="i"><use href="#i-external"/></svg><span class="lbl">브라우저로 열기</span></button>
+      <button class="btn" id="b-opts" title="그래프·Python 설정"><svg class="i"><use href="#i-sliders"/></svg><span class="lbl lbl2">설정</span></button>
+      <button class="btn" id="b-rebuild" title="다시 빌드 (⌘R)"><svg class="i"><use href="#i-refresh"/></svg><span class="lbl" id="b-rebuild-lbl">다시 빌드</span></button>
+      <button class="btn" id="b-browser" title="기본 브라우저로 열기"><svg class="i"><use href="#i-external"/></svg><span class="lbl lbl2">브라우저로 열기</span></button>
     </div>
     <button class="btn primary" id="b-publish" title="팀에 게시 (GitHub Pages)"><svg class="i"><use href="#i-send"/></svg>팀에 게시</button>
     <button class="icon-btn" id="b-quit" title="종료 (서버를 끄고 창을 닫아요)"><svg class="i"><use href="#i-power"/></svg></button>
@@ -476,10 +629,12 @@ body.dragging.in-project .dropmask { display: grid; }
 <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
 <div class="dropmask"><div><svg class="i"><use href="#i-folder-plus"/></svg>놓으면 이 폴더를 열어요</div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<section class="cv" id="cv" hidden aria-label="코드 보기"></section>
 
 <script>
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const liSpan = (h) => h.replace(/<li>/g, "<li><span>").replace(/<\/li>/g, "</span></li>");  // one flex item per step, <b> stays inline
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ic = (id, cls = "") => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
 const isMac = /Mac/.test(navigator.platform);
@@ -519,7 +674,8 @@ const secs = (n) => (n < 60 ? `${Math.round(n)}초` : `${Math.floor(n / 60)}분 
 const PYSRC = { chosen: "직접 고름", "build.json": "지난 빌드 환경", detected: ".venv", "uv run": "uv run", LGS_PYTHON: "LGS_PYTHON", "this app": "앱 내장", none: "없음", missing: "-" };
 const pyLabel = (p) => (/\/\.venv\//.test(p.python_used || "") ? ".venv" : /\/venv\//.test(p.python_used || "") ? "venv" : PYSRC[p.python_source] || p.python_source);
 const curJob = (p) => (S.job && p && S.job.path === p.path ? S.job : null);
-const isWorking = (j) => j && j.running && (j.kind === "probe" || j.kind === "build" || j.kind === "sync");
+const isWorking = (j) => j && j.running && ["probe", "build", "sync", "fetch"].includes(j.kind);
+const isRemote = (p) => p && p.source === "remote";
 const open = (path) => api("/api/open", { path }).then((j) => { if (!j.error) { shownPath = null; refresh(); } });
 const pick = () => api("/api/pick", {}).then((j) => { if (!j.cancelled && !j.error) { shownPath = null; refresh(); } });
 
@@ -530,6 +686,10 @@ function state(p) {
   if (j && j.running && j.kind === "build") return { cls: "run", text: "빌드 중", sub: secs(j.elapsed) };
   if (j && j.running && j.kind === "sync") return { cls: "run", text: "환경 설치 중", sub: secs(j.elapsed) };
   if (j && j.running && j.kind === "publish") return { cls: "run", text: "게시 중", sub: secs(j.elapsed) };
+  if (j && j.running && j.kind === "fetch") return { cls: "run", text: "원격 가져오는 중", sub: secs(j.elapsed) };
+  if (j && j.running && j.kind === "login") return { cls: "run", text: "GitHub 로그인 대기", sub: "" };
+  if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed) };
+  if (isRemote(p) && p.git_error && !p.remote) return { cls: "bad", text: "원격 오류", sub: "" };
   if (p.stuck) return { cls: "warn", text: "응답 없음", sub: "" };
   if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", bad_python: "Python 오류" }[p.error.kind] || "오류", sub: "" };
   if (p.map) return { cls: "ok", text: "최신", sub: p.last_build ? ago(p.last_build.at) + " 빌드" : "" };
@@ -673,8 +833,10 @@ const STEPS = [
   { id: "detect", name: "그래프 탐지", hint: "langgraph.json · compile() 찾기" },
   { id: "build", name: "지도 그리기", hint: "그래프를 import 해서 분석해요" },
 ];
+const FETCH_STEP = { id: "fetch", name: "원격 브랜치 가져오기", hint: "git fetch → 지도용 체크아웃 이동" };
 function stepIndex(j) {
   if (!j) return 0;
+  if (j.kind === "fetch") return 0;
   if (j.kind === "build") return 3;
   if (j.kind === "sync") return 0;
   return { root: 0, scan: 1, read: 1, detect: 2, python: 2 }[j.step.step] ?? 0;
@@ -683,6 +845,8 @@ function stepDetail(j, idx) {
   if (!j) return "";
   const s = j.step || {};
   if (j.kind === "build") return lastLine(j.log) || "그래프를 import 하는 중";
+  if (j.kind === "fetch") return lastLine(j.log) || `git fetch origin ${S.current.branch}`;
+  if (isRemote(S.current)) idx -= 1;
   if (idx === 1) return s.step === "scan" ? `파일 목록 ${s.n}개 · ${rel(s.file || "", j.path)}` : `${s.n}/${s.total} · ${rel(s.file || "", j.path)}`;
   if (idx === 2) return s.step === "python" ? "Python 환경 확인 중" : "후보 그래프를 비교하는 중";
   return tilde(s.file || j.path);
@@ -721,7 +885,8 @@ function seen(j, p) {  // files the probe has reported, newest last
   return seenFiles.slice(-60);
 }
 function renderPrep(p, j) {
-  const idx = stepIndex(j);
+  const remote = isRemote(p), steps0 = remote ? [FETCH_STEP, ...STEPS] : STEPS;
+  const idx = stepIndex(j) + (remote && j && j.kind !== "fetch" ? 1 : 0);
   const stalled = j && j.stalled && waitDismissed !== j.stalled.file + j.kind;
   const est = p.last_build && p.last_build.seconds;
   let meter;
@@ -731,28 +896,28 @@ function renderPrep(p, j) {
   } else {
     meter = `<div class="meter"><div class="row"><span>${j ? `${secs(j.elapsed)} 경과` : ""}</span><span>${j && j.kind === "build" ? "처음 빌드는 10~60초 걸려요" : ""}</span></div><div class="bar-track ${stalled ? "warn" : "indet"}"><i style="${stalled ? "width:100%" : ""}"></i></div></div>`;
   }
-  const steps = STEPS.map((s, i) => {
+  const steps = steps0.map((s, i) => {
     const cls = i < idx ? "done" : i === idx ? (stalled ? "stall" : "now") : "";
     const sub = i === idx ? stepDetail(j, i) : i < idx ? "완료" : s.hint;
     return `<div class="st ${cls}"><span class="ic">${i < idx ? ic("check") : ""}</span><span class="tx"><b>${s.name}</b><span title="${esc(sub)}">${esc(sub)}</span></span></div>`;
   }).join("");
-  const title = j && j.kind === "sync" ? "Python 환경을 설치하는 중" : `${esc(p.name)} 분석 중`;
+  const title = j && j.kind === "sync" ? "Python 환경을 설치하는 중" : j && j.kind === "fetch" ? `origin/${esc(p.branch)} 가져오는 중` : `${esc(p.name)} 분석 중`;
   const right = j && j.kind === "probe"
     ? `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>읽는 중</b><span class="grow"></span><span>${j.step.total ? `${j.step.n}/${j.step.total}` : ""}</span></div>
        <pre class="term" id="live-log"><span class="cmd">$ 프로젝트 확인 ${esc(tilde(p.path))}</span>\n${seen(j, p).map((f, i, a) => (i === a.length - 1 && stalled ? `<span class="hl">${esc(f)}  ← 응답 없음</span>` : esc(f))).join("\n")}</pre>`
-    : `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>${j && j.kind === "sync" ? "uv sync" : "빌드 로그"}</b><span class="grow"></span></div>
+    : `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>${j && j.kind === "sync" ? "uv sync" : j && j.kind === "fetch" ? "git" : "빌드 로그"}</b><span class="grow"></span></div>
        <pre class="term" id="live-log">${termHTML(j ? j.log : "")}</pre>`;
   $("#main").innerHTML = `<div class="screen" style="animation:none">
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${stalled ? "warn" : ""}">${ic(stalled ? "cloud" : "graph")}</span>
-        <div class="grow"><h2>${title}</h2><div class="proj-line">${ic("folder", "sm")}<span>${esc(tilde(p.path))}</span></div></div></div>
+        <div class="grow"><h2>${title}</h2><div class="proj-line">${ic(remote ? "cloud-git" : "folder", "sm")}<span>${remote ? `원격 origin/${esc(p.branch)} · 내 폴더는 그대로` : esc(tilde(p.path))}</span></div></div></div>
       ${stalled ? stallNotice(j, p) : ""}
       <div class="steps">${steps}</div>
       ${meter}
       ${stalled ? "" : `<div class="acts"><button class="btn" data-do="cancel">${ic("x", "sm")}취소</button></div>`}
       ${stalled ? "" : `<div class="howto"><span class="h">알아 두면 좋아요</span><ol>
         <li>지도를 그릴 때 그래프 모듈을 import 해요 — 모듈 맨 위 코드가 한 번 실행돼요</li>
-        <li>끝나면 지도가 바로 열리고, .py 를 저장할 때마다 저절로 다시 그려요</li>
+        <li>${remote ? "원격 모드는 앱 폴더의 지도용 체크아웃에서 그려요 — 내 작업 폴더는 pull 하지 않아요" : "끝나면 지도가 바로 열리고, .py 를 저장할 때마다 저절로 다시 그려요"}</li>
         <li>10초 넘게 진행이 없으면 멈춘 이유(iCloud·네트워크)를 알려 드려요</li></ol></div>`}
     </section>
     <section class="work">${right}</section>
@@ -843,7 +1008,7 @@ function renderError(p, j) {
         <div class="grow"><h2>${esc(e.message.replace(/\.$/, ""))}</h2><div class="proj-line">${ic("folder", "sm")}<span>${esc(tilde(p.path))}</span></div></div></div>
       ${lead}
       <div class="acts">${acts}</div>
-      ${howto ? `<div class="howto"><span class="h">이렇게 해결해요</span><ol>${howto}</ol></div>` : ""}
+      ${howto ? `<div class="howto"><span class="h">이렇게 해결해요</span><ol>${liSpan(howto)}</ol></div>` : ""}
     </section>
     <section class="work">${right}</section>
   </div>`;
@@ -854,6 +1019,7 @@ function renderError(p, j) {
 function renderProject() {
   const p = S.current, j = curJob(p);
   const working = isWorking(j);
+  if (isRemote(p) && p.git_error && !working && !p.remote) { shownPath = null; return renderGitError(p); }  // never fetched: no remote map to show
   if (p.error && !working) { shownPath = null; return renderError(p, j); }
   const opening = j && j.running && j.kind === "probe" && j.mode === "open";
   const keepMap = p.map && !opening && !(j && j.stalled);
@@ -867,10 +1033,10 @@ function renderProject() {
     shownVersion = p.map_version; // live reload, keeping the selection in the URL hash
     const f = $("#map"), hash = (() => { try { return f.contentWindow.location.hash; } catch (e) { return ""; } })();
     f.src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${hash}`;
-    toast("코드가 바뀌어 지도를 다시 그렸어요", "refresh");
+    toast(isRemote(p) ? `origin/${p.branch} ${p.remote?.short || ""} 로 지도를 다시 그렸어요` : "코드가 바뀌어 지도를 다시 그렸어요", "refresh");
   }
   $("#rebuild-slot").innerHTML = working
-    ? `<div class="rebuild">${pill(state(p))}<span class="log1">${esc(j.kind === "probe" ? "바뀐 파일을 확인하는 중" : lastLine(j.log) || "다시 그리는 중")}</span><button class="icon-btn" data-do="cancel" title="멈추기">${ic("x", "sm")}</button></div>`
+    ? `<div class="rebuild">${pill(state(p))}<span class="log1">${esc(j.kind === "probe" ? (isRemote(p) ? "새 커밋의 그래프를 확인하는 중" : "바뀐 파일을 확인하는 중") : lastLine(j.log) || "다시 그리는 중")}</span><button class="icon-btn" data-do="cancel" title="멈추기">${ic("x", "sm")}</button></div>`
     : "";
   wireDo(p, j);
 }
@@ -883,9 +1049,11 @@ function renderBar() {
   if (!p) { document.title = "LangGraph Swagger"; return; }
   document.title = `${p.name} · LangGraph Swagger`;
   $("#proj-name").textContent = p.name; $("#proj-path").textContent = tilde(p.path); $("#switcher").title = p.path;
-  $("#status").innerHTML = pill(state(p));
+  const st = state(p);  // remote + up to date: the branch chip already says so
+  $("#status").innerHTML = isRemote(p) && st.cls === "ok" ? "" : pill(st);
   const busy = S.job && S.job.running;
   $("#b-rebuild").disabled = !!busy;
+  renderSrc(p);
   $("#b-publish").disabled = !!busy && S.job.kind !== "publish";
   $("#b-browser").disabled = !p.map;
   $("#b-opts").disabled = !!busy && S.job.kind === "publish";
@@ -1001,13 +1169,19 @@ function openModal(kind, extra) {
       <div class="mf"><button class="btn" data-m="close">취소</button><button class="btn primary" id="o-save">저장하고 다시 빌드</button></div>`;
     $("#o-pick").onclick = async () => { const j = await api("/api/pick-python", { path: p.path }); if (!j.cancelled && !j.error) { closeModal(); key = ""; refresh(); } };
     $("#o-save").onclick = async () => { const j = await api("/api/options", { path: p.path, target: $("#o-target").value, python: $("#o-py").value.trim() }); if (!j.error) { closeModal(); key = ""; refresh(); } };
+  } else if (kind === "git") {
+    m.classList.add("wide");
+    G.open = true; G.q = ""; G.err = null; G.msg = null;
+    loadGit(true);
+    renderGit();
   }
   m.classList.add("open");
+  if (kind === "git") return;
   $$("[data-m]", m).forEach((b) => (b.onclick = () => (b.dataset.m === "quit" ? doQuit() : closeModal())));
   $$("[data-where]", m).forEach((b) => (b.onclick = () => { closeModal(); open(b.dataset.where); }));
   setTimeout(() => $("button.primary, button", m)?.focus(), 50);
 }
-function closeModal() { modalKind = null; $("#modal").classList.remove("open"); if (!sheetOpen) $("#scrim").classList.remove("open"); }
+function closeModal() { modalKind = null; G.open = false; $("#modal").classList.remove("open", "wide"); if (!sheetOpen) $("#scrim").classList.remove("open"); }
 $("#scrim").onclick = () => { if (modalKind) closeModal(); else closeSheet(); };
 
 async function quit() { if (S.job && S.job.running) openModal("quit"); else doQuit(); }
@@ -1056,19 +1230,414 @@ addEventListener("paste", (ev) => {
 });
 addEventListener("keydown", (ev) => {
   const mod = ev.metaKey || ev.ctrlKey;
-  if (mod && ev.key.toLowerCase() === "o") { ev.preventDefault(); pick(); }
-  else if (mod && ev.key.toLowerCase() === "r" && S && S.current) { ev.preventDefault(); if (!(S.job && S.job.running)) api("/api/build", { path: S.current.path }).then(refresh); }
+  if (mod && ev.key.toLowerCase() === "o" && !(CV.open && !$("#cv").hidden)) { ev.preventDefault(); pick(); }
+  else if (mod && ev.key.toLowerCase() === "r" && S && S.current) { ev.preventDefault(); if (!(S.job && S.job.running)) rebuildOrRefresh(); }
+  else if (cvKeys(ev)) return;
   else if (ev.key === "Escape") { if ($("#menu").classList.contains("open")) closeMenu(); else if (modalKind) closeModal(); else if (sheetOpen) closeSheet(); }
 });
 addEventListener("click", (ev) => { if (!ev.target.closest("#menu, #switcher")) closeMenu(); });
 
 $("#home-btn").onclick = goHome;
 $("#switcher").onclick = () => ($("#menu").classList.contains("open") ? closeMenu() : openMenu());
-$("#b-rebuild").onclick = () => api("/api/build", { path: S.current.path }).then(refresh);
+$("#b-rebuild").onclick = rebuildOrRefresh;
+$("#b-code").onclick = () => openCode();
+$("#chip-br").onclick = () => openModal("git");
+$$("[data-src]").forEach((b) => (b.onclick = () => setSource(b.dataset.src)));
 $("#b-browser").onclick = () => api("/api/browser", { path: S.current.path }).then(() => toast("기본 브라우저에서 열었어요", "external"));
 $("#b-publish").onclick = openSheet;
 $("#b-opts").onclick = () => openModal("opts");
 $("#b-quit").onclick = quit; $("#b-quit2").onclick = quit;
+
+// ------------------------------------------------------------------ source: remote branch / local folder
+const GI = {};  // path -> /api/git (repo, origin, local branch, dirty, gh)
+function gitInfo(path, force) {
+  const c = GI[path];
+  if (c && !force && (c.loading || Date.now() - c.at < 30000)) return c.data;
+  GI[path] = { loading: true, at: Date.now(), data: c && c.data };
+  fetch(`/api/git?path=${encodeURIComponent(path)}${force ? "&gh=1" : ""}`).then((r) => r.json()).then((d) => {
+    GI[path] = { at: Date.now(), data: d };
+    if (S.current && S.current.path === path) { renderSrc(S.current); if (G.open) renderGit(); }
+  }).catch(() => (GI[path] = { at: Date.now(), data: c && c.data }));
+  return c && c.data;
+}
+function renderSrc(p) {
+  const remote = isRemote(p), gi = gitInfo(p.path) || {};
+  $$("[data-src]").forEach((b) => b.setAttribute("aria-selected", String((b.dataset.src === "remote") === remote)));
+  let html;
+  if (remote) {
+    const r = p.remote || {}, err = p.git_error || p.remote_check_error;
+    const tag = p.git_error ? `<span class="tag bad">${ic("alert", "sm")}${esc(p.git_error.kind === "ssh_key" || p.git_error.kind === "https_auth" || p.git_error.kind === "not_found" ? "로그인 필요" : "가져오기 실패")}</span>`
+      : p.behind > 0 ? `<span class="tag new"><span class="dot"></span>새 커밋 ${p.behind}개</span>`
+      : r.sha ? `<span class="tag">${ic("check", "sm")}원격과 같음</span>` : "";
+    html = `${ic("branch")}<span class="br">origin/${esc(p.branch)}</span><span class="meta">${r.short ? `<span class="sha">${esc(r.short)}</span><span class="dotsep">·</span><span class="ago">${esc(ago(p.fetched_at))}</span>` : "아직 가져오지 않음"}${tag}</span>`;
+    $("#chip-br").title = `${r.subject ? `${r.short} ${r.subject}\n${r.author} · ${r.date}\n` : ""}${err ? `\n${err.message}` : ""}\n원격 · 브랜치 설정`;
+  } else {
+    const lb = gi.repo ? gi.local_branch || "detached" : gi.repo === false ? "git 없음" : "…";
+    html = `${ic("folder")}<span class="br">${esc(lb)}</span><span class="meta">${gi.dirty ? `<span class="tag">수정됨</span>` : ""}<span>내 작업 폴더</span></span>`;
+    $("#chip-br").title = "내 작업 폴더 그대로 그려요. 눌러서 원격 브랜치를 연결·선택해요.";
+  }
+  html += `<svg class="i sm chev"><use href="#i-chev"/></svg>`;
+  if ($("#chip-br").dataset.html !== html) { $("#chip-br").innerHTML = html; $("#chip-br").dataset.html = html; }
+  $("#b-rebuild-lbl").textContent = remote ? "새로고침" : "다시 빌드";
+  $("#b-rebuild").title = remote ? `origin/${p.branch} 최신으로 지도 새로고침 (⌘R)` : "다시 빌드 (⌘R)";
+}
+function rebuildOrRefresh() {
+  const p = S.current; if (!p) return;
+  api(isRemote(p) ? "/api/refresh" : "/api/build", { path: p.path }).then(() => { key = ""; refresh(); });
+}
+function setSource(src) {
+  const p = S.current; if (!p || (src === "remote") === isRemote(p)) return;
+  if (src === "remote" && !p.branch) return openModal("git");
+  api("/api/source", { path: p.path, source: src }).then((j) => { if (!j.error) { shownPath = null; key = ""; toast(src === "remote" ? `origin/${p.branch} 로 지도를 그려요` : "내 작업 폴더로 지도를 그려요", src === "remote" ? "cloud-git" : "folder"); refresh(); } });
+}
+let gitErrKey = "";
+function gitTick(p) {  // a new refresh failure opens the popup once (it carries the fix)
+  const k = p.git_error ? p.path + JSON.stringify(p.git_error) : "";
+  if (k && k !== gitErrKey && !modalKind) openModal("git");
+  gitErrKey = k;
+  if (G.open) renderGitLive();
+}
+
+// ------------------------------------------------------------------ git popup
+const G = { open: false, q: "", br: null, brFor: "", loading: false, err: null, msg: null, kb: -1 };
+async function loadGit(force) {
+  const p = S.current; if (!p) return;
+  gitInfo(p.path, true);
+  const gi = (GI[p.path] || {}).data;
+  if (force || G.brFor !== p.path) { G.br = null; G.brFor = p.path; }
+}
+async function loadBranches() {
+  const p = S.current; if (!p || G.loading) return;
+  G.loading = true; G.err = null; renderGit();
+  const j = await fetch("/api/git-branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: p.path }) }).then((r) => r.json()).catch(() => ({ error: { kind: "git", message: "앱 서버에 연결하지 못했어요", detail: "" } }));
+  G.loading = false;
+  if (j.error) G.err = j.error; else G.br = j;
+  renderGit();
+}
+const SSH_HELP = "https://docs.github.com/ko/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account";
+function authHTML(e, gi) {
+  const j = S.job, p = S.current;
+  const login = j && j.path === p.path && j.kind === "login" ? j : null;
+  const inst = j && j.path === p.path && j.kind === "install" ? j : null;
+  if (login && login.running) {
+    return `<div class="device"><span class="lbl2">GitHub 에서 이 코드를 입력하세요</span>
+      ${login.device_code ? `<pre class="code" id="dev-code">${esc(login.device_code)}</pre>` : `<span class="wait"><span class="dot run" style="color:var(--accent)"></span>코드를 받는 중</span>`}
+      <div class="acts" style="display:flex;gap:8px"><button class="btn primary lg" data-g="copyopen" ${login.device_code ? "" : "disabled"}>${ic("copy", "sm")}복사하고 브라우저 열기</button><button class="btn lg ghost" data-g="cancel">취소</button></div>
+      <a class="url" href="https://github.com/login/device" target="_blank" rel="noopener">github.com/login/device</a>
+      <span class="wait"><span class="dot run" style="color:var(--accent)"></span>브라우저에서 승인하면 자동으로 이어서 가져와요 · ${secs(login.elapsed)}</span></div>`;
+  }
+  if (login && !login.running && login.code) {
+    e = { kind: "https_auth", message: "GitHub 로그인을 끝내지 못했어요", detail: lastLine(login.log) };
+  }
+  const detail = e.detail ? `<pre>${esc(e.detail)}</pre>` : "";
+  if (e.kind === "ssh_key") {
+    return `<div class="authcard bad"><span class="h">${ic("key")}${esc(e.message)}</span>
+      <p>이 저장소는 SSH 주소(<span class="mono">${esc(gi.origin || "")}</span>)로 연결돼 있는데, 이 컴퓨터의 SSH 키가 GitHub 에 등록돼 있지 않거나 쓸 수 없어요. 둘 중 하나를 고르세요. 앱은 <span class="mono">~/.ssh</span> 를 건드리지 않아요.</p>${detail}
+      <div class="acts"><button class="btn primary" data-g="https">${ic("lock", "sm")}HTTPS 로 바꾸고 GitHub 로그인</button><a class="btn" href="${SSH_HELP}" target="_blank" rel="noopener">${ic("external", "sm")}SSH 키 등록 안내</a></div></div>`;
+  }
+  if (["https_auth", "not_found"].includes(e.kind)) {
+    const why = e.kind === "not_found" ? "주소가 맞다면 비공개 저장소라 로그인이 필요한 경우가 많아요." : "이 저장소를 읽으려면 GitHub 로그인이 필요해요.";
+    const acts = gi.gh
+      ? `<button class="btn primary" data-g="login">${ic("git", "sm")}GitHub 로그인</button>`
+      : inst && inst.running ? `<span class="pill run"><span class="dot"></span>gh 설치 중 · ${secs(inst.elapsed)}</span>`
+      : `<button class="btn primary" data-g="install">${ic("download", "sm")}GitHub CLI 설치하고 로그인</button><a class="btn" href="https://cli.github.com" target="_blank" rel="noopener">${ic("external", "sm")}직접 설치 안내</a>`;
+    return `<div class="authcard"><span class="h">${ic("lock")}${esc(e.message)}</span>
+      <p>${why} ${gi.gh ? "버튼을 누르면 일회용 코드가 나오고, 브라우저에서 승인하면 끝나요. 토큰은 앱이 저장하지 않고 gh·git 이 관리해요." : "GitHub CLI(gh)가 없어 먼저 설치해요 (Homebrew 가 있으면 brew, 없으면 공식 바이너리를 ~/.local/bin 에)."}</p>${detail}
+      ${inst && !inst.running ? `<pre class="mini-log">${termHTML(inst.log, !!inst.code)}</pre>` : ""}
+      <div class="acts">${acts}</div></div>`;
+  }
+  return `<div class="authcard bad"><span class="h">${ic("alert")}${esc(e.message)}</span>${detail}<div class="acts"><button class="btn" data-g="retry">${ic("refresh", "sm")}다시 시도</button></div></div>`;
+}
+function renderGit() {
+  if (!G.open || !S.current) return;
+  const p = S.current, gi = (GI[p.path] || {}).data, m = $("#modal");
+  let body, foot = `<button class="btn" data-g="close">닫기</button>`;
+  if (!gi) body = `<div class="runline"><span class="pill run"><span class="dot"></span>git 정보를 읽는 중</span></div>`;
+  else if (!gi.repo) {
+    body = `<p>이 폴더(<span class="mono">${esc(tilde(p.path))}</span>)는 git 저장소가 아니라 원격 브랜치를 따라갈 수 없어요. 원격 모드는 GitHub 같은 원격 저장소의 브랜치로 지도를 그리는 기능이에요.</p>
+      <div class="authcard"><span class="h">${ic("alert")}보통은 git clone 한 폴더를 열면 돼요</span><p>이미 원격 저장소가 있다면 그걸 clone 한 폴더를 여세요. 정말 이 폴더를 새 저장소로 시작하려면 아래를 누르세요.</p><div class="acts"><button class="btn ghost" data-g="init">${ic("git", "sm")}그래도 여기서 git init</button></div></div>`;
+  } else if (!gi.origin) {
+    body = `<p>git 저장소지만 연결된 원격(origin)이 없어요. 원격 저장소 주소를 넣으면 먼저 접속을 확인하고 origin 으로 추가해요.</p>
+      <form class="form" id="g-connect"><label>원격 저장소 주소<span class="line"><span class="field">${ic("link", "sm")}<input id="g-url" placeholder="https://github.com/owner/repo.git 또는 git@github.com:owner/repo.git" spellcheck="false" autocomplete="off" value="${esc(G.url || "")}"></span><button class="btn primary" ${G.loading ? "disabled" : ""}>${G.loading ? "확인 중" : "연결 테스트"}</button></span>
+      <span class="help">https · ssh 모두 돼요 (ssh 별칭 예: git@github-work:owner/repo.git).</span></label></form>
+      ${G.err ? authHTML(G.err, gi) : ""}`;
+  } else {
+    const err = G.err || p.git_error;
+    const list = G.br && G.br.branches || [];
+    const q = G.q.toLowerCase(), shown = list.filter((b) => b.toLowerCase().includes(q)).slice(0, 200);
+    const rows = !G.br ? (G.loading ? `<div class="none">원격 브랜치를 불러오는 중…</div>` : `<div class="none">불러오지 못했어요</div>`)
+      : shown.length ? shown.map((b, i) => `<button data-br="${esc(b)}" class="${b === p.branch && isRemote(p) ? "sel" : ""} ${i === G.kb ? "kb" : ""}">${ic("branch", "sm")}${esc(b)}${b === G.br.default ? `<span class="b-tag">기본</span>` : ""}${b === gi.local_branch ? `<span class="b-tag mine" style="margin-left:${b === G.br.default ? "4px" : "auto"}">내 폴더</span>` : ""}</button>`).join("")
+      : `<div class="none">'${esc(G.q)}' 와 맞는 브랜치가 없어요</div>`;
+    body = `<div class="origin-row">${ic("git")}<span class="t"><b>origin</b><span title="${esc(gi.origin)}">${esc(gi.origin)}</span></span><span class="pill">${ic("folder", "sm")}내 폴더 ${esc(gi.local_branch || "detached")}${gi.dirty ? " · 수정됨" : ""}</span></div>
+      ${err ? authHTML(err, gi) : ""}
+      <label class="field">${ic("search", "sm")}<input id="g-q" placeholder="브랜치 검색" value="${esc(G.q)}" spellcheck="false" autocomplete="off"></label>
+      <div class="brlist" id="g-list">${rows}</div>
+      <p style="margin:0;font-size:12px;color:var(--faint)">고른 브랜치를 앱 폴더의 지도용 체크아웃으로 받아 그려요. 내 작업 폴더는 pull 하지 않아요.</p>
+      ${G.msg ? `<div class="authcard ${G.msg.ok ? "" : "bad"}" style="${G.msg.ok ? "background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 25%,transparent)" : ""}"><span class="h">${ic(G.msg.ok ? "check" : "alert")}${esc(G.msg.text)}</span>${G.msg.detail ? `<pre>${esc(G.msg.detail)}</pre>` : ""}</div>` : ""}`;
+    foot = `${isRemote(p) ? `<button class="btn ghost" data-g="pull" title="내 작업 폴더가 깨끗하고 같은 브랜치일 때만 git pull --ff-only">${ic("pull", "sm")}내 작업 폴더도 pull</button><button class="btn ghost" data-g="local">${ic("folder", "sm")}로컬로 보기</button>` : ""}<span class="grow"></span><button class="btn" data-g="close">닫기</button>`;
+    if (!G.br && !G.loading && !G.err) setTimeout(loadBranches, 0);
+  }
+  const focus = document.activeElement && document.activeElement.id;
+  m.innerHTML = `<div class="mh"><span class="badge">${ic("cloud-git")}</span><div class="grow"><h3>원격 · 브랜치</h3><p style="margin:2px 0 0;font-size:12px;color:var(--muted)">${esc(p.name)} 의 지도를 어느 코드로 그릴지 골라요</p></div></div>
+    <div class="mb"><div class="gitbox">${body}</div></div><div class="mf" style="align-items:center">${foot}</div>`;
+  G.liveKey = liveKey();
+  if (focus === "g-q" || focus === "g-url") { const el = $("#" + focus); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  wireGit();
+}
+function liveKey() { const j = S.job, p = S.current; return JSON.stringify(j && p && j.path === p.path && ["login", "install"].includes(j.kind) ? [j.kind, j.running, j.code, j.device_code, Math.floor(j.elapsed / 5)] : null) + JSON.stringify(p && p.git_error); }
+function renderGitLive() { if (G.liveKey !== liveKey()) { if (S.job && S.job.kind === "login" && !S.job.running && S.job.code === 0) { G.err = null; G.br = null; } renderGit(); } }
+function wireGit() {
+  const m = $("#modal"), p = S.current;
+  $$("[data-g]", m).forEach((b) => (b.onclick = async (ev) => {
+    const g = b.dataset.g;
+    if (g === "close") return closeModal();
+    if (g === "retry") { G.err = null; G.br = null; if (isRemote(p)) await api("/api/refresh", { path: p.path }); return renderGit(); }
+    if (g === "init") { const j = await api("/api/git-init", { path: p.path }); if (!j.error) { toast("git 저장소로 시작했어요"); gitInfo(p.path, true); } return; }
+    if (g === "login") { await api("/api/gh-login", { path: p.path }); return refresh(); }
+    if (g === "install") { await api("/api/gh-install", { path: p.path }); return refresh(); }
+    if (g === "cancel") { await api("/api/cancel", {}); return refresh(); }
+    if (g === "copyopen") { const c = S.job && S.job.device_code; if (c) { navigator.clipboard.writeText(c); toast(`코드 ${c} 를 복사했어요`); window.open("https://github.com/login/device", "_blank", "noopener"); } return; }
+    if (g === "https") { const j = await api("/api/https-remote", { path: p.path }); if (!j.error) { toast("origin 을 HTTPS 주소로 바꿨어요"); GI[p.path] = null; gitInfo(p.path, true); G.err = null; G.br = null; renderGit(); } return; }  // public repos just work now; private ones show the login card
+    if (g === "local") { closeModal(); return setSource("local"); }
+    if (g === "pull") {
+      b.disabled = true; G.msg = null;
+      const j = await fetch("/api/pull-local", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: p.path }) }).then((r) => r.json());
+      G.msg = j.error ? { ok: false, text: j.error, detail: j.detail } : { ok: true, text: `내 작업 폴더를 pull 했어요 — ${j.message}` };
+      gitInfo(p.path, true); return renderGit();
+    }
+  }));
+  $$("[data-br]", m).forEach((b) => (b.onclick = () => pickBranch(b.dataset.br)));
+  const q = $("#g-q");
+  if (q) {
+    q.oninput = () => { G.q = q.value; G.kb = 0; renderGit(); };
+    q.onkeydown = (ev) => {
+      const items = $$("[data-br]", m);
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); G.kb = Math.max(0, Math.min(items.length - 1, G.kb + (ev.key === "ArrowDown" ? 1 : -1))); renderGit(); $(".kb", m)?.scrollIntoView({ block: "nearest" }); }
+      else if (ev.key === "Enter" && items[Math.max(0, G.kb)]) pickBranch(items[Math.max(0, G.kb)].dataset.br);
+    };
+  }
+  const f = $("#g-connect");
+  if (f) f.onsubmit = async (ev) => {
+    ev.preventDefault(); G.url = $("#g-url").value.trim(); if (!G.url) return;
+    G.loading = true; G.err = null; renderGit();
+    const j = await fetch("/api/git-connect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: p.path, url: G.url }) }).then((r) => r.json());
+    G.loading = false;
+    if (j.error) { G.err = typeof j.error === "string" ? { kind: "git", message: j.error, detail: "" } : j.error; return renderGit(); }
+    toast("origin 으로 연결했어요"); G.br = j; G.brFor = p.path;
+    await gitInfo(p.path, true);
+  };
+}
+async function pickBranch(b) {
+  const p = S.current;
+  const j = await api("/api/source", { path: p.path, source: "remote", branch: b });
+  if (j.error) return;
+  closeModal(); shownPath = null; key = ""; toast(`origin/${b} 를 가져와 지도를 그려요`, "cloud-git"); refresh();
+}
+function renderGitError(p) {
+  const e = p.git_error;
+  const fix = {
+    ssh_key: `<li>SSH 키가 GitHub 에 없거나 쓸 수 없어요 — <b>HTTPS 로 바꾸고 로그인</b>이 가장 빨라요</li><li>SSH 를 계속 쓰려면 키를 GitHub 에 등록하세요 (앱은 ~/.ssh 를 건드리지 않아요)</li>`,
+    https_auth: `<li><b>GitHub 로그인</b>을 누르면 일회용 코드가 나와요 — 브라우저에서 입력하면 끝</li><li>토큰은 gh·git 자격 증명 도우미가 보관해요 (앱은 저장하지 않아요)</li>`,
+    not_found: `<li>주소가 맞는지 확인하세요 — 비공개 저장소면 <b>GitHub 로그인</b>이 필요해요</li><li>로그인한 계정에 저장소 읽기 권한이 있어야 해요</li>`,
+    no_branch: `<li>원격에서 브랜치가 지워졌거나 이름이 바뀌었어요 — 설정에서 다른 브랜치를 고르세요</li>`,
+    network: `<li>인터넷·VPN 연결을 확인하고 <b>다시 시도</b>를 누르세요</li><li>사내 GitHub(Enterprise)면 VPN 이 필요할 수 있어요</li>`,
+  }[e.kind] || `<li>오른쪽 git 메시지의 마지막 줄이 원인이에요</li>`;
+  $("#main").innerHTML = `<div class="screen">
+    <section class="lead">
+      <div style="display:flex;gap:14px;align-items:center"><span class="badge ${e.kind === "network" ? "warn" : "bad"}">${ic(["ssh_key"].includes(e.kind) ? "key" : ["https_auth", "not_found"].includes(e.kind) ? "lock" : "alert")}</span>
+        <div class="grow"><h2>origin/${esc(p.branch)} 를 가져오지 못했어요</h2><div class="proj-line">${ic("cloud-git", "sm")}<span>${esc(e.message)}</span></div></div></div>
+      <p>원격 모드는 원격 브랜치를 앱 폴더의 지도용 체크아웃으로 받아 그려요. 내 작업 폴더는 그대로예요. 아래에서 원인을 해결하거나, 로컬 모드로 돌아가 내 폴더 그대로 볼 수 있어요.</p>
+      <div class="acts"><button class="btn primary lg" data-x="git">${ic("cloud-git")}원격 · 로그인 설정 열기</button><button class="btn lg" data-x="retry">${ic("refresh")}다시 시도</button><button class="btn ghost lg" data-x="local">${ic("folder")}로컬로 보기</button></div>
+      <div class="howto"><span class="h">이렇게 해결해요</span><ol>${liSpan(fix)}<li>해결되면 저절로 origin/${esc(p.branch)} 를 받아 지도를 그려요</li></ol></div>
+    </section>
+    <section class="work"><div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>git</b></div><pre class="term">${termHTML(e.detail || "", true)}</pre></section>
+  </div>`;
+  $$("[data-x]").forEach((b) => (b.onclick = () => (b.dataset.x === "git" ? openModal("git") : b.dataset.x === "local" ? setSource("local") : rebuildOrRefresh())));
+}
+
+// ------------------------------------------------------------------ code viewer
+const CV = { open: false, root: "", tabs: [], active: null, cache: {}, tree: {}, expanded: new Set(), files: null, find: null, pal: null };
+const PY = (f) => /\.pyi?$/.test(f);
+const fileIcon = (f) => ic(PY(f) ? "py" : "file", "fi");
+function cvGet(url) { return fetch(url).then((r) => r.json()).catch(() => ({ error: "앱 서버에 연결하지 못했어요" })); }
+const q1 = (o) => Object.entries(o).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+async function openCode(file, line) {
+  const p = S.current; if (!p) return;
+  if (CV.root !== p.code_root) { Object.assign(CV, { root: p.code_root, tabs: [], active: null, cache: {}, tree: {}, expanded: new Set(), files: null }); }
+  CV.open = true; $("#cv").hidden = false; closeMenu();
+  if (!CV.tree[""]) await loadDir("");
+  if (file) await openFile(file, line); else renderCV();
+}
+function closeCode() { CV.open = false; CV.find = CV.pal = null; $("#cv").hidden = true; }
+async function loadDir(dir) {
+  CV.tree[dir] = { loading: true };
+  const j = await cvGet(`/api/tree?${q1({ path: S.current.path, dir })}`);
+  CV.tree[dir] = j.error ? { error: j.error } : j;
+}
+async function openFile(file, line) {
+  if (!CV.tabs.includes(file)) CV.tabs.push(file);
+  CV.active = file; CV.line = line || null;
+  const parts = file.split("/");  // reveal it in the tree
+  for (let i = 1; i < parts.length; i++) { const d = parts.slice(0, i).join("/"); CV.expanded.add(d); if (!CV.tree[d]) await loadDir(d); }
+  if (!CV.cache[file]) { CV.cache[file] = { loading: true }; renderCV(); CV.cache[file] = await cvGet(`/api/file?${q1({ path: S.current.path, file })}`); }
+  renderCV();
+  if (CV.find && CV.find.q) runFind(false);
+}
+function treeHTML(dir, depth) {
+  const t = CV.tree[dir];
+  if (!t || t.loading) return `<div class="ld" style="padding-left:${depth * 12 + 22}px">불러오는 중…</div>`;
+  if (t.error) return `<div class="ld" style="padding-left:${depth * 12 + 22}px">${esc(t.error)}</div>`;
+  return t.entries.map((e) => {
+    const pad = `style="padding-left:${depth * 12 + 6}px"`;
+    if (e.dir) {
+      const open = CV.expanded.has(e.path);
+      return `<button class="d ${open ? "open" : ""}" data-dir="${esc(e.path)}" ${pad}><svg class="i tw"><use href="#i-chev"/></svg>${ic("folder", "fi")}<span>${esc(e.name)}</span></button>${open ? treeHTML(e.path, depth + 1) : ""}`;
+    }
+    return `<button class="${PY(e.name) ? "py" : ""} ${e.path === CV.active ? "on" : ""}" data-file="${esc(e.path)}" ${pad}><span style="width:14px;flex:none"></span>${fileIcon(e.name)}<span>${esc(e.name)}</span></button>`;
+  }).join("") || `<div class="ld" style="padding-left:${depth * 12 + 22}px">비어 있음</div>`;
+}
+function whereHTML(p) {
+  return isRemote(p) && p.remote
+    ? `<span class="where remote" title="${esc(p.code_root)}">${ic("cloud-git", "sm")}원격 origin/${esc(p.branch)} · <span class="mono">${esc(p.remote.short)}</span> (지도용 체크아웃)</span>`
+    : `<span class="where" title="${esc(p.code_root)}">${ic("folder", "sm")}내 작업 폴더</span>`;
+}
+function renderCV() {
+  if (!CV.open) return;
+  const p = S.current, f = CV.active, d = f && CV.cache[f];
+  const tabs = CV.tabs.map((t) => `<button class="tab ${PY(t) ? "py" : ""} ${t === f ? "on" : ""}" data-tab="${esc(t)}" title="${esc(t)}">${fileIcon(t)}${esc(t.split("/").pop())}<span class="x" data-close="${esc(t)}" title="닫기">${ic("x")}</span></button>`).join("");
+  let pane;
+  if (!f) pane = `<div class="cv-empty"><div><span class="badge">${ic("code")}</span><b>파일을 고르세요</b><p>왼쪽 트리에서 고르거나 이름으로 찾아요. 지도의 파일 경로 옆 ${ic("code", "sm")} 아이콘을 누르면 그 줄로 바로 와요.</p>
+    <div class="keys"><span><kbd>${MOD}P</kbd>파일 찾기</span><span><kbd>${MOD}F</kbd>파일 안에서 찾기</span><span><kbd>Esc</kbd>지도로</span></div></div></div>`;
+  else if (!d || d.loading) pane = `<div class="cv-empty"><div><span class="pill run"><span class="dot"></span>여는 중</span></div></div>`;
+  else if (d.error) pane = `<div class="notice inpane">${ic("alert")}<div><b class="nt">열 수 없어요</b><p>${esc(d.error)}</p></div></div>`;
+  else if (d.too_big || d.binary) pane = `<div class="notice inpane">${ic("alert")}<div><b class="nt">${d.binary ? "바이너리 파일이라 표시하지 않아요" : `파일이 너무 커서 표시하지 않아요 (${(d.size / 1048576).toFixed(1)} MB, 1.5 MB 까지)`}</b><p>VS Code 에서 열어 보세요.</p><div class="acts"><a class="btn primary" href="vscode://file${encodeURI(d.abs)}">${ic("external", "sm")}VS Code에서 열기</a></div></div></div>`;
+  else pane = `<div class="rows" id="rows">${d.lines.map((l, i) => `<div class="r${i + 1 === CV.line ? " hl" : ""}" id="L${i + 1}"><span class="n">${i + 1}</span><span class="x">${l || " "}</span></div>`).join("")}</div>`;
+  const parts = f ? f.split("/") : [];
+  const crumbs = f ? `<div class="crumbs">${whereHTML(p)}<span class="path">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `${esc(x)}<span class="sep">/</span>`)).join("")}${CV.line ? `<span class="muted">&nbsp;:${CV.line}</span>` : ""}</span>
+    ${d && d.abs ? `<a class="btn" href="vscode://file${encodeURI(d.abs)}${CV.line ? ":" + CV.line : ""}" title="${esc(d.abs)}">${ic("external", "sm")}VS Code에서 열기</a><button class="btn" data-cv="reveal">${ic("finder", "sm")}Finder에서 보기</button>` : ""}</div>` : "";
+  const scroll = $("#cv-pane") ? $("#cv-pane").scrollTop : 0, sameFile = CV.rendered === f;
+  const treeScroll = $("#cv-tree") ? $("#cv-tree").scrollTop : 0;
+  $("#cv").innerHTML = `<aside class="cv-side"><div class="cv-side-h"><b>탐색기</b><span class="grow"></span><button class="icon-btn" data-cv="quick" title="파일 찾기 (${MOD}P)">${ic("search", "sm")}</button><button class="icon-btn" data-cv="close" title="지도로 돌아가기 (Esc)">${ic("x", "sm")}</button></div>
+      <div class="cv-root" title="${esc(p.code_root)}">${ic(isRemote(p) ? "cloud-git" : "folder", "sm")}<span>${esc(p.name)}${isRemote(p) ? ` · origin/${esc(p.branch)}` : ""}</span></div>
+      <div class="tree" id="cv-tree">${treeHTML("", 0)}</div></aside>
+    <div class="cv-main"><div class="tabs">${tabs}<span class="grow"></span><button class="btn ghost" data-cv="close" style="align-self:center;height:28px">${ic("graph", "sm")}지도로</button></div>${crumbs}
+      <div class="pane" id="cv-pane">${pane}${CV.find ? findHTML() : ""}${CV.pal ? palHTML() : ""}</div></div>`;
+  $("#cv-tree").scrollTop = treeScroll;
+  const pn = $("#cv-pane");
+  if (CV.jump && $("#rows")) {  // a jump lands once the file is there (not on its loading frame)
+    const r = CV.line && $("#L" + CV.line);
+    if (r) { r.classList.add("flash"); r.scrollIntoView({ block: "center" }); } else pn.scrollTop = 0;
+    CV.jump = false;
+  } else if (sameFile) pn.scrollTop = scroll;
+  CV.rendered = f;
+  wireCV();
+}
+function wireCV() {
+  const cv = $("#cv");
+  $$("[data-dir]", cv).forEach((b) => (b.onclick = async () => { const d = b.dataset.dir; if (CV.expanded.has(d)) CV.expanded.delete(d); else { CV.expanded.add(d); if (!CV.tree[d]) { renderCV(); await loadDir(d); } } renderCV(); }));
+  $$("[data-file]", cv).forEach((b) => (b.onclick = () => { CV.jump = true; openFile(b.dataset.file); }));
+  $$("[data-tab]", cv).forEach((b) => (b.onclick = (ev) => {
+    const c = ev.target.closest("[data-close]");
+    if (c) { const t = c.dataset.close, i = CV.tabs.indexOf(t); CV.tabs.splice(i, 1); if (CV.active === t) { CV.active = CV.tabs[Math.max(0, i - 1)] || null; CV.line = null; } return renderCV(); }
+    CV.active = b.dataset.tab; CV.line = null; renderCV();
+  }));
+  $$("[data-cv]", cv).forEach((b) => (b.onclick = () => {
+    const a = b.dataset.cv;
+    if (a === "close") closeCode();
+    else if (a === "quick") openPalette();
+    else if (a === "reveal") api("/api/reveal-file", { path: S.current.path, file: CV.active });
+  }));
+  $$(".rows .n", cv).forEach((n) => (n.onclick = () => { CV.line = +n.textContent; $$(".rows .r.hl").forEach((r) => r.classList.remove("hl")); n.parentElement.classList.add("hl"); }));
+  wireFind(); wirePalette();
+}
+// ⌘F: find in file (CSS Custom Highlight API, no DOM rewrites)
+function findHTML() { return `<div class="findbar">${ic("search", "sm")}<input id="cv-find" value="${esc(CV.find.q)}" placeholder="파일에서 찾기" spellcheck="false" autocomplete="off"><span class="cnt ${CV.find.q && !CV.find.hits.length ? "none" : ""}" id="cv-cnt">${CV.find.q ? (CV.find.hits.length ? `${CV.find.i + 1}/${CV.find.hits.length}` : "없음") : ""}</span><button class="icon-btn" data-fd="-1" title="이전 (⇧Enter)">${ic("up", "sm")}</button><button class="icon-btn" data-fd="1" title="다음 (Enter)">${ic("chev", "sm")}</button><button class="icon-btn" data-fd="x" title="닫기 (Esc)">${ic("x", "sm")}</button></div>`; }
+function openFind() { if (!CV.active) return; CV.find = CV.find || { q: "", hits: [], i: 0 }; const sel = String(getSelection() || "").trim(); if (sel && !sel.includes("\n")) CV.find.q = sel; renderCV(); $("#cv-find").focus(); $("#cv-find").select(); runFind(false); }
+function runFind(move) {
+  const F = CV.find; if (!F) return;
+  const hl = window.CSS && CSS.highlights;
+  F.hits = [];
+  const q = F.q.toLowerCase();
+  if (q) $$("#rows .x").forEach((x) => {
+    const text = x.textContent.toLowerCase(); let at = text.indexOf(q);
+    if (at < 0) return;
+    const nodes = []; const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT); let n, off = 0;
+    while ((n = w.nextNode())) { nodes.push([n, off]); off += n.length; }
+    const pos = (k) => { for (let i = nodes.length - 1; i >= 0; i--) if (nodes[i][1] <= k) return [nodes[i][0], k - nodes[i][1]]; return [nodes[0][0], 0]; };
+    while (at >= 0) { const r = new Range(); const [a, ao] = pos(at), [b, bo] = pos(at + q.length); r.setStart(a, ao); r.setEnd(b, bo); F.hits.push({ r, row: x.parentElement }); at = text.indexOf(q, at + q.length); }
+  });
+  if (move === false) { const top = $("#cv-pane").scrollTop; F.i = Math.max(0, F.hits.findIndex((h) => h.row.offsetTop >= top)); }
+  F.i = F.hits.length ? (F.i + F.hits.length) % F.hits.length : 0;
+  if (hl) { hl.set("cv-find", new Highlight(...F.hits.map((h) => h.r))); hl.set("cv-cur", F.hits[F.i] ? new Highlight(F.hits[F.i].r) : new Highlight()); }
+  else $$("#rows .r").forEach((r) => r.classList.toggle("hit", F.hits.some((h) => h.row === r)));
+  const cnt = $("#cv-cnt"); if (cnt) { cnt.textContent = q ? (F.hits.length ? `${F.i + 1}/${F.hits.length}` : "없음") : ""; cnt.className = `cnt ${q && !F.hits.length ? "none" : ""}`; }
+  if (F.hits[F.i] && move !== undefined) F.hits[F.i].row.scrollIntoView({ block: "center" });
+}
+function stepFind(d) { const F = CV.find; if (!F || !F.hits.length) return; F.i += d; runFind(true); }
+function closeFind() { CV.find = null; if (window.CSS && CSS.highlights) { CSS.highlights.delete("cv-find"); CSS.highlights.delete("cv-cur"); } renderCV(); }
+function wireFind() {
+  const i = $("#cv-find"); if (!i) return;
+  i.oninput = () => { CV.find.q = i.value; runFind(false); };
+  i.onkeydown = (ev) => { if (ev.key === "Enter") { ev.preventDefault(); stepFind(ev.shiftKey ? -1 : 1); } else if (ev.key === "Escape") { ev.stopPropagation(); closeFind(); } };
+  $$("[data-fd]").forEach((b) => (b.onclick = () => (b.dataset.fd === "x" ? closeFind() : stepFind(+b.dataset.fd))));
+  if (CV.find.q) runFind();
+}
+// ⌘P: quick open over file names (subsequence match, file name first)
+function fuzzy(f, q) {
+  if (!q) return 1;
+  const name = f.split("/").pop().toLowerCase(), path = f.toLowerCase();
+  if (name.startsWith(q)) return 1000 - name.length;
+  if (name.includes(q)) return 800 - name.length;
+  if (path.includes(q)) return 500 - path.length;
+  let i = 0; for (const c of path) if (c === q[i]) i++;
+  return i === q.length ? 100 - path.length / 10 : -1;
+}
+function palHTML() {
+  const P = CV.pal, files = CV.files || [];
+  const q = P.q.toLowerCase().replace(/\s+/g, "");
+  P.list = files.map((f) => [f, fuzzy(f, q)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]).slice(0, 60).map((x) => x[0]);
+  P.i = Math.min(P.i, Math.max(0, P.list.length - 1));
+  const mark = (name) => { const k = name.toLowerCase().indexOf(q); return q && k >= 0 ? `${esc(name.slice(0, k))}<mark>${esc(name.slice(k, k + q.length))}</mark>${esc(name.slice(k + q.length))}` : esc(name); };
+  const items = !CV.files ? `<div class="none">파일 목록을 읽는 중…</div>` : P.list.length ? P.list.map((f, i) => { const n = f.split("/").pop(), d = f.slice(0, -n.length - 1); return `<li class="${i === P.i ? "on" : ""}" data-pf="${esc(f)}">${fileIcon(n)}<b>${mark(n)}</b><span>${esc(d)}</span></li>`; }).join("") : `<div class="none">'${esc(P.q)}' 와 맞는 파일이 없어요</div>`;
+  return `<div class="palette"><label class="field">${ic("search", "sm")}<input id="cv-pal" value="${esc(P.q)}" placeholder="파일 이름으로 찾기  (${(CV.files || []).length}개)" spellcheck="false" autocomplete="off"></label><ul id="cv-pal-list">${items}</ul></div>`;
+}
+async function openPalette() {
+  CV.pal = { q: "", i: 0, list: [] }; renderCV(); $("#cv-pal").focus();
+  if (!CV.files) { const j = await cvGet(`/api/files?${q1({ path: S.current.path })}`); CV.files = j.files || []; if (CV.pal) { renderCV(); $("#cv-pal").focus(); } }
+}
+function wirePalette() {
+  const i = $("#cv-pal"); if (!i) return;
+  const redraw = () => { const tmp = document.createElement("div"); tmp.innerHTML = palHTML(); $("#cv-pal-list").innerHTML = $("ul", tmp).innerHTML; wirePalItems(); };
+  const pickIt = (f) => { CV.pal = null; CV.jump = true; openFile(f); };
+  const wirePalItems = () => $$("[data-pf]").forEach((li) => (li.onclick = () => pickIt(li.dataset.pf)));
+  i.oninput = () => { CV.pal.q = i.value; CV.pal.i = 0; redraw(); };
+  i.onkeydown = (ev) => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); CV.pal.i = Math.max(0, Math.min(CV.pal.list.length - 1, CV.pal.i + (ev.key === "ArrowDown" ? 1 : -1))); redraw(); $("#cv-pal-list .on")?.scrollIntoView({ block: "nearest" }); }
+    else if (ev.key === "Enter") { ev.preventDefault(); const f = CV.pal.list[CV.pal.i]; if (f) pickIt(f); }
+    else if (ev.key === "Escape") { ev.stopPropagation(); CV.pal = null; renderCV(); }
+  };
+  i.onblur = () => setTimeout(() => { if (CV.pal && !document.activeElement?.closest(".palette")) { CV.pal = null; renderCV(); } }, 150);
+  wirePalItems();
+}
+function cvKeys(ev) {  // returns true when the code viewer handled the key
+  if (!CV.open || $("#cv").hidden || modalKind) return false;
+  const mod = ev.metaKey || ev.ctrlKey, k = ev.key.toLowerCase();
+  if (mod && k === "p") { ev.preventDefault(); openPalette(); return true; }
+  if (mod && k === "f") { ev.preventDefault(); openFind(); return true; }
+  if (mod && k === "g" && CV.find) { ev.preventDefault(); stepFind(ev.shiftKey ? -1 : 1); return true; }
+  if (ev.key === "Escape") { if (CV.pal) { CV.pal = null; renderCV(); } else if (CV.find) closeFind(); else closeCode(); return true; }
+  return false;
+}
+// the map (same-origin iframe) asks for a file:line
+addEventListener("message", (ev) => {
+  if (ev.origin !== location.origin || !ev.data) return;
+  if (ev.data.lgs === "quick" && !modalKind) openCode().then(openPalette);
+  if (ev.data.lgs !== "code") return;
+  CV.jump = true; openCode(String(ev.data.file), Number(ev.data.line) || null);
+});
+addEventListener("keydown", (ev) => {  // ⌘P from the map opens the viewer too
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "p" && S && S.current && !CV.open && !modalKind) { ev.preventDefault(); openCode().then(openPalette); }
+});
 
 // ------------------------------------------------------------------ loop
 async function refresh() {
@@ -1078,11 +1647,13 @@ async function refresh() {
   const p = S.current, j = p && curJob(p);
   renderBar(); renderFoot();
   const k = JSON.stringify(p
-    ? [p.path, p.error, p.map, p.map_version, S.candidates.length, j && [j.kind, j.running, j.code, j.stalled && waitDismissed !== j.stalled.file + j.kind]]
+    ? [p.path, p.error, p.map, p.map_version, S.candidates.length, p.source, p.git_error, p.remote && p.remote.sha, j && [j.kind, j.running, j.code, j.stalled && waitDismissed !== j.stalled.file + j.kind]]
     : ["home", S.recent.map((r) => r.path)]);
   if (!p) { if (k !== key || !$(".home")) renderHome(); else patchCards(); }
   else if (k !== key || (j && j.running)) renderProject();
   key = k;
+  if (p) gitTick(p);
+  if (!p && CV.open) closeCode();
   // a publish in progress always shows its log (also after reopening the window)
   if (p && !sheetOpen && S.job && S.job.kind === "publish" && S.job.running && S.job.path === p.path) openSheet();
   renderSheet(false);

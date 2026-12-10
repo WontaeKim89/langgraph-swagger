@@ -35,6 +35,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from langgraph_swagger import codeview, gitsync
 from langgraph_swagger.cli import STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
@@ -53,6 +54,7 @@ LOG_LINES = 3000
 POLL_SECONDS = 2.0
 DEBOUNCE_SECONDS = 1.5
 STALL_SECONDS = 10.0
+REMOTE_POLL_SECONDS = float(os.environ.get("LGS_REMOTE_POLL", "300"))  # 새 커밋 확인 주기
 SOURCE = os.environ.get("LGS_SOURCE", "git+https://github.com/WontaeKim89/langgraph-swagger@v1")
 LATEST_URL = "https://api.github.com/repos/WontaeKim89/langgraph-swagger/releases/latest"
 
@@ -167,6 +169,7 @@ class Job:
         on_done=None,
         title: str = "",
         mode: str = "",
+        env: dict | None = None,
     ) -> None:
         self.kind, self.path, self.cmd, self.mode = kind, path, cmd, mode
         self.log: list[str] = [f"$ {title or ' '.join(cmd)}"]
@@ -179,7 +182,7 @@ class Job:
         self.stalled: dict | None = None
         self.last_out = time.monotonic()
         self.cpu: tuple[float, float] | None = None  # (cpu seconds, when) while silent
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", **(env or {})}
         try:
             self.proc = subprocess.Popen(
                 cmd,
@@ -278,7 +281,8 @@ class Job:
             "stalled": self.stalled,
             "silent": round(time.monotonic() - self.last_out),
             "elapsed": round((time.time() - self.started) if self.running else self.seconds, 1),
-            "url": _last_url(self.log) if self.kind == "publish" else None,
+            "url": _last_url(self.log) if self.kind in ("publish", "login") else None,
+            "device_code": _device_code(self.log) if self.kind == "login" else None,
         }
 
 
@@ -287,6 +291,14 @@ def _last_url(lines: list[str]) -> str | None:
         m = re.search(r"https://[^\s\x1b]+", line)
         if m:
             return m.group(0).rstrip(".,)")
+    return None
+
+
+def _device_code(lines: list[str]) -> str | None:
+    for line in lines:
+        m = re.search(r"\b([A-Z0-9]{4}-[A-Z0-9]{4})\b", line)
+        if m:
+            return m.group(1)
     return None
 
 
@@ -405,7 +417,7 @@ class App:
 
     def _check(self, path: str, e: dict) -> None:
         root = Path(path)
-        page = root / STATE_DIR / "index.html"
+        page = Path(code_root(e)) / STATE_DIR / "index.html"
         exists = root.is_dir()
         spec = load_build_json(root) if exists else {}
         py, source = pick_python(root, e.get("python"), spec) if exists else ([], "missing")
@@ -436,6 +448,8 @@ class App:
             "target": e.get("target") or info.get("spec_target"),
             "graphs": int(m.group(1)) if m else None,
             "stuck": stuck,
+            "source": e.get("source") or "local",
+            "code_root": code_root(e),
         }
 
     def state(self) -> dict:
@@ -464,6 +478,9 @@ class App:
         return {
             "publish": "팀에 게시하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
             "upgrade": "업데이트하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
+            "fetch": "원격 브랜치를 가져오는 중이에요.",
+            "login": "GitHub 로그인을 기다리는 중이에요. 끝내거나 취소한 뒤 다시 시도해 주세요.",
+            "install": "GitHub CLI 를 설치하는 중이에요.",
         }.get(j.kind, "다른 작업이 진행 중이에요.")
 
     def open(self, raw: str) -> dict:
@@ -496,7 +513,10 @@ class App:
 
     def _probe(self, path: str, mode: str, python: str | None = None) -> None:
         e = self.entry(path)
-        cmd = [sys.executable, "-m", "langgraph_swagger.app", "--probe", path, "--mode", mode]
+        root = code_root(e)
+        cmd = [sys.executable, "-m", "langgraph_swagger.app", "--probe", root, "--mode", mode]
+        if root != path:  # remote mode: the map checkout's code, this project's Python
+            cmd += ["--pyroot", path]
         if e.get("target"):
             cmd += ["--target", e["target"]]
         py = python if python is not None else e.get("python")
@@ -520,7 +540,8 @@ class App:
                 }
                 self.save()
                 return
-            if r.get("root") and r["root"] != job.path:
+            remote = code_root(e) != job.path
+            if r.get("root") and r["root"] != job.path and not remote:
                 e = self._rekey(job.path, r["root"])
             path = e["path"]
             if "candidates" in r:
@@ -545,7 +566,7 @@ class App:
                 return  # map is there: show it, and rebuild only when code changes
             cmd = build_command({"python": r["python"], "argv": r["build_argv"]})
             title = f"{' '.join(r['python'])}  (langgraph-swagger build {r['build_argv'][0]})"
-            self.job = Job("build", path, cmd, path, on_done=self._built, title=title)
+            self.job = Job("build", path, cmd, r["root"], on_done=self._built, title=title)
             self.save()
 
     def _built(self, job: Job) -> None:
@@ -645,6 +666,8 @@ class App:
             if self.current == path:
                 self.current = None
             self.save()
+        co = gitsync.checkout_dir(self.home, path)
+        threading.Thread(target=gitsync.remove_checkout, args=(path, co), daemon=True).start()
         return {"ok": True}
 
     def upgrade(self) -> dict:
@@ -662,6 +685,132 @@ class App:
         if job.code == 0:
             (self.home / "last-upgrade").touch()
 
+    # ---- remote branch mode (the user's folder is never pulled into; see gitsync)
+    def set_source(self, path: str, source: str, branch: str | None) -> dict:
+        if source not in ("local", "remote"):
+            return {"error": "bad source"}
+        if branch is not None and not gitsync.BRANCH_OK.match(branch):
+            return {"error": f"브랜치 이름이 올바르지 않아요: {branch}"}
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            e = self.entry(path)
+            if branch and branch != e.get("branch"):
+                e["branch"] = branch
+                e.pop("remote", None)  # another branch: its checkout head is unknown
+            if source == "remote" and not e.get("branch"):
+                return {"error": "먼저 원격 브랜치를 골라 주세요."}
+            e["source"] = source
+            e.pop("git_error", None)
+            self.sig = self.built_sig = None
+            self.save()
+            if source == "remote":
+                self._fetch(path)
+            else:
+                self._probe(path, "open")
+        return {"ok": True}
+
+    def refresh(self, path: str) -> dict:
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            if not self.entry(path).get("branch"):
+                return {"error": "먼저 원격 브랜치를 골라 주세요."}
+            self._fetch(path)
+        return {"ok": True}
+
+    def _fetch(self, path: str) -> None:
+        e = self.entry(path)
+        co = gitsync.checkout_dir(self.home, path)
+        cmd = [
+            sys.executable,
+            "-m",
+            "langgraph_swagger.gitsync",
+            path,
+            "--branch",
+            e["branch"],
+            "--co",
+            str(co),
+        ]
+        title = f"git fetch origin {e['branch']}  (지도용 체크아웃 → origin/{e['branch']})"
+        self.job = Job("fetch", path, cmd, str(self.home), on_done=self._fetched, title=title)
+
+    def _fetched(self, job: Job) -> None:
+        r = job.result
+        with self.lock:
+            e = self.entry(job.path)
+            if not r or r.get("error"):
+                e["git_error"] = (r or {}).get("error") or gitsync.classify("\n".join(job.log))
+                self.save()
+                return
+            same = (e.get("remote") or {}).get("sha") == r["sha"]
+            e["remote"] = {
+                k: r[k] for k in ("sha", "short", "subject", "date", "author", "co_root")
+            }
+            e["fetched_at"] = _now()
+            e["behind"] = 0
+            e.pop("git_error", None)
+            self.save()
+            page = Path(r["co_root"], STATE_DIR, "index.html")
+            if same and page.exists() and not e.get("error"):
+                self.check(job.path)
+                return  # remote has nothing new: the map is already of this commit
+            self._probe(job.path, "build")
+
+    def check_remote(self, path: str) -> None:
+        """Background: fetch and count commits the map has not seen (the 새 커밋 dot)."""
+        e = self.entry(path)
+        co_root = (e.get("remote") or {}).get("co_root")
+        if not co_root or not e.get("branch"):
+            return
+        e["remote_checked_at"] = time.time()
+        r = gitsync.behind(gitsync.checkout_dir(self.home, path), e["branch"])
+        with self.lock:
+            if "error" in r:
+                e["remote_check_error"] = r["error"]
+            else:
+                e.pop("remote_check_error", None)
+                e["behind"] = r["behind"]
+
+    def gh_login(self, path: str) -> dict:
+        gh = gitsync.gh_path()
+        if not gh:
+            return {"error": "GitHub CLI(gh) 가 없어요."}
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            cmd = [gh, "auth", "login", "--web", "--git-protocol", "https", "-h", "github.com"]
+            # no tty: gh prints the one-time code and polls; the app opens the browser itself
+            env = {"GH_BROWSER": "true", "BROWSER": "true", "GH_PROMPT_DISABLED": "1"}
+            self.job = Job("login", path, cmd, str(self.home), on_done=self._logged_in, env=env)
+        return {"ok": True}
+
+    def _logged_in(self, job: Job) -> None:
+        if job.code != 0:
+            return
+        gh = gitsync.gh_path()
+        if gh:
+            subprocess.run(
+                [gh, "auth", "setup-git", "-h", "github.com"], capture_output=True, timeout=30
+            )
+        with self.lock:
+            e = self.entry(job.path)
+            e.pop("git_error", None)
+            if e.get("source") == "remote" and e.get("branch"):
+                self._fetch(job.path)  # retry what failed
+
+    def gh_install(self, path: str) -> dict:
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            cmd = ["/bin/sh", "-c", gitsync.GH_INSTALL]
+            self.job = Job("install", path, cmd, str(self.home), title="GitHub CLI(gh) 설치")
+        return {"ok": True}
+
     # ---- background loop: status checks, stall watch, auto-rebuild
     def watch_forever(self) -> None:
         last_tick = 0.0
@@ -678,13 +827,26 @@ class App:
                 if now - last_tick >= POLL_SECONDS:
                     last_tick = now
                     self._tick()
+                    self._remote_tick(now)
             except Exception as exc:  # never let the watcher die
                 print(f"lgs app: watch: {exc}", file=sys.stderr)
+
+    def _remote_tick(self, now: float) -> None:
+        path = self.current
+        e = next((x for x in self.recent if x["path"] == path), None)
+        if not e or e.get("source") != "remote" or self._busy() or REMOTE_POLL_SECONDS <= 0:
+            return
+        if now - e.get("remote_checked_at", 0) < REMOTE_POLL_SECONDS:
+            return
+        e["remote_checked_at"] = now
+        threading.Thread(target=self.check_remote, args=(path,), daemon=True).start()
 
     def _tick(self) -> None:
         path = self.current
         if not path or self._busy() or self.built_sig is None:
             return
+        if code_root(self.entry(path)) != path:
+            return  # remote mode: the map follows origin, not saves in this folder
         if self.sig_check and self.sig_check.is_alive():
             return  # the last walk is still stuck on the filesystem
         box: list = []
@@ -702,6 +864,12 @@ class App:
         if sig != self.built_sig and time.time() - self.changed_at >= DEBOUNCE_SECONDS:
             print(f"lgs app: change in {path}, rebuilding", file=sys.stderr)
             self.build(path)
+
+
+def code_root(e: dict) -> str:
+    """Where the map's code lives: the project folder, or (remote mode) its map checkout."""
+    co = (e.get("remote") or {}).get("co_root")
+    return co if e.get("source") == "remote" and co else e["path"]
 
 
 def _uv() -> str | None:
@@ -775,11 +943,16 @@ class _Handler(BaseHTTPRequestHandler):
         ok = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         if self.headers.get("Host") not in ok:
             return False
+        if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+            return False  # a page on another site, even a no-cors GET
         origin = self.headers.get("Origin")
         return origin is None or urlparse(origin).netloc in ok
 
     def _known(self, path: str) -> bool:
         return any(e["path"] == path for e in self.app.recent)
+
+    def _entry(self, path: str) -> dict | None:
+        return next((e for e in self.app.recent if e["path"] == path), None)
 
     def do_GET(self) -> None:
         if not self._local():
@@ -795,11 +968,29 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/state":
             self._json(self.app.state())
         elif url.path == "/map" and self._known(q.get("path", "")):
-            page = Path(q["path"], STATE_DIR, "index.html")
+            page = Path(code_root(self._entry(q["path"])), STATE_DIR, "index.html")
             if page.exists():
                 self._send(200, page.read_bytes(), "text/html; charset=utf-8")
             else:
                 self._send(404, "아직 지도가 없습니다".encode(), "text/plain; charset=utf-8")
+        elif url.path in ("/api/tree", "/api/files", "/api/file") and self._known(
+            q.get("path", "")
+        ):
+            root = code_root(self._entry(q["path"]))
+            if url.path == "/api/tree":
+                fn = lambda: codeview.list_dir(root, q.get("dir", "").strip("/"))  # noqa: E731
+            elif url.path == "/api/files":
+                fn = lambda: {"files": codeview.all_files(root)}  # noqa: E731
+            else:
+                fn = lambda: codeview.read(root, q.get("file", ""))  # noqa: E731
+            # a slow (iCloud) file must not hold the request forever
+            self._json(
+                _with_timeout(fn, 20, {"error": "파일을 읽는 데 너무 오래 걸려요 (iCloud?)."})
+            )
+        elif url.path == "/api/git" and self._known(q.get("path", "")):
+            i = gitsync.info(q["path"])
+            i["gh_logged_in"] = gitsync.gh_logged_in(gitsync.gh_path()) if q.get("gh") else None
+            self._json(i)
         else:
             self._send(404, b"not found", "text/plain")
 
@@ -866,12 +1057,72 @@ class _Handler(BaseHTTPRequestHandler):
         elif route == "/api/reveal":
             reveal(path)
             self._json({"ok": True})
+        elif route == "/api/reveal-file":
+            f = codeview.safe(code_root(self._entry(path)), str(body.get("file") or ""))
+            if f:
+                reveal(str(f))
+            self._json({"ok": True} if f else {"error": "프로젝트 밖의 파일이에요."})
+        elif route == "/api/source":
+            branch = body.get("branch")
+            self._json(
+                app.set_source(path, str(body.get("source")), str(branch) if branch else None)
+            )
+        elif route == "/api/refresh":
+            self._json(app.refresh(path))
+        elif route == "/api/git-branches":
+            url = str(body.get("url") or "").strip()
+            if url.startswith("-"):
+                self._json({"error": "주소가 올바르지 않아요."})
+            else:
+                self._json(gitsync.branches(url or "origin", path))
+        elif route == "/api/git-connect":
+            self._json(git_connect(path, str(body.get("url") or "").strip()))
+        elif route == "/api/git-init":
+            r = gitsync.git(["-C", path, "init"], timeout=20)
+            self._json({"ok": True} if r.returncode == 0 else {"error": r.stderr.strip()})
+        elif route == "/api/https-remote":
+            self._json(use_https(path))
+        elif route == "/api/pull-local":
+            e = self._entry(path) or {}
+            self._json(gitsync.pull_local(path, e.get("branch") or ""))
+        elif route == "/api/gh-login":
+            self._json(app.gh_login(path))
+        elif route == "/api/gh-install":
+            self._json(app.gh_install(path))
         elif route == "/api/browser":
             page = Path(path, STATE_DIR, "index.html")
             webbrowser.open(page.as_uri())
             self._json({"ok": True})
         else:
             self._json({"error": "not found"}, 404)
+
+
+def git_connect(path: str, url: str) -> dict:
+    """Test ``url`` with ls-remote, then add it as ``origin`` (only when there is none)."""
+    if not url or url.startswith("-") or any(c.isspace() for c in url):
+        return {"error": "원격 저장소 주소를 확인해 주세요."}
+    i = gitsync.info(path)
+    if not i.get("repo"):
+        return {"error": "git 저장소가 아니에요."}
+    if i.get("origin"):
+        return {"error": f"이미 origin 이 있어요: {i['origin']}"}
+    found = gitsync.branches(url, path)
+    if "error" in found:
+        return found
+    r = gitsync.git(["-C", i["top"], "remote", "add", "origin", url], timeout=10)
+    if r.returncode:
+        return {"error": r.stderr.strip()}
+    return {"ok": True, **found}
+
+
+def use_https(path: str) -> dict:
+    """Point ``origin`` at the https form of its GitHub ssh URL (the user's choice)."""
+    i = gitsync.info(path)
+    url = gitsync.https_url(i.get("origin") or "", i.get("top"))
+    if not url:
+        return {"error": "origin 이 GitHub 저장소가 아니라 https 주소를 만들 수 없어요."}
+    r = gitsync.git(["-C", i["top"], "remote", "set-url", "origin", url], timeout=10)
+    return {"error": r.stderr.strip()} if r.returncode else {"ok": True, "url": url}
 
 
 def reveal(path: str) -> None:
@@ -912,6 +1163,7 @@ def probe_main(argv: list[str]) -> int:
     p.add_argument("--mode", default="open")
     p.add_argument("--target")
     p.add_argument("--python")
+    p.add_argument("--pyroot", help="take the Python (and remembered graph) from this folder")
     args = p.parse_args(argv)
     _emit("step", step="root", file=args.path)
     given = Path(args.path)
@@ -936,8 +1188,10 @@ def probe_main(argv: list[str]) -> int:
             _emit("result", **out, error={"kind": "bad_python", "message": msg})
             return 0
         out["chosen"] = chosen
-    spec = load_build_json(root)
-    build_argv, cands = plan(root, [args.target] if args.target else [], spec)
+    spec = load_build_json(Path(args.pyroot) if args.pyroot else root)
+    target = args.target or (spec.get("argv") or [None])[0] if args.pyroot else args.target
+    # a map checkout ignores build.json argv: its --root/--dir point at the user's folder
+    build_argv, cands = plan(root, [target] if target else [], {} if args.pyroot else spec)
     if args.mode == "open" or build_argv is None:
         out["candidates"] = cands or find_graphs(root)
     if build_argv is None:
@@ -945,7 +1199,7 @@ def probe_main(argv: list[str]) -> int:
         _emit("result", **out, error=err)
         return 0
     _emit("step", step="python", file=str(root))
-    py, source = pick_python(root, chosen or None, spec)
+    py, source = pick_python(Path(args.pyroot) if args.pyroot else root, chosen or None, spec)
     _emit(
         "result",
         **out,
