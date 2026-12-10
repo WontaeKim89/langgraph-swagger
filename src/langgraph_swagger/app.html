@@ -26,7 +26,7 @@ button { font: inherit; cursor: pointer; }
 .mono { font-family: var(--mono); font-size: 12px; }
 .muted { color: var(--muted); }
 header { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--line); min-height: 50px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -0.01em; background: none; border: 0; color: var(--ink); padding: 0; }
+.brand { white-space: nowrap; flex: none; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: -0.01em; background: none; border: 0; color: var(--ink); padding: 0; }
 .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); display: grid; place-items: center; }
 .logo svg { width: 14px; height: 14px; }
 .proj { min-width: 0; display: flex; flex-direction: column; padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--line); }
@@ -145,6 +145,7 @@ function ago(iso) {
   if (s < 60) return "방금"; if (s < 3600) return `${Math.floor(s / 60)}분 전`; if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
   return new Date(iso).toLocaleDateString("ko-KR");
 }
+function lastLine(log) { const l = log.split("\n").filter((x) => x.trim() && !x.startsWith("$ ")).pop(); return (l || "코드 변경을 감지했습니다").slice(0, 160); }
 function shortPy(p) { return p ? p.replace(/^\/Users\/[^/]+/, "~") : "-"; }
 const PYSRC = { chosen: "직접 선택", "build.json": "지난 빌드", detected: "자동 감지", "uv run": "uv run", LGS_PYTHON: "LGS_PYTHON", "this app": "앱 내장", none: "없음" };
 
@@ -254,7 +255,7 @@ async function renderProject() {
   }
   // 3) the map (with a banner while a rebuild runs)
   const banner = working
-    ? `<div class="banner"><span class="pill run"><span class="dot"></span>${job.kind === "sync" ? "환경 설치 중" : "다시 그리는 중"}</span>${esc((job.log.split("\n").pop() || "").slice(0, 160))}</div>`
+    ? `<div class="banner"><span class="pill run"><span class="dot"></span>${job.kind === "sync" ? "환경 설치 중" : "다시 그리는 중"}</span>${esc(lastLine(job.log))}</div>`
     : "";
   if (shownPath !== p.path || !$("#map")) {
     main.innerHTML = `<div class="stage"><div id="banner-slot"></div><iframe id="map" title="지도"></iframe></div>`;
