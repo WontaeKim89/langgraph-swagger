@@ -348,6 +348,8 @@ async function refresh() {
   if (!p) { if (k !== key) renderHome(); }
   else if (k !== key || (S.job && S.job.running)) await renderProject();
   key = k;
+  // a publish in progress always shows its log (also after reopening the window)
+  if (p && !drawer && S.job && S.job.kind === "publish" && S.job.running && S.job.path === p.path) openDrawer("publish");
   if (drawer) renderDrawer();
 }
 refresh();
