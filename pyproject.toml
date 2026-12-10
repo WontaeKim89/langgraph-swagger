@@ -1,6 +1,6 @@
 [project]
 name = "langgraph-swagger"
-version = "0.1.0"
+version = "1.2.0"
 description = "Code-level map of a LangGraph agent: nodes, state I/O, LLM calls, tool calls, hidden sub-graphs and coverage gaps, rendered as one HTML file. No LLM needed."
 readme = "README.md"
 requires-python = ">=3.10"

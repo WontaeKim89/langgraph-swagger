@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import importlib.metadata
 import importlib.util
 import json
 import os
@@ -37,17 +38,23 @@ from urllib.parse import parse_qs, urlparse
 from langgraph_swagger.cli import STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
+    icloud_place,
+    is_dataless,
     load_build_json,
     plan,
     project_python,
     project_root,
     py_files,
+    touch_files,
 )
 
 MAX_BODY = 64 * 1024
 LOG_LINES = 3000
 POLL_SECONDS = 2.0
 DEBOUNCE_SECONDS = 1.5
+STALL_SECONDS = 10.0
+SOURCE = os.environ.get("LGS_SOURCE", "git+https://github.com/WontaeKim89/langgraph-swagger@v1")
+LATEST_URL = "https://api.github.com/repos/WontaeKim89/langgraph-swagger/releases/latest"
 
 
 # --------------------------------------------------------------------------- per-user files
@@ -127,17 +134,51 @@ def venv_python(folder: Path) -> str | None:
 
 
 # --------------------------------------------------------------------------- jobs
+def _cpu_seconds(pgid: int) -> float | None:
+    """CPU time used so far by a process group (None where ``ps`` cannot tell)."""
+    try:
+        out = subprocess.run(
+            ["ps", "-A", "-o", "pgid=,time="], capture_output=True, text=True, timeout=3
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    total = 0.0
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == str(pgid):
+            for chunk in parts[1].replace("-", ":").split(":"):
+                total = total * 60 + float(chunk)
+    return total
+
+
 class Job:
-    """One subprocess whose combined output the page shows live."""
+    """One subprocess whose combined output the page shows live.
+
+    Lines ``@step {json}`` / ``@result {json}`` (from ``--probe``) are progress and the
+    answer, not log. ``stalled`` is set by the watcher when the job stops making progress.
+    """
 
     def __init__(
-        self, kind: str, path: str, cmd: list[str], cwd: str, on_done=None, title: str = ""
+        self,
+        kind: str,
+        path: str,
+        cmd: list[str],
+        cwd: str,
+        on_done=None,
+        title: str = "",
+        mode: str = "",
     ) -> None:
-        self.kind, self.path, self.cmd = kind, path, cmd
+        self.kind, self.path, self.cmd, self.mode = kind, path, cmd, mode
         self.log: list[str] = [f"$ {title or ' '.join(cmd)}"]
         self.code: int | None = None
         self.started = time.time()
         self.seconds = 0.0
+        self.step: dict = {}
+        self.result: dict | None = None
+        self.cancelled = False
+        self.stalled: dict | None = None
+        self.last_out = time.monotonic()
+        self.cpu: tuple[float, float] | None = None  # (cpu seconds, when) while silent
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1"}
         try:
             self.proc = subprocess.Popen(
@@ -149,6 +190,7 @@ class Job:
                 stdin=subprocess.DEVNULL,
                 text=True,
                 errors="replace",
+                start_new_session=True,  # its own process group: cancel kills uv's children too
             )
         except OSError as e:
             self.proc = None
@@ -162,25 +204,79 @@ class Job:
     def _pump(self, on_done) -> None:
         assert self.proc and self.proc.stdout
         for line in self.proc.stdout:
+            self.last_out, self.cpu, self.stalled = time.monotonic(), None, None
+            line = line.rstrip("\n")
+            if line.startswith(("@step ", "@result ")):
+                tag, _, data = line.partition(" ")
+                try:
+                    obj = json.loads(data)
+                except ValueError:
+                    continue
+                if tag == "@step":
+                    self.step = obj
+                else:
+                    self.result = obj
+                continue
             # publish redraws one status line with \r; keep the last state of it
-            self.log.append(line.rstrip("\n").split("\r")[-1].replace("\x1b[K", ""))
+            self.log.append(line.split("\r")[-1].replace("\x1b[K", ""))
             del self.log[:-LOG_LINES]
         self.code = self.proc.wait()
         self.seconds = round(time.time() - self.started, 1)
-        if on_done:
+        if on_done and not self.cancelled:
             on_done(self)
 
     @property
     def running(self) -> bool:
-        return self.code is None
+        return self.code is None and not self.cancelled
+
+    def cancel(self) -> None:
+        self.cancelled = True
+        if self.proc and self.code is None:
+            try:
+                if os.name == "nt":
+                    self.proc.kill()
+                else:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+
+    def check_stall(self) -> None:
+        """Probe: silent for STALL_SECONDS. Build: silent *and* no CPU used that long."""
+        if not self.running or self.kind not in ("probe", "build") or not self.proc:
+            return
+        now = time.monotonic()
+        if now - self.last_out < STALL_SECONDS:
+            return
+        if self.kind == "build":
+            cpu = _cpu_seconds(self.proc.pid)
+            if cpu is None:
+                return
+            if self.cpu is None or abs(cpu - self.cpu[0]) > 0.05:
+                self.cpu = (cpu, now)
+                return
+            if now - self.cpu[1] < STALL_SECONDS:
+                return
+        if not self.stalled:
+            f = Path(self.step.get("file") or self.path)
+            self.stalled = {
+                "file": str(f),
+                "place": _with_timeout(lambda: icloud_place(f), 2, ""),
+                "dataless": _with_timeout(lambda: is_dataless(f), 2, False),
+            }
 
     def view(self, tail: int = 400) -> dict:
         return {
             "kind": self.kind,
+            "mode": self.mode,
             "path": self.path,
+            "started": self.started,
             "running": self.running,
+            "cancelled": self.cancelled,
             "code": self.code,
             "log": "\n".join(self.log[-tail:]),
+            "step": self.step,
+            "stalled": self.stalled,
+            "silent": round(time.monotonic() - self.last_out),
             "elapsed": round((time.time() - self.started) if self.running else self.seconds, 1),
             "url": _last_url(self.log) if self.kind == "publish" else None,
         }
@@ -194,8 +290,68 @@ def _last_url(lines: list[str]) -> str | None:
     return None
 
 
+def _with_timeout(fn, seconds: float, default):
+    """``fn()`` in a thread; ``default`` if it does not return in time (it is left blocked)."""
+    box = [default]
+
+    def run() -> None:
+        try:
+            box[0] = fn()
+        except Exception:  # a filesystem probe: any failure means `default`
+            pass
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    return box[0] if not t.is_alive() else default
+
+
+def pick_python(root: Path, chosen: str | None, spec: dict) -> tuple[list[str], str]:
+    """The interpreter for a build, and where it came from."""
+    if chosen:
+        return [chosen], "chosen"
+    remembered = spec.get("python")
+    py = project_python(root, remembered if isinstance(remembered, str) else None)
+    if py == [sys.executable] and not os.environ.get("LGS_PYTHON"):
+        # nothing found but the app's own Python, which (installed as a tool) has no langgraph
+        if importlib.util.find_spec("langgraph") is None:
+            return py, "none"
+        return py, "this app"
+    if os.environ.get("LGS_PYTHON"):
+        return py, "LGS_PYTHON"
+    if remembered and py == [remembered]:
+        return py, "build.json"
+    return py, "uv run" if py[0] == "uv" else "detected"
+
+
+def _py_version(py: list[str]) -> str | None:
+    if len(py) != 1:
+        return None
+    try:
+        text = (Path(py[0]).parent.parent / "pyvenv.cfg").read_text("utf-8")
+    except OSError:
+        return None
+    m = re.search(r"^version(?:_info)?\s*=\s*(\d+\.\d+)", text, re.M)
+    return m.group(1) if m else None
+
+
+def version() -> str:
+    try:
+        return importlib.metadata.version("langgraph-swagger")
+    except importlib.metadata.PackageNotFoundError:
+        return "dev"
+
+
+def _vtuple(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v)[:3])
+
+
 # --------------------------------------------------------------------------- app state
 class App:
+    """All filesystem work happens off the HTTP threads: in ``--probe`` / build
+    subprocesses (cancellable, watched for stalls) or in background status checks.
+    A folder whose files hang (iCloud, not downloaded) can then never freeze the UI."""
+
     def __init__(self, home: Path) -> None:
         self.home = home
         self.lock = threading.RLock()
@@ -203,9 +359,12 @@ class App:
         self.current: str | None = None
         self.job: Job | None = None
         self.cands: dict[str, list[dict]] = {}
+        self.info: dict[str, dict] = {}  # path -> last background status check
+        self.checks: dict[str, tuple[threading.Thread, float]] = {}
         self.sig: tuple | None = None  # .py files of the current project, as last seen
         self.built_sig: tuple | None = None
         self.changed_at = 0.0
+        self.sig_check: threading.Thread | None = None
 
     # ---- recent projects
     def save(self) -> None:
@@ -220,108 +379,174 @@ class App:
         del self.recent[20:]
         return e
 
-    def python_for(self, e: dict) -> tuple[list[str], str]:
-        """The interpreter for a build, and where it came from."""
-        if e.get("python"):
-            return [e["python"]], "chosen"
-        root = Path(e["path"])
-        remembered = load_build_json(root).get("python")
-        py = project_python(root, remembered if isinstance(remembered, str) else None)
-        if py == [sys.executable] and not os.environ.get("LGS_PYTHON"):
-            # nothing found but the app's own Python, which (installed as a tool) has no langgraph
-            if importlib.util.find_spec("langgraph") is None:
-                return py, "none"
-            return py, "this app"
-        if os.environ.get("LGS_PYTHON"):
-            return py, "LGS_PYTHON"
-        if remembered and py == [remembered]:
-            return py, "build.json"
-        return py, "uv run" if py[0] == "uv" else "detected"
+    def _rekey(self, old: str, new: str) -> dict:
+        """The folder picked was inside a package; its project root is ``new``."""
+        e = self.entry(old)
+        self.recent.remove(e)
+        other = next((x for x in self.recent if x["path"] == new), None)
+        if other:
+            self.recent.remove(other)
+            e = {**other, **{k: v for k, v in e.items() if v is not None}}
+        e["path"] = new
+        self.recent.insert(0, e)
+        if self.current == old:
+            self.current = new
+        return e
 
-    def status(self, e: dict) -> dict:
-        root = Path(e["path"])
+    # ---- background status (never on an HTTP thread)
+    def check(self, path: str) -> None:
+        t = self.checks.get(path)
+        if t and t[0].is_alive():
+            return  # still waiting on the filesystem; view() reports it as stalled
+        e = dict(self.entry(path))
+        th = threading.Thread(target=self._check, args=(path, e), daemon=True)
+        self.checks[path] = (th, time.monotonic())
+        th.start()
+
+    def _check(self, path: str, e: dict) -> None:
+        root = Path(path)
         page = root / STATE_DIR / "index.html"
-        spec = load_build_json(root)
-        py, source = self.python_for(e) if root.is_dir() else ([], "missing")
-        return {
-            **e,
-            "name": root.name,
-            "exists": root.is_dir(),
+        exists = root.is_dir()
+        spec = load_build_json(root) if exists else {}
+        py, source = pick_python(root, e.get("python"), spec) if exists else ([], "missing")
+        self.info[path] = {
+            "checked": time.time(),
+            "exists": exists,
             "map": page.exists(),
             "map_version": page.stat().st_mtime if page.exists() else 0,
-            "target": e.get("target") or (spec.get("argv") or [None])[0],
+            "spec_target": (spec.get("argv") or [None])[0],
             "python_used": " ".join(py),
             "python_source": source,
+            "py_version": _py_version(py),
             "has_pyproject": (root / "pyproject.toml").exists(),
             "has_requirements": (root / "requirements.txt").exists(),
+        }
+
+    def view(self, e: dict) -> dict:
+        path = e["path"]
+        info = self.info.get(path) or {"pending": True, "exists": True}
+        t = self.checks.get(path)
+        stuck = bool(t and t[0].is_alive() and time.monotonic() - t[1] > STALL_SECONDS)
+        summary = (e.get("last_build") or {}).get("summary") or ""
+        m = re.search(r"graphs=(\d+)", summary)
+        return {
+            **info,
+            **e,
+            "name": Path(path).name or path,
+            "target": e.get("target") or info.get("spec_target"),
+            "graphs": int(m.group(1)) if m else None,
+            "stuck": stuck,
         }
 
     def state(self) -> dict:
         with self.lock:
             cur = next((e for e in self.recent if e["path"] == self.current), None)
             return {
-                "current": self.status(cur) if cur else None,
-                "recent": [self.status(e) for e in self.recent],
+                "version": version(),
+                "current": self.view(cur) if cur else None,
+                "recent": [self.view(e) for e in self.recent],
                 "job": self.job.view() if self.job else None,
-                "watching": bool(cur),
+                "candidates": self.cands.get(self.current or "", []),
             }
 
     # ---- actions
-    def open(self, raw: str) -> dict:
-        path = Path(raw).expanduser()
-        if not path.is_dir():
-            return {"error": f"폴더가 없습니다: {raw}"}
-        root = str(project_root(path.resolve()))
-        with self.lock:
-            e = self.entry(root)
-            self.recent.remove(e)
-            self.recent.insert(0, e)
-            e["opened_at"] = _now()
-            self.current = root
-            self.sig = self.built_sig = None
-            self.save()
-        page = Path(root, STATE_DIR, "index.html")
-        if not page.exists() or e.get("error"):
-            self.build(root)
-        else:  # map is there: show it, and rebuild only when code changes
-            self.sig = self.built_sig = _signature(Path(root))
-        return {"ok": True, "path": root}
-
-    def candidates(self, path: str) -> list[dict]:
-        if path not in self.cands:
-            self.cands[path] = find_graphs(Path(path))
-        return self.cands[path]
-
     def _busy(self) -> bool:
         return bool(self.job and self.job.running)
 
-    def build(self, path: str, target: str | None = None) -> dict:
+    def _free_for(self, path: str) -> str | None:
+        """Make room for a new job on ``path``; an error message when we cannot."""
+        if not self._busy():
+            return None
+        j = self.job
+        if j.kind in ("probe", "build") and (j.path != path or j.stalled):
+            j.cancel()  # switching projects (or retrying a stuck one) stops the old work
+            return None
+        return {
+            "publish": "팀에 게시하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
+            "upgrade": "업데이트하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
+        }.get(j.kind, "다른 작업이 진행 중이에요.")
+
+    def open(self, raw: str) -> dict:
+        raw = (raw or "").strip()
+        if not raw:
+            return {"error": "폴더 경로가 비어 있어요."}
+        # no filesystem access here: the folder may hang (iCloud); --probe checks it
+        path = os.path.abspath(os.path.expanduser(raw))
         with self.lock:
-            if self._busy():
-                return {"error": "다른 작업이 진행 중입니다"}
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
             e = self.entry(path)
-            root = Path(path)
-            self.sig = self.built_sig = _signature(root)  # failed or not, wait for the next edit
-            if target:
-                e["target"] = target
-            argv = [e["target"]] if e.get("target") else []
-            build_argv, _ = plan(root, argv, load_build_json(root))
-            if build_argv is None:
-                e["error"] = {"kind": "no_graph", "message": "LangGraph 그래프를 찾지 못했습니다."}
-                self.save()
-                return {"error": e["error"]["message"]}
-            py, source = self.python_for(e)
-            if source == "none":
+            self.recent.remove(e)
+            self.recent.insert(0, e)
+            e["opened_at"] = _now()
+            self.current = path
+            self.sig = self.built_sig = None
+            self.save()
+            self._probe(path, "open")
+        return {"ok": True, "path": path}
+
+    def build(self, path: str) -> dict:
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            self._probe(path, "build")
+        return {"ok": True}
+
+    def _probe(self, path: str, mode: str, python: str | None = None) -> None:
+        e = self.entry(path)
+        cmd = [sys.executable, "-m", "langgraph_swagger.app", "--probe", path, "--mode", mode]
+        if e.get("target"):
+            cmd += ["--target", e["target"]]
+        py = python if python is not None else e.get("python")
+        if py:
+            cmd += ["--python", py]
+        # cwd is not the project: even chdir into a stuck folder could hang this thread
+        self.job = Job(
+            "probe", path, cmd, str(self.home), on_done=self._probed, title="확인", mode=mode
+        )
+
+    def _probed(self, job: Job) -> None:
+        r = job.result
+        with self.lock:
+            e = self.entry(job.path)
+            if not r:
+                tail = [ln for ln in job.log[1:] if ln.strip()]
                 e["error"] = {
-                    "kind": "no_env",
-                    "message": "이 프로젝트의 Python 환경(.venv)이 없습니다.",
+                    "kind": "probe_failed",
+                    "message": "프로젝트를 확인하다 실패했어요.",
+                    "traceback": "\n".join(tail[-40:]),
                 }
                 self.save()
-                return {"error": e["error"]["message"]}
-            cmd = build_command({"python": py, "argv": build_argv})
-            title = f"{' '.join(py)}  (langgraph-swagger build {build_argv[0]})"
+                return
+            if r.get("root") and r["root"] != job.path:
+                e = self._rekey(job.path, r["root"])
+            path = e["path"]
+            if "candidates" in r:
+                self.cands[path] = r["candidates"]
+            if "chosen" in r:
+                e["python"] = r["chosen"]
+            if r.get("error"):
+                e["error"] = r["error"]
+                self.save()
+                return
+            if r["python_source"] == "none":
+                e["error"] = {
+                    "kind": "no_env",
+                    "message": "이 프로젝트의 Python 환경(.venv)이 없어요.",
+                }
+                self.save()
+                return
+            self.sig = self.built_sig = tuple(r["sig"])
+            if job.mode == "open" and r["map"] and not e.get("error"):
+                self.save()
+                self.check(path)
+                return  # map is there: show it, and rebuild only when code changes
+            cmd = build_command({"python": r["python"], "argv": r["build_argv"]})
+            title = f"{' '.join(r['python'])}  (langgraph-swagger build {r['build_argv'][0]})"
             self.job = Job("build", path, cmd, path, on_done=self._built, title=title)
-            return {"ok": True}
+            self.save()
 
     def _built(self, job: Job) -> None:
         with self.lock:
@@ -337,53 +562,46 @@ class App:
                 kind = "no_env" if "No module named 'langgraph'" in text else "build_failed"
                 e["error"] = {
                     "kind": kind,
-                    "message": "그래프를 불러오다 실패했습니다 (import 오류)."
+                    "message": "그래프를 불러오다 실패했어요 (import 오류)."
                     if kind == "build_failed"
-                    else "이 Python 에는 langgraph 가 설치돼 있지 않습니다.",
+                    else "이 Python 에는 langgraph 가 설치돼 있지 않아요.",
                     "traceback": "\n".join(tail[-40:]),
                 }
             self.save()
+        self.check(job.path)
 
     def set_options(self, path: str, python: str | None, target: str | None) -> dict:
         with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
             e = self.entry(path)
-            if python:
-                given = Path(python).expanduser()
-                found = (
-                    venv_python(given) if given.is_dir() else (python if given.is_file() else None)
-                )
-                if not found:
-                    return {"error": f"Python 을 찾지 못했습니다: {python}"}
-                e["python"] = found
-            elif python is not None:
-                e["python"] = None  # "" = back to auto-detect
             if target is not None:
                 e["target"] = target or None
+            if python == "":
+                e["python"] = None  # back to auto-detect
+            e.pop("error", None)
             self.save()
-        return self.build(path)
+            # a new python is checked by the probe (it may live in a slow folder too)
+            self._probe(path, "build", python=python or None)
+        return {"ok": True}
 
     def sync(self, path: str) -> dict:
-        uv = shutil.which("uv") or next(
-            (
-                str(p)
-                for p in (Path.home() / ".local/bin/uv", Path.home() / ".cargo/bin/uv")
-                if p.exists()
-            ),
-            None,
-        )
+        uv = _uv()
         if not uv:
-            return {"error": "uv 가 설치돼 있지 않습니다."}
-        root = Path(path)
-        if (root / "pyproject.toml").exists():
+            return {"error": "uv 가 설치돼 있지 않아요."}
+        info = self.info.get(path) or {}
+        if info.get("has_pyproject"):
             cmd = [uv, "sync"]
-        elif (root / "requirements.txt").exists():
+        elif info.get("has_requirements"):
             sh = f'"{uv}" venv .venv && "{uv}" pip install -p .venv -r requirements.txt'
             cmd = ["/bin/sh", "-c", sh]
         else:
-            return {"error": "pyproject.toml 도 requirements.txt 도 없어 설치할 수 없습니다."}
+            return {"error": "pyproject.toml 도 requirements.txt 도 없어 설치할 수 없어요."}
         with self.lock:
-            if self._busy():
-                return {"error": "다른 작업이 진행 중입니다"}
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
             self.job = Job("sync", path, cmd, path, on_done=self._synced)
         return {"ok": True}
 
@@ -397,7 +615,7 @@ class App:
         cmd = [sys.executable, "-m", "langgraph_swagger.lgs", "publish", "-y", "--no-open", path]
         with self.lock:
             if self._busy():
-                return {"error": "다른 작업이 진행 중입니다"}
+                return {"error": "다른 작업이 진행 중이에요."}
             title = f"lgs publish -y --no-open {path}"
             self.job = Job("publish", path, cmd, path, on_done=self._published, title=title)
         return {"ok": True}
@@ -409,6 +627,18 @@ class App:
                 self.entry(job.path)["publish_url"] = url
                 self.save()
 
+    def cancel(self) -> dict:
+        with self.lock:
+            j = self.job
+            if not j or not j.running:
+                return {"ok": True}
+            j.cancel()
+            if j.kind == "probe" and j.path == self.current:
+                info = self.info.get(j.path) or {}
+                if not info.get("map"):
+                    self.current = None  # nothing to show for it: back to the start screen
+        return {"ok": True}
+
     def forget(self, path: str) -> dict:
         with self.lock:
             self.recent = [e for e in self.recent if e["path"] != path]
@@ -417,26 +647,72 @@ class App:
             self.save()
         return {"ok": True}
 
-    # ---- auto-rebuild
+    def upgrade(self) -> dict:
+        uv = _uv()
+        if not uv:
+            return {"error": "uv 가 없어 업데이트할 수 없어요."}
+        with self.lock:
+            if self._busy():
+                return {"error": "다른 작업이 진행 중이에요."}
+            cmd = [uv, "tool", "install", "--force", "--upgrade", SOURCE]
+            self.job = Job("upgrade", "", cmd, str(self.home), on_done=self._upgraded)
+        return {"ok": True}
+
+    def _upgraded(self, job: Job) -> None:
+        if job.code == 0:
+            (self.home / "last-upgrade").touch()
+
+    # ---- background loop: status checks, stall watch, auto-rebuild
     def watch_forever(self) -> None:
+        last_tick = 0.0
         while True:
-            time.sleep(POLL_SECONDS)
+            time.sleep(1.0)
             try:
-                self._tick()
+                if self.job:
+                    self.job.check_stall()
+                now = time.time()
+                for e in list(self.recent):
+                    info = self.info.get(e["path"])
+                    if not info or now - info["checked"] > 3:
+                        self.check(e["path"])
+                if now - last_tick >= POLL_SECONDS:
+                    last_tick = now
+                    self._tick()
             except Exception as exc:  # never let the watcher die
                 print(f"lgs app: watch: {exc}", file=sys.stderr)
 
     def _tick(self) -> None:
         path = self.current
-        if not path or self._busy():
+        if not path or self._busy() or self.built_sig is None:
             return
-        sig = _signature(Path(path))
+        if self.sig_check and self.sig_check.is_alive():
+            return  # the last walk is still stuck on the filesystem
+        box: list = []
+        self.sig_check = threading.Thread(
+            target=lambda: box.append(_signature(Path(path))), daemon=True
+        )
+        self.sig_check.start()
+        self.sig_check.join(5)
+        if not box:
+            return
+        sig = box[0]
         if sig != self.sig:
             self.sig, self.changed_at = sig, time.time()
             return
         if sig != self.built_sig and time.time() - self.changed_at >= DEBOUNCE_SECONDS:
             print(f"lgs app: change in {path}, rebuilding", file=sys.stderr)
             self.build(path)
+
+
+def _uv() -> str | None:
+    return shutil.which("uv") or next(
+        (
+            str(p)
+            for p in (Path.home() / ".local/bin/uv", Path.home() / ".cargo/bin/uv")
+            if p.exists()
+        ),
+        None,
+    )
 
 
 def _signature(root: Path) -> tuple:
@@ -451,11 +727,34 @@ def _signature(root: Path) -> tuple:
     return total, newest
 
 
+def locate(name: str, children: list[str]) -> list[str]:
+    """Folders named ``name`` (Spotlight) that contain ``children``: a browser drop only
+    gives the folder's name and listing, never its path."""
+    if sys.platform != "darwin" or not name:
+        return []
+    q = name.replace("\\", "\\\\").replace('"', '\\"')
+    try:
+        out = subprocess.run(
+            ["mdfind", "-onlyin", str(Path.home()),
+             f'kMDItemFSName == "{q}" && kMDItemContentType == "public.folder"'],
+            capture_output=True, text=True, timeout=4,
+        ).stdout  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return []
+    hits = []
+    for line in out.splitlines():
+        p = Path(line)
+        if p.name == name and all((p / c).exists() for c in children[:12]):
+            hits.append(line)
+    return hits
+
+
 # --------------------------------------------------------------------------- http
 class _Handler(BaseHTTPRequestHandler):
     app: App
     port: int = 0
     stop: threading.Event
+    restart: list
 
     def log_message(self, fmt: str, *args) -> None:
         return
@@ -495,8 +794,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"app": "langgraph-swagger", "pid": os.getpid()})
         elif url.path == "/api/state":
             self._json(self.app.state())
-        elif url.path == "/api/candidates" and self._known(q.get("path", "")):
-            self._json({"candidates": self.app.candidates(q["path"])})
         elif url.path == "/map" and self._known(q.get("path", "")):
             page = Path(q["path"], STATE_DIR, "index.html")
             if page.exists():
@@ -533,12 +830,27 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json({"error": "unknown project"}, 400)
         elif route == "/api/open":
             self._json(app.open(path))
+        elif route == "/api/locate":
+            children = [str(c) for c in body.get("children") or [] if "/" not in str(c)]
+            name = str(body.get("name") or "")
+            hits = locate(name, children) if "/" not in name else []
+            self._json({"paths": hits})
+        elif route == "/api/cancel":
+            self._json(app.cancel())
         elif route == "/api/quit":
             self._json({"ok": True})
             self.stop.set()
         elif route == "/api/home":
             app.current = None
             self._json({"ok": True})
+        elif route == "/api/check-update":
+            self._json(check_update())
+        elif route == "/api/upgrade":
+            self._json(app.upgrade())
+        elif route == "/api/restart":
+            self._json({"ok": True})
+            self.restart.append(True)
+            self.stop.set()
         elif not self._known(path):
             self._json({"error": "unknown project"}, 400)
         elif route == "/api/build":
@@ -551,12 +863,99 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(app.publish(path))
         elif route == "/api/forget":
             self._json(app.forget(path))
+        elif route == "/api/reveal":
+            reveal(path)
+            self._json({"ok": True})
         elif route == "/api/browser":
             page = Path(path, STATE_DIR, "index.html")
             webbrowser.open(page.as_uri())
             self._json({"ok": True})
         else:
             self._json({"error": "not found"}, 404)
+
+
+def reveal(path: str) -> None:
+    if sys.platform == "darwin":
+        cmd = ["open", "-R", path]
+    elif os.name == "nt":
+        cmd = ["explorer", path]
+    else:
+        cmd = ["xdg-open", path]
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def check_update() -> dict:
+    cur = version()
+    try:
+        req = urllib.request.Request(LATEST_URL, headers={"Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            latest = json.load(r).get("tag_name", "").lstrip("v")
+    except (OSError, ValueError):
+        return {"version": cur, "error": "업데이트 정보를 가져오지 못했어요 (인터넷 연결 확인)."}
+    newer = cur != "dev" and bool(latest) and _vtuple(latest) > _vtuple(cur)
+    return {"version": cur, "latest": latest, "newer": newer}
+
+
+# --------------------------------------------------------------------------- probe (subprocess)
+def _emit(tag: str, **data) -> None:
+    print(f"@{tag} {json.dumps(data, ensure_ascii=False)}", flush=True)
+
+
+def probe_main(argv: list[str]) -> int:
+    """``python -m langgraph_swagger.app --probe PATH``: all filesystem work for opening
+    or building a project, reporting each step, so the app can watch it and kill it."""
+    p = argparse.ArgumentParser(prog="langgraph_swagger.app --probe")
+    p.add_argument("path")
+    p.add_argument("--mode", default="open")
+    p.add_argument("--target")
+    p.add_argument("--python")
+    args = p.parse_args(argv)
+    _emit("step", step="root", file=args.path)
+    given = Path(args.path)
+    if not given.is_dir():
+        _emit("result", error={"kind": "missing", "message": f"폴더가 없어요: {args.path}"})
+        return 0
+    root = project_root(given.resolve())
+    last = 0.0
+    for phase, n, total, f in touch_files(root):
+        now = time.monotonic()
+        if now - last >= 0.2 or n == total:
+            last = now
+            _emit("step", step=phase, n=n, total=total, file=str(f))
+    _emit("step", step="detect", file=str(root))
+    out: dict = {"root": str(root)}
+    chosen = None
+    if args.python:
+        py = Path(args.python).expanduser()
+        chosen = venv_python(py) if py.is_dir() else (str(py) if py.is_file() else None)
+        if not chosen:
+            msg = f"Python 을 찾지 못했어요: {args.python}"
+            _emit("result", **out, error={"kind": "bad_python", "message": msg})
+            return 0
+        out["chosen"] = chosen
+    spec = load_build_json(root)
+    build_argv, cands = plan(root, [args.target] if args.target else [], spec)
+    if args.mode == "open" or build_argv is None:
+        out["candidates"] = cands or find_graphs(root)
+    if build_argv is None:
+        err = {"kind": "no_graph", "message": "LangGraph 그래프를 찾지 못했어요."}
+        _emit("result", **out, error=err)
+        return 0
+    _emit("step", step="python", file=str(root))
+    py, source = pick_python(root, chosen or None, spec)
+    _emit(
+        "result",
+        **out,
+        build_argv=build_argv,
+        python=py,
+        python_source=source,
+        sig=list(_signature(root)),
+        map=(root / STATE_DIR / "index.html").exists(),
+    )
+    return 0
 
 
 # --------------------------------------------------------------------------- window
@@ -615,7 +1014,9 @@ def main(argv: list[str]) -> int:
     stop = threading.Event()
     server = ThreadingHTTPServer(("127.0.0.1", args.port), _Handler)
     port = server.server_address[1]
-    server.RequestHandlerClass = type("H", (_Handler,), {"app": app, "port": port, "stop": stop})
+    restart: list = []
+    attrs = {"app": app, "port": port, "stop": stop, "restart": restart}
+    server.RequestHandlerClass = type("H", (_Handler,), attrs)
     url = f"http://127.0.0.1:{port}/"
     _write_json(home / "server.json", {"url": url, "pid": os.getpid(), "started": _now()})
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -633,7 +1034,18 @@ def main(argv: list[str]) -> int:
     except KeyboardInterrupt:
         pass
     server.shutdown()
+    server.server_close()
+    if app.job and app.job.running:
+        app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
+    if restart:  # after an upgrade: same port, so the open window reconnects by itself
+        print("lgs app: restarting", file=sys.stderr, flush=True)
+        cmd = [sys.executable, "-m", "langgraph_swagger.lgs", "app", "--no-open"]
+        os.execv(sys.executable, [*cmd, "--port", str(port)])
     if _read_json(home / "server.json", {}).get("pid") == os.getpid():
         (home / "server.json").unlink(missing_ok=True)
     print("lgs app: stopped", file=sys.stderr)
     return 0
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--probe"]:
+    raise SystemExit(probe_main(sys.argv[2:]))

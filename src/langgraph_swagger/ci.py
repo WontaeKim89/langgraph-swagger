@@ -27,7 +27,7 @@ from email.utils import parsedate_to_datetime
 from importlib import resources
 from pathlib import Path
 
-from langgraph_swagger.lgs import find_graphs, project_root
+from langgraph_swagger.lgs import find_graphs, preflight, project_root
 
 WORKFLOW = ".github/workflows/langgraph-swagger.yml"
 PR_BRANCH = "lgs/publish-map"
@@ -305,6 +305,11 @@ def publish(argv: list[str]) -> int:
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     args = p.parse_args(argv)
     try:
+        start = Path(args.path or ".").expanduser()
+        # an iCloud folder with files not downloaded yet hangs read() forever: fail loudly
+        stuck = preflight(project_root(start.resolve())) if start.is_dir() else None
+        if stuck:
+            raise Fail(stuck)
         return _publish(args)
     except Fail as e:
         print(f"lgs: {e}", file=sys.stderr)

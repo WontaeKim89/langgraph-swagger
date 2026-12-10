@@ -37,7 +37,11 @@ def make_app(dest: Path, version: str = "1") -> Path:
         boot.write_bytes(files.joinpath("bootstrap.sh").read_bytes())
         boot.chmod(0o755)
         (res / "applet.icns").write_bytes(files.joinpath("AppIcon.icns").read_bytes())
+        # newer osacompile also writes the stock script icon into Assets.car, which wins
+        # over applet.icns while CFBundleIconName names it: drop both
+        (res / "Assets.car").unlink(missing_ok=True)
         plist = str(built / "Contents" / "Info.plist")
+        subprocess.run(["plutil", "-remove", "CFBundleIconName", plist], capture_output=True)
         for key, value in {
             "CFBundleIdentifier": BUNDLE_ID,
             "CFBundleName": NAME,
