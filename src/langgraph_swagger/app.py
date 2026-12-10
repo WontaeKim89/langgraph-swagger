@@ -16,8 +16,8 @@ Recent projects and the server address live in the per-user app folder
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import datetime as _dt
+import importlib.util
 import json
 import os
 import re
@@ -130,9 +130,11 @@ def venv_python(folder: Path) -> str | None:
 class Job:
     """One subprocess whose combined output the page shows live."""
 
-    def __init__(self, kind: str, path: str, cmd: list[str], cwd: str, on_done=None) -> None:
+    def __init__(
+        self, kind: str, path: str, cmd: list[str], cwd: str, on_done=None, title: str = ""
+    ) -> None:
         self.kind, self.path, self.cmd = kind, path, cmd
-        self.log: list[str] = [f"$ {' '.join(cmd)}"]
+        self.log: list[str] = [f"$ {title or ' '.join(cmd)}"]
         self.code: int | None = None
         self.started = time.time()
         self.seconds = 0.0
@@ -317,7 +319,8 @@ class App:
                 self.save()
                 return {"error": e["error"]["message"]}
             cmd = build_command({"python": py, "argv": build_argv})
-            self.job = Job("build", path, cmd, path, on_done=self._built)
+            title = f"{' '.join(py)}  (langgraph-swagger build {build_argv[0]})"
+            self.job = Job("build", path, cmd, path, on_done=self._built, title=title)
             return {"ok": True}
 
     def _built(self, job: Job) -> None:
@@ -395,7 +398,8 @@ class App:
         with self.lock:
             if self._busy():
                 return {"error": "다른 작업이 진행 중입니다"}
-            self.job = Job("publish", path, cmd, path, on_done=self._published)
+            title = f"lgs publish -y --no-open {path}"
+            self.job = Job("publish", path, cmd, path, on_done=self._published, title=title)
         return {"ok": True}
 
     def _published(self, job: Job) -> None:

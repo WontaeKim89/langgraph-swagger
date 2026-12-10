@@ -149,10 +149,10 @@ function lastLine(log) { const l = log.split("\n").filter((x) => x.trim() && !x.
 function shortPy(p) { return p ? p.replace(/^\/Users\/[^/]+/, "~") : "-"; }
 const PYSRC = { chosen: "직접 선택", "build.json": "지난 빌드", detected: "자동 감지", "uv run": "uv run", LGS_PYTHON: "LGS_PYTHON", "this app": "앱 내장", none: "없음" };
 
-function statusPill(p, job) {
+function statusPill(p, job, home) {
   if (job && job.running && job.path === p.path) return `<span class="pill run"><span class="dot"></span>${{ build: "빌드 중", sync: "환경 설치 중", publish: "게시 중" }[job.kind]} ${Math.round(job.elapsed)}s</span>`;
   if (p.error) return `<span class="pill bad"><span class="dot"></span>${p.error.kind === "no_env" ? "Python 환경 필요" : p.error.kind === "no_graph" ? "그래프 없음" : "빌드 실패"}</span>`;
-  if (p.map) return `<span class="pill ok"><span class="dot"></span>최신 · 자동 재빌드</span>`;
+  if (p.map) return `<span class="pill ok"><span class="dot"></span>${home ? "지도 있음" : "최신 · 자동 재빌드"}</span>`;
   return `<span class="pill">지도 없음</span>`;
 }
 
@@ -163,9 +163,9 @@ function renderHome() {
       <div style="min-width:0">
         <div class="t"><b>${esc(p.name)}</b><span title="${esc(p.path)}">${esc(shortPy(p.path))}</span></div>
         <div class="facts">
-          ${statusPill(p, S.job)}
+          ${statusPill(p, S.job, true)}
           <span><span class="k">그래프</span><span class="mono">${esc(p.target || "자동 탐지")}</span></span>
-          <span><span class="k">Python</span><span class="mono" title="${esc(p.python_used)}">${esc(PYSRC[p.python_source] || p.python_source)}</span></span>
+          <span><span class="k">Python</span><span title="${esc(p.python_used)}">${esc(PYSRC[p.python_source] || p.python_source)}</span></span>
           <span><span class="k">마지막 빌드</span>${p.last_build ? `${ago(p.last_build.at)}${p.last_build.ok ? "" : " (실패)"}` : "-"}</span>
         </div>
       </div>

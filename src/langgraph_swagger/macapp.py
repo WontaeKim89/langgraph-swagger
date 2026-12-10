@@ -49,7 +49,8 @@ def make_app(dest: Path, version: str = "1") -> Path:
             subprocess.run(["plutil", "-replace", key, "-string", value, plist], check=True)
         # files changed after osacompile signed it: sign again (ad hoc), or a downloaded
         # copy is reported as "damaged" instead of "unidentified developer"
-        subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(built)], check=True)
+        sign = ["codesign", "--force", "--deep", "-s", "-", str(built)]
+        subprocess.run(sign, check=True, capture_output=True)
         if app.exists():
             shutil.rmtree(app)
         shutil.move(str(built), app)
