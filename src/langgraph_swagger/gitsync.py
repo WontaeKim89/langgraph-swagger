@@ -1,0 +1,320 @@
+# ruff: noqa: E501
+"""Remote-branch mode for ``lgs app``: map ``origin/<branch>``, not the working copy.
+
+The user's own folder is never pulled into (it may be on a feature branch, or
+dirty). Instead each project gets a hidden, map-only checkout in the app folder:
+``git worktree add --detach <app>/checkouts/<id> origin/<branch>`` (a shallow
+clone when a worktree cannot be made). 새로고침 fetches the branch, moves that
+checkout to the new head and the app rebuilds the map from it.
+
+Every git call runs with prompts off (``GIT_TERMINAL_PROMPT=0``, no tty), so a
+missing login fails fast with a message we can classify instead of hanging.
+Tokens are never stored here: login goes through ``gh`` and git's credential helper.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C", "LANG": "C"}
+BRANCH_OK = re.compile(r"^(?!-)(?!.*\.\.)[\w./@+-]+$")
+
+
+def git(
+    args: list[str], cwd: str | Path | None = None, timeout: float = 60
+) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env={**os.environ, **ENV},
+            capture_output=True,
+            text=True,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+            start_new_session=True,  # no controlling tty: ssh cannot prompt either
+        )
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(args, 124, "", f"timed out after {timeout:.0f}s")
+    except OSError as e:
+        return subprocess.CompletedProcess(args, 127, "", str(e))
+
+
+def out(r: subprocess.CompletedProcess) -> str:
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+# --------------------------------------------------------------------------- errors
+_KINDS = [
+    (r"Permission denied \(publickey|Host key verification failed|sign_and_send_pubkey",
+     "ssh_key", "SSH 키로 GitHub 에 접속하지 못했어요"),
+    (r"Authentication failed|could not read (Username|Password)|terminal prompts disabled"
+     r"|returned error: 40[13]|HTTP 40[13]|\b403\b|Invalid username or (password|token)",
+     "https_auth", "GitHub 로그인이 필요해요"),
+    (r"Repository not found|repository '.*' not found|does not appear to be a git repository",
+     "not_found", "저장소를 찾지 못했어요"),
+    (r"couldn't find remote ref|Remote branch .* not found|invalid refspec",
+     "no_branch", "원격에 그 브랜치가 없어요"),
+    (r"Could not resolve host|Network is unreachable|Connection (timed out|refused)|timed out"
+     r"|Failed to connect|unable to access",
+     "network", "원격 저장소에 연결하지 못했어요 (인터넷·VPN 확인)"),
+]  # fmt: skip
+
+
+def classify(stderr: str) -> dict:
+    """What went wrong with a fetch / ls-remote, from git's (C-locale) stderr."""
+    for rx, kind, message in _KINDS:
+        if re.search(rx, stderr, re.I):
+            break
+    else:
+        kind, message = "git", "git 명령이 실패했어요"
+    lines = [ln for ln in stderr.strip().splitlines() if ln.strip()]
+    return {"kind": kind, "message": message, "detail": "\n".join(lines[-6:])}
+
+
+# --------------------------------------------------------------------------- tools
+def gh_path() -> str | None:
+    found = shutil.which("gh")
+    if found:
+        return found
+    for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh", str(Path.home() / ".local/bin/gh")):
+        if os.access(p, os.X_OK):
+            return p
+    return None
+
+
+def gh_logged_in(gh: str | None) -> bool:
+    if not gh:
+        return False
+    try:
+        r = subprocess.run(
+            [gh, "auth", "status", "-h", "github.com"],
+            capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return r.returncode == 0
+
+
+GH_INSTALL = r"""set -e
+for b in brew /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  if command -v "$b" >/dev/null 2>&1; then echo "==> brew install gh"; exec "$b" install gh; fi
+done
+echo "==> GitHub CLI 공식 바이너리를 내려받아 ~/.local/bin/gh 에 설치"
+V=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p' | head -1)
+[ -n "$V" ] || { echo "최신 버전을 알아내지 못했어요 (인터넷 연결 확인)"; exit 1; }
+case "$(uname -s)-$(uname -m)" in
+  Darwin-*) A="macOS_universal.zip" ;;
+  Linux-x86_64) A="linux_amd64.tar.gz" ;;
+  Linux-aarch64|Linux-arm64) A="linux_arm64.tar.gz" ;;
+  *) echo "이 OS 는 자동 설치를 지원하지 않아요: https://cli.github.com"; exit 1 ;;
+esac
+T=$(mktemp -d)
+echo "==> gh $V ($A)"
+curl -fL --progress-bar -o "$T/gh.pkg" "https://github.com/cli/cli/releases/download/v$V/gh_${V}_$A"
+case "$A" in *.zip) unzip -q "$T/gh.pkg" -d "$T" ;; *) tar -xzf "$T/gh.pkg" -C "$T" ;; esac
+mkdir -p "$HOME/.local/bin"
+cp "$T"/gh_*/bin/gh "$HOME/.local/bin/gh"
+rm -rf "$T"
+"$HOME/.local/bin/gh" --version | head -1
+"""
+
+
+# --------------------------------------------------------------------------- repo facts
+def checkout_dir(home: Path, path: str) -> Path:
+    tag = hashlib.sha1(path.encode()).hexdigest()[:10]
+    name = re.sub(r"[^\w.-]+", "-", Path(path).name)[:40] or "project"
+    return home / "checkouts" / f"{name}-{tag}"
+
+
+def info(path: str) -> dict:
+    """Is ``path`` in a repo, its origin, the branch checked out and whether it is clean."""
+    gh = gh_path()
+    top = out(git(["-C", path, "rev-parse", "--show-toplevel"], timeout=10))
+    if not top:
+        return {"repo": False, "gh": bool(gh)}
+    origin = out(git(["-C", top, "config", "--get", "remote.origin.url"], timeout=10))
+    return {
+        "repo": True,
+        "top": top,
+        "origin": origin,
+        "local_branch": out(git(["-C", top, "branch", "--show-current"], timeout=10)),
+        "dirty": bool(out(git(["-C", top, "status", "--porcelain", "-uno"], timeout=20))),
+        "gh": bool(gh),
+    }
+
+
+def https_url(url: str, cwd: str | None) -> str | None:
+    """The https form of a GitHub remote (ssh host aliases resolved as ``lgs publish`` does)."""
+    from langgraph_swagger.ci import github_slug
+
+    slug = github_slug(url, Path(cwd) if cwd else None)
+    return f"https://github.com/{slug[0]}/{slug[1]}.git" if slug else None
+
+
+def branches(remote: str, cwd: str | None) -> dict:
+    """Remote branches (``git ls-remote``) and the remote's default branch."""
+    r = git(["ls-remote", "--symref", remote, "HEAD", "refs/heads/*"], cwd=cwd, timeout=45)
+    if r.returncode:
+        return {"error": classify(r.stderr or r.stdout)}
+    default, names = None, []
+    for line in r.stdout.splitlines():
+        if line.startswith("ref: ") and line.endswith("\tHEAD"):
+            default = line[5:-5].removeprefix("refs/heads/")
+        elif "\trefs/heads/" in line:
+            names.append(line.split("\trefs/heads/", 1)[1])
+    names.sort(key=lambda b: (b != default, b not in ("dev", "develop", "main", "master"), b))
+    return {"default": default or (names[0] if names else None), "branches": names}
+
+
+def head(co: Path) -> dict:
+    fmt = "%H%x00%h%x00%s%x00%cI%x00%an"
+    parts = out(git(["-C", str(co), "log", "-1", f"--format={fmt}"], timeout=15)).split("\0")
+    if len(parts) != 5:
+        return {}
+    return dict(zip(("sha", "short", "subject", "date", "author"), parts))
+
+
+def refspec(branch: str) -> str:
+    return f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+
+
+def behind(co: Path, branch: str) -> dict:
+    """Fetch ``branch`` and count commits the map checkout does not have yet."""
+    r = git(["-C", str(co), "fetch", "--no-tags", "origin", refspec(branch)], timeout=120)
+    if r.returncode:
+        return {"error": classify(r.stderr)}
+    n = out(git(["-C", str(co), "rev-list", "--count", f"HEAD..origin/{branch}"], timeout=15))
+    return {"behind": int(n) if n.isdigit() else 0}
+
+
+def pull_local(path: str, branch: str) -> dict:
+    """Update the user's own folder, only when that cannot touch their work."""
+    i = info(path)
+    if not i.get("repo"):
+        return {"error": "git 저장소가 아니에요."}
+    if i["local_branch"] != branch:
+        cur = i["local_branch"] or "(detached HEAD)"
+        return {
+            "error": f"내 작업 폴더는 '{cur}' 브랜치예요. '{branch}' 를 받으면 섞이니 pull 하지 않았어요."
+        }
+    if i["dirty"]:
+        return {
+            "error": "저장하지 않은(커밋하지 않은) 변경이 있어 pull 하지 않았어요. 커밋하거나 stash 한 뒤 다시 시도하세요."
+        }
+    r = git(["-C", i["top"], "pull", "--ff-only", "origin", branch], timeout=180)
+    if r.returncode:
+        e = classify(r.stderr)
+        if "Not possible to fast-forward" in r.stderr or "diverg" in r.stderr:
+            e = {
+                "kind": "diverged",
+                "message": "내 로컬 커밋이 있어 fast-forward 할 수 없어요.",
+                "detail": r.stderr.strip(),
+            }
+        return {"error": e["message"], "detail": e["detail"]}
+    return {"ok": True, "message": (r.stdout.strip().splitlines() or ["Already up to date."])[-1]}
+
+
+# --------------------------------------------------------------------------- 새로고침 (subprocess)
+def _emit(tag: str, **data) -> None:
+    print(f"@{tag} {json.dumps(data, ensure_ascii=False)}", flush=True)
+
+
+def _say(r: subprocess.CompletedProcess, cmd: str) -> None:
+    print(f"$ {cmd}", flush=True)
+    for line in (r.stdout + r.stderr).strip().splitlines()[-20:]:
+        print(line, flush=True)
+
+
+def sync_main(argv: list[str]) -> int:
+    """``python -m langgraph_swagger.gitsync PATH --branch B --co DIR``: fetch origin/B
+    and move the map checkout DIR to it (creating it first). Reports ``@step``/``@result``."""
+    p = argparse.ArgumentParser(prog="langgraph_swagger.gitsync")
+    p.add_argument("path")
+    p.add_argument("--branch", required=True)
+    p.add_argument("--co", required=True)
+    a = p.parse_args(argv)
+    b, co = a.branch, Path(a.co)
+
+    def fail(r: subprocess.CompletedProcess) -> int:
+        _emit("result", error=classify(r.stderr or r.stdout))
+        return 0
+
+    if not BRANCH_OK.match(b):
+        _emit(
+            "result",
+            error={
+                "kind": "no_branch",
+                "message": f"브랜치 이름이 올바르지 않아요: {b}",
+                "detail": "",
+            },
+        )
+        return 0
+    _emit("step", step="fetch", file=a.path)
+    top = out(git(["-C", a.path, "rev-parse", "--show-toplevel"], timeout=15))
+    if not top:
+        _emit(
+            "result", error={"kind": "no_repo", "message": "git 저장소가 아니에요.", "detail": ""}
+        )
+        return 0
+    sub = os.path.relpath(os.path.realpath(a.path), os.path.realpath(top))
+    fresh = not (co / ".git").exists()
+    where = top if fresh else str(co)
+    r = git(["-C", where, "fetch", "--no-tags", "origin", refspec(b)], timeout=300)
+    _say(r, f"git fetch origin {b}")
+    if r.returncode:
+        return fail(r)
+    _emit("step", step="checkout", file=str(co))
+    if fresh:
+        shutil.rmtree(co, ignore_errors=True)
+        co.parent.mkdir(parents=True, exist_ok=True)
+        git(["-C", top, "worktree", "prune"], timeout=30)
+        r = git(
+            ["-C", top, "worktree", "add", "--detach", "--force", str(co), f"origin/{b}"],
+            timeout=300,
+        )
+        _say(r, f"git worktree add --detach {co} origin/{b}")
+        if r.returncode:  # e.g. a git too old for worktrees: a shallow clone does the job
+            shutil.rmtree(co, ignore_errors=True)
+            url = out(git(["-C", top, "remote", "get-url", "origin"], timeout=10))
+            r = git(
+                ["clone", "--depth", "1", "--no-tags", "--branch", b, url, str(co)], timeout=600
+            )
+            _say(r, f"git clone --depth 1 --branch {b} {url}")
+            if r.returncode:
+                return fail(r)
+    else:
+        r = git(
+            ["-C", str(co), "checkout", "-q", "--detach", "--force", f"origin/{b}"], timeout=120
+        )
+        _say(r, f"git checkout --detach origin/{b}")
+        if r.returncode:
+            return fail(r)
+    h = head(co)
+    print(f"{h.get('short', '?')} {h.get('subject', '')}", flush=True)
+    _emit("result", **h, co_root=str(co / sub) if sub != "." else str(co), branch=b)
+    return 0
+
+
+def remove_checkout(path: str, co: Path) -> None:
+    if not co.exists():
+        return
+    top = out(git(["-C", path, "rev-parse", "--show-toplevel"], timeout=10))
+    if top:
+        git(["-C", top, "worktree", "remove", "--force", str(co)], timeout=60)
+    shutil.rmtree(co, ignore_errors=True)
+    if top:
+        git(["-C", top, "worktree", "prune"], timeout=30)
+
+
+if __name__ == "__main__":
+    raise SystemExit(sync_main(sys.argv[1:]))

@@ -70,6 +70,42 @@ What the app does:
 - **Checks for updates** from the footer (the app also upgrades itself once a day).
 - **종료 / Quit** in the window or Quit from the Dock stops the local server. Opening the app again while it runs just opens another window.
 
+### Map the remote branch (새로고침)
+
+Your local folder is often not what the team has merged. Switch the header to **원격** and the map follows `origin/<branch>` instead of your working copy. 새로고침 (`⌘R`) fetches the branch and redraws the map from its newest commit. The header shows which commit you are looking at, for example `origin/dev · a1b2c3d · 3분 전 · 원격과 같음`, and every 5 minutes it checks the remote again and shows `새 커밋 N개` when there is something new.
+
+![Remote mode: origin/<branch>, the commit, and a dot when the remote has new commits](assets/app-remote.png)
+
+The app never pulls into the folder you opened. That folder may be on a feature branch or have unsaved work, and pulling `dev` into it would merge into your work or stop on a conflict. Instead each project gets a hidden checkout used only for the map, in the app folder (`~/Library/Application Support/langgraph-swagger/checkouts/`):
+
+```bash
+git worktree add --detach <app folder>/checkouts/<project> origin/<branch>   # first time
+git fetch origin <branch> && git checkout --detach --force origin/<branch>    # every 새로고침
+```
+
+The map is built from that checkout with your project's own Python, so nothing in your folder changes (a shallow clone is used when a worktree cannot be made). `git worktree list` in your repo shows it; removing the project from the app removes the checkout too.
+
+Click the branch chip to set things up:
+
+- **No remote yet:** paste the URL (https or ssh, ssh host aliases such as `git@github-work:owner/repo.git` work), the app tests it with `git ls-remote` and adds it as `origin`.
+- **Pick the branch** from the remote's branches (search, the default branch is marked). The choice is remembered per project.
+- **내 작업 폴더도 pull** updates your own folder as well, but only with `git pull --ff-only` and only when the folder is on that branch and has no uncommitted changes. Otherwise it tells you why it did nothing.
+- **로컬** goes back to the working copy, rebuilt on every save as before.
+
+When git cannot reach the repo, the app reads git's error and shows the fix:
+
+- Not logged in (or a private repo that looks "not found"): **GitHub 로그인** runs `gh auth login --web`, shows the one-time code large with a button that copies it and opens github.com/login/device, waits for you to approve, runs `gh auth setup-git` and retries. Without `gh` it offers to install it (Homebrew, or the official binary into `~/.local/bin`).
+- SSH `Permission denied (publickey)`: switch this remote to HTTPS and log in, or follow GitHub's guide to add your key. The app does not touch `~/.ssh`.
+- The app stores no tokens; `gh` and git's credential helper keep them. Every git call runs with prompts disabled, so a missing login fails fast instead of hanging.
+
+### Read the code
+
+Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, coverage rows) has a small code button next to it. It opens a read-only code view at that line: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden), tabs, line numbers and Python highlighting. `⌘P` finds a file by name, `⌘F` searches inside the file, and the header links open the file in VS Code at the same line or show it in Finder. **코드 보기** in the header opens it without a line. In remote mode it shows the map checkout's files and says so above the code.
+
+![Code view opened from an LLM call in the map, at the exact line](assets/app-code.png)
+
+Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
+
 The window is Chrome or Edge in app mode when one is installed, otherwise your default browser. The server listens on `127.0.0.1` only, on a random port. Its settings and log are in `~/Library/Application Support/langgraph-swagger/`.
 
 The same window works without the app on any OS: `lgs app` (Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there).
@@ -307,7 +343,7 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 
 - No LLM is called and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
 - `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph.
-- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address.
+- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
 - The Claude Code hook only reads a local file. It does not call any model or service.
 
 ## Troubleshooting
