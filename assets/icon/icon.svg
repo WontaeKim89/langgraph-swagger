@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- LangGraph Swagger app icon (master). A compass made of an agent graph:
+       four nodes on the compass points, the taken route N -> E -> S lit up. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#2A4590"/>
+      <stop offset="0.55" stop-color="#16265A"/>
+      <stop offset="1" stop-color="#0B1330"/>
+    </linearGradient>
+    <linearGradient id="route" x1="512" y1="290" x2="512" y2="740" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7DB2FF"/>
+      <stop offset="0.5" stop-color="#4FA3FF"/>
+      <stop offset="1" stop-color="#34D3BE"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx="0.5" cy="0" r="0.9">
+      <stop offset="0" stop-color="#9CC3FF" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#9CC3FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#4FA3FF" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#4FA3FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".30"/>
+      <stop offset=".3" stop-color="#fff" stop-opacity=".06"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#050A1C" flood-opacity=".38"/>
+    </filter>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16"/></filter>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" filter="url(#drop)"/>
+  <g clip-path="url(#sq)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sheen)"/>
+    <!-- map contour rings -->
+    <g fill="none" stroke="#BFD6FF" stroke-opacity=".09" stroke-width="5">
+      <circle cx="512" cy="515" r="300"/>
+      <circle cx="512" cy="515" r="372"/>
+      <circle cx="512" cy="515" r="446"/>
+    </g>
+    <circle cx="512" cy="515" r="300" fill="url(#core)"/>
+    <!-- compass ticks -->
+    <g stroke="#CFE0FF" stroke-opacity=".28" stroke-width="8" stroke-linecap="round">
+      <path d="M299 302l22 22M725 302l-22 22M299 728l22-22M725 728l-22-22"/>
+    </g>
+  </g>
+  <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#rim)" stroke-width="4"/>
+
+  <g transform="translate(512 515) scale(1.13) translate(-512 -515)">
+  <!-- edges not taken -->
+  <g fill="none" stroke="#C9DBFF" stroke-opacity=".38" stroke-width="26" stroke-linecap="round">
+    <path d="M470 330 Q 360 380 330 470"/>
+    <path d="M330 560 Q 360 650 470 700"/>
+  </g>
+  <!-- route taken: glow + stroke -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M554 330 Q 664 380 694 470 M694 560 Q 664 650 554 700" stroke="url(#route)" stroke-width="40" opacity=".55" filter="url(#blur)"/>
+    <path d="M554 330 Q 664 380 694 470 M694 560 Q 664 650 554 700" stroke="url(#route)" stroke-width="32"/>
+  </g>
+
+  <!-- needle -->
+  <path d="M512 430 L548 515 L512 600 L476 515 Z" fill="#fff" fill-opacity=".14"/>
+  <path d="M512 430 L548 515 L512 515 Z" fill="#fff" fill-opacity=".9"/>
+
+  <!-- nodes -->
+  <circle cx="330" cy="515" r="46" fill="#16265A" stroke="#C9DBFF" stroke-opacity=".55" stroke-width="18"/>
+  <circle cx="512" cy="290" r="58" fill="#fff"/>
+  <circle cx="512" cy="290" r="22" fill="#2A4590"/>
+  <circle cx="694" cy="515" r="58" fill="#fff"/>
+  <circle cx="694" cy="515" r="24" fill="#4FA3FF"/>
+  <circle cx="512" cy="740" r="62" fill="#34D3BE"/>
+  <circle cx="512" cy="740" r="26" fill="#fff"/>
+  </g>
+</svg>
