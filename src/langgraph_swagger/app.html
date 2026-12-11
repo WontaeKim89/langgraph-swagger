@@ -1125,7 +1125,7 @@ function cardHTML(p, i) {
       <button class="icon-btn open" data-act="open" title="열기">${ic("right")}</button>
       <button class="icon-btn" data-act="rebuild" title="다시 빌드">${ic("refresh")}</button>
       ${p.clone_url ? `<button class="icon-btn" data-act="clone-local" title="로컬 폴더로 클론">${ic("download")}</button>` : `<button class="icon-btn" data-act="reveal" title="Finder 에서 보기">${ic("finder")}</button>`}
-      <button class="icon-btn" data-act="forget" title="목록에서 빼기">${ic("minus")}</button>
+      <button class="icon-btn" data-act="forget" title="목록에서 빼기 (지도 캐시도 지워요)">${ic("minus")}</button>
     </div>
   </div>`;
 }
@@ -1230,7 +1230,7 @@ function renderHome() {
       else if (act === "rebuild") api("/api/build", { path }).then(refresh);
       else if (act === "reveal") api("/api/reveal", { path });
       else if (act === "clone-local") cloneLocal(path);
-      else if (act === "forget") api("/api/forget", { path }).then(() => { toast("목록에서 뺐어요"); refresh(); });
+      else if (act === "forget") api("/api/forget", { path }).then(forgotten);
     };
     c.onkeydown = (ev) => { if (ev.key === "Enter" && ev.target === c) open(c.dataset.open); };
   });
@@ -1394,7 +1394,7 @@ function wireDo(p, j) {
     else if (d === "sync-py") { if (j && j.running) await api("/api/cancel", {}); await api("/api/sync", { path: p.path, python: b.dataset.py }); }
     else if (d === "pickpy") await pickPython(p.path);
     else if (d === "opts") return openModal("opts");
-    else if (d === "forget") { await api("/api/forget", { path: p.path }); }
+    else if (d === "forget") { forgotten(await api("/api/forget", { path: p.path })); }
     else if (d === "pick") return pick();
     else if (d === "copy") { navigator.clipboard.writeText(p.error?.traceback || ""); toast("오류 로그를 복사했어요"); return; }
     key = ""; refresh();
@@ -1648,6 +1648,8 @@ function openMenu() {
   $("button", m)?.focus();
 }
 function closeMenu() { $("#menu").classList.remove("open"); $("#switcher").setAttribute("aria-expanded", "false"); }
+// forget also clears the map cache, so the next open draws it fresh
+function forgotten(j) { if (!j.error) toast(j.cleared ? "목록에서 빼고 지도 캐시도 지웠어요. 다시 열면 새로 그려요" : "목록에서 뺐어요"); refresh(); }
 function goHome() { api("/api/home", {}).then(() => { shownPath = null; key = ""; refresh(); }); }
 
 // ------------------------------------------------------------------ publish sheet
