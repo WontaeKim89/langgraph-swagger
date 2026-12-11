@@ -408,16 +408,5 @@ def sync_main(argv: list[str]) -> int:
     return 0
 
 
-def remove_checkout(path: str, co: Path) -> None:
-    if not co.exists():
-        return
-    top = out(git(["-C", path, "rev-parse", "--show-toplevel"], timeout=10))
-    if top:
-        git(["-C", top, "worktree", "remove", "--force", str(co)], timeout=60)
-    shutil.rmtree(co, ignore_errors=True)
-    if top:
-        git(["-C", top, "worktree", "prune"], timeout=30)
-
-
 if __name__ == "__main__":
     raise SystemExit(sync_main(sys.argv[1:]))

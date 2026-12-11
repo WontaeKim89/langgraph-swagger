@@ -510,6 +510,8 @@ class App:
         self.built_sig: tuple | None = None
         self.changed_at = 0.0
         self.sig_check: threading.Thread | None = None
+        # left over if the app quit while forget() was deleting in the background
+        threading.Thread(target=shutil.rmtree, args=(home / "trash", True), daemon=True).start()
 
     # ---- recent projects
     def save(self) -> None:
@@ -961,16 +963,30 @@ class App:
         return {"ok": True}
 
     def forget(self, path: str) -> dict:
+        """Drop a project from the list *and* everything the app cached for it, so opening
+        it again builds a fresh map. The user's folder keeps its code, .venv and .git:
+        only the generated map files in its .langgraph-swagger/ go (build.json, the
+        remembered graph choice, and inbox.jsonl stay)."""
         with self.lock:
+            if self.job and self.job.running and self.job.path == path:
+                self.job.cancel()  # its on_done would put the entry (and a map) back
             self.recent = [e for e in self.recent if e["path"] != path]
             if self.current == path:
                 self.current = None
+                self.sig = self.built_sig = None
+            for d in (self.info, self.cands, self.checks):
+                d.pop(path, None)
             self.save()
-        co = gitsync.checkout_dir(self.home, path)
-        threading.Thread(target=gitsync.remove_checkout, args=(path, co), daemon=True).start()
-        if Path(path).parent == self.home / "repos":  # the app's own clone (opened by URL)
-            threading.Thread(target=shutil.rmtree, args=(path, True), daemon=True).start()
-        return {"ok": True}
+            # renamed away at once (same volume): a reopen right after must not find them
+            own_clone = Path(path).parent == self.home / "repos"  # opened by URL
+            folders = [gitsync.checkout_dir(self.home, path)] + [Path(path)] * own_clone
+            trash = [t for t in (_to_trash(self.home, p) for p in folders) if t]
+            cleared = [str(t) for t in trash]
+            if not own_clone:  # a slow (iCloud) folder must not hold the request
+                cleared += _with_timeout(lambda: _clear_map(Path(path)), 3, [])
+        threading.Thread(target=_empty_trash, args=(trash,), daemon=True).start()
+        applog(f"forget {path}: cleared {cleared}")
+        return {"ok": True, "cleared": len(cleared)}
 
     def upgrade(self) -> dict:
         uv = _uv()
@@ -1192,6 +1208,45 @@ def repo_url(raw: str) -> str | None:
 
 def repo_name(url: str) -> str:
     return re.sub(r"\.git$", "", url.rstrip("/").replace(":", "/").split("/")[-1]) or "repo"
+
+
+MAP_FILES = ("index.html", "model.json")  # what a build writes; build.json is a choice
+
+
+def _clear_map(root: Path) -> list[str]:
+    """Remove the generated map in a project folder (never its code, .venv or .git)."""
+    gone = []
+    for name in MAP_FILES:
+        p = root / STATE_DIR / name
+        try:
+            p.unlink()
+            gone.append(str(p))
+        except FileNotFoundError:
+            pass
+    return gone
+
+
+def _to_trash(home: Path, p: Path) -> Path | None:
+    """Rename an app-owned folder into <home>/trash (instant) for deleting in the background.
+    A map checkout is a git worktree: its record in the user's repo goes too, and only it."""
+    if not p.exists():
+        return None
+    try:  # a worktree's .git is a file: "gitdir: <repo>/.git/worktrees/<name>"
+        line = (p / ".git").read_text("utf-8").strip()
+    except OSError:  # a clone (.git is a folder) or a plain folder
+        line = ""
+    t = home / "trash" / f"{p.name}-{time.time_ns()}"
+    t.parent.mkdir(parents=True, exist_ok=True)
+    p.rename(t)
+    admin = Path(line[len("gitdir: ") :]) if line.startswith("gitdir: ") else None
+    if admin and admin.parent.name == "worktrees" and admin.is_dir():
+        shutil.rmtree(admin, ignore_errors=True)  # = git worktree remove, without the wait
+    return t
+
+
+def _empty_trash(trash: list[Path]) -> None:
+    for t in trash:
+        shutil.rmtree(t, ignore_errors=True)
 
 
 def clone_dir(home: Path, url: str) -> Path:
