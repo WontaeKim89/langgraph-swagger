@@ -513,7 +513,7 @@ wheels = [
 
 [[package]]
 name = "langgraph-swagger"
-version = "1.5.1"
+version = "1.5.2"
 source = { editable = "." }
 
 [package.dev-dependencies]
