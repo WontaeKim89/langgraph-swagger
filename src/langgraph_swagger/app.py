@@ -750,7 +750,7 @@ class App:
                 kind = "no_env" if "No module named 'langgraph'" in text else "build_failed"
                 e["error"] = {
                     "kind": kind,
-                    "message": "그래프를 불러오다 실패했어요 (import 오류)."
+                    "message": "그래프를 불러오지 못했어요."
                     if kind == "build_failed"
                     else "이 Python 에는 langgraph 가 설치돼 있지 않아요.",
                     "traceback": "\n".join(tail[-40:]),

@@ -1282,9 +1282,9 @@ function renderError(p, j) {
     acts = `<button class="btn primary lg" data-do="pickpy">${ic("folder")}다시 고르기</button><button class="btn lg" data-do="opts">${ic("sliders")}설정 열기</button>`;
   } else {
     icon = "bug";
-    lead = `<p>그래프를 import 하다 오류가 났어요. 오른쪽 로그의 <b>빨간 마지막 줄</b>이 원인이에요. 코드를 고쳐 저장하면 저절로 다시 빌드해요.</p>`;
+    lead = `<p>지도는 살아 있는 그래프 객체를 읽어서 그려서, 빌드할 때 프로젝트를 import 해요. import 하면 모듈 맨 위 코드(예: <span class="mono">llm = AzureChatOpenAI(...)</span>)가 실행돼요. 앱은 API 키 자리에 가짜 값을 채우고 네트워크를 막은 채 import 하고, 실패하면 소스만 읽는 정적 분석으로 지도를 그리는데 — 이번엔 둘 다 안 됐어요. 오른쪽 로그의 <b>빨간 마지막 줄</b>이 원인이에요. 코드를 고쳐 저장하면 저절로 다시 빌드해요.</p>`;
     acts = `<button class="btn primary lg" data-do="rebuild">${ic("refresh")}다시 빌드</button><button class="btn lg" data-do="opts">${ic("sliders")}그래프·Python 바꾸기</button>${p.has_pyproject ? `<button class="btn ghost lg" data-do="sync">uv sync</button>` : ""}`;
-    howto = `<li>ModuleNotFoundError 면 환경이 다를 수 있어요 — <b>그래프·Python 바꾸기</b></li><li>환경 변수가 필요한 코드면 프로젝트의 <span class="mono">.env</span> 를 확인해요</li>${cands.length > 1 ? `<li>다른 그래프(${cands.length}개 후보)로 바꿔 볼 수도 있어요</li>` : ""}`;
+    howto = `<li>ModuleNotFoundError 면 환경이 다를 수 있어요 — <b>그래프·Python 바꾸기</b></li><li><span class="mono">blocked network call</span> 이면 import 중에 네트워크를 쓰는 코드예요(설정 서버·Key Vault 조회 등) — 그 호출을 함수 안으로 옮기면 돼요. 빌드는 아무것도 실행·호출하지 않아요</li><li>앱이 모르는 이름의 설정값을 import 때 검사한다면 <span class="mono">.env</span> 에 아무 값이나 넣어도 돼요 — 실제로 쓰이지 않아요</li>${cands.length > 1 ? `<li>다른 그래프(${cands.length}개 후보)로 바꿔 볼 수도 있어요</li>` : ""}`;
     right = `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>Traceback</b><span class="grow"></span><button class="icon-btn" data-do="copy" title="복사">${ic("copy")}</button></div><pre class="term" id="tb">${termHTML(e.traceback || lastLog, true)}</pre>`;
   }
   const fit = ["no_env", "missing", "bad_python", "sync_failed"].includes(e.kind) ? "fit" : "";
