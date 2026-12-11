@@ -84,7 +84,7 @@ What the app does:
 
 - **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
 - **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)) in a side panel with the live log and ends with the Pages URL to copy. It needs `gh` logged in.
-- **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it.
+- **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it. Removing a project also clears what the app cached for it, so opening it again builds a fresh map: the hidden map checkout (and its `git worktree` entry), the app's own clone of a URL-opened repo with its `.venv`, and the generated `index.html` and `model.json` in the project's `.langgraph-swagger/`. Your code, `.venv`, `.git` and `.langgraph-swagger/build.json` (the remembered graph choice) are left alone.
 - **Checks for updates** from the footer (the app also upgrades itself once a day).
 - **Light by default**, with **라이트 / 다크 / 시스템** in the footer and in the project menu. The choice is remembered (in the app folder) and the map page follows it.
 - **종료 / Quit** in the window, `⌘Q` or Quit from the Dock stops the local server. The window remembers its size and place.
@@ -106,7 +106,7 @@ git worktree add --detach <app folder>/checkouts/<project> origin/<branch>   # f
 git fetch origin <branch> && git checkout --detach --force origin/<branch>    # every 새로고침
 ```
 
-The map is built from that checkout with your project's own Python, so nothing in your folder changes (a shallow clone is used when a worktree cannot be made). `git worktree list` in your repo shows it; removing the project from the app removes the checkout too.
+The map is built from that checkout with your project's own Python, so nothing in your folder changes (a shallow clone is used when a worktree cannot be made). `git worktree list` in your repo shows it; removing the project from the app removes the checkout and its worktree entry too.
 
 Click the branch chip to set things up:
 
