@@ -1,0 +1,670 @@
+"""Static (AST-only) map, used when importing the target fails.
+
+Reads source text only: ``StateGraph(...)`` builders, ``add_node`` / ``add_edge`` /
+``add_conditional_edges`` / ``set_entry_point`` calls, the node functions they name,
+and what those functions read from and return into the state. Nothing is imported,
+so LLM/tool call tracing, values computed at runtime and anything built dynamically
+are missing; the page says so with a banner.
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+
+from langgraph_swagger.audit import iter_source_files
+
+START, END = "__start__", "__end__"
+EDGE_CALLS = {
+    "add_node",
+    "add_edge",
+    "add_conditional_edges",
+    "set_entry_point",
+    "set_finish_point",
+    "add_sequence",
+}
+DICT_METHODS = {"get", "keys", "values", "items", "copy", "update", "setdefault", "pop"}
+
+
+class Project:
+    """Parsed files, by module name, plus tiny name resolution across imports."""
+
+    def __init__(self, root: str, exclude: tuple[str, ...] = ()) -> None:
+        self.root = os.path.realpath(root)
+        self.files: dict[str, str] = {}  # module -> path
+        self.trees: dict[str, ast.Module] = {}
+        for path in iter_source_files(self.root, exclude):
+            rel = os.path.relpath(path, self.root)[:-3].replace(os.sep, ".")
+            mod = rel.removesuffix(".__init__")
+            mod = mod.removeprefix("src.")  # src/ layout: imported without the prefix
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    self.trees[mod] = ast.parse(fh.read())
+                self.files[mod] = path
+            except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+                continue
+
+    def rel(self, mod: str) -> str:
+        return os.path.relpath(self.files[mod], self.root)
+
+    def _imports(self, mod: str) -> dict[str, tuple[str, str | None]]:
+        """local name -> (module, attr or None for ``import x``)."""
+        out: dict[str, tuple[str, str | None]] = {}
+        pkg = mod if self.files.get(mod, "").endswith("__init__.py") else mod.rpartition(".")[0]
+        for st in ast.walk(self.trees[mod]):
+            if isinstance(st, ast.ImportFrom):
+                base = st.module or ""
+                if st.level:
+                    parts = pkg.split(".") if pkg else []
+                    parts = parts[: len(parts) - (st.level - 1)] if st.level > 1 else parts
+                    base = ".".join([*parts, base] if base else parts)
+                for a in st.names:
+                    out[a.asname or a.name] = (base, a.name)
+            elif isinstance(st, ast.Import):
+                for a in st.names:
+                    out[a.asname or a.name.split(".")[0]] = (
+                        a.name if a.asname else a.name.split(".")[0],
+                        None,
+                    )
+        return out
+
+    def lookup(self, mod: str, name: str, depth: int = 0) -> tuple[str, ast.AST] | None:
+        """Top-level def/class/assignment ``name`` as seen from ``mod``."""
+        if mod not in self.trees or depth > 4:
+            return None
+        for st in self.trees[mod].body:
+            if (
+                isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                and st.name == name
+            ):
+                return mod, st
+            if isinstance(st, (ast.Assign, ast.AnnAssign)):
+                targets = st.targets if isinstance(st, ast.Assign) else [st.target]
+                if any(isinstance(t, ast.Name) and t.id == name for t in targets) and st.value:
+                    return mod, st
+        src = self._imports(mod).get(name)
+        if src and src[1]:
+            if f"{src[0]}.{src[1]}" in self.trees:  # from pkg import submodule
+                return None
+            return self.lookup(src[0], src[1], depth + 1)
+        return None
+
+    def resolve(self, mod: str, expr: ast.AST) -> tuple[str, ast.AST] | None:
+        """``fn`` / ``module.fn`` / ``Class.attr`` -> its definition."""
+        if isinstance(expr, ast.Name):
+            return self.lookup(mod, expr.id)
+        if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
+            src = self._imports(mod).get(expr.value.id)
+            if src:
+                target_mod = f"{src[0]}.{src[1]}" if src[1] else src[0]
+                if target_mod in self.trees:
+                    return self.lookup(target_mod, expr.attr)
+            owner = self.resolve(mod, expr.value)
+            if owner and isinstance(owner[1], ast.ClassDef):
+                for st in owner[1].body:
+                    if (
+                        isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef))
+                        and st.name == expr.attr
+                    ):
+                        return owner[0], st
+                    if isinstance(st, (ast.Assign, ast.AnnAssign)):
+                        targets = st.targets if isinstance(st, ast.Assign) else [st.target]
+                        if any(isinstance(t, ast.Name) and t.id == expr.attr for t in targets):
+                            return owner[0], st
+        return None
+
+    def const(self, mod: str, expr: ast.AST | None) -> str | None:
+        """String a node/edge name expression stands for (``"x"``, ``NAME``, ``Nodes.X``)."""
+        if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            return expr.value
+        if isinstance(expr, ast.Name) and expr.id in ("START", "END"):
+            return START if expr.id == "START" else END
+        hit = self.resolve(mod, expr) if expr is not None else None
+        if hit and isinstance(hit[1], (ast.Assign, ast.AnnAssign)):
+            val = hit[1].value
+            if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                return val.value
+        return None
+
+
+def _scope_of(tree: ast.Module) -> dict[int, ast.AST]:
+    """id(node) -> innermost enclosing function (or the module)."""
+    out: dict[int, ast.AST] = {}
+
+    def walk(node: ast.AST, scope: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            out[id(child)] = scope
+            walk(
+                child,
+                child if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else scope,
+            )
+
+    walk(tree, tree)
+    return out
+
+
+def _is_call(node: ast.AST, name: str) -> bool:
+    if not isinstance(node, ast.Call):
+        return False
+    f = node.func
+    return (isinstance(f, ast.Name) and f.id == name) or (
+        isinstance(f, ast.Attribute) and f.attr == name
+    )
+
+
+def _arg(call: ast.Call, i: int, kw: str) -> ast.AST | None:
+    if len(call.args) > i:
+        return call.args[i]
+    return next((k.value for k in call.keywords if k.arg == kw), None)
+
+
+def _func_info(p: Project, mod: str, fn: ast.AST) -> dict:
+    doc = (
+        ast.get_docstring(fn) or ""
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
+        else ""
+    )
+    return {
+        "qualname": getattr(fn, "name", "<lambda>"),
+        "module": mod,
+        "file": p.rel(mod),
+        "line": fn.lineno,
+        "doc": doc.split("\n\n")[0].strip(),
+        "doc_full": doc.strip(),
+        "project": True,
+    }
+
+
+def _state_param(fn: ast.AST) -> str | None:
+    args = getattr(fn, "args", None)
+    if args is None:
+        return None
+    names = [a.arg for a in args.posonlyargs + args.args]
+    if names and names[0] in ("self", "cls"):
+        names = names[1:]
+    return names[0] if names else None
+
+
+def _dict_keys(p: Project, mod: str, d: ast.AST) -> tuple[set[str], bool]:
+    if isinstance(d, ast.Dict):
+        keys = {p.const(mod, k) for k in d.keys if k is not None}
+        partial = None in keys or any(k is None for k in d.keys)
+        return {k for k in keys if k}, partial
+    if _is_call(d, "dict"):
+        return {k.arg for k in d.keywords if k.arg}, any(k.arg is None for k in d.keywords) or bool(
+            d.args
+        )
+    return set(), True
+
+
+def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
+    """reads / writes / mutations / gotos of one node function, from its own body."""
+    state = _state_param(fn)
+    reads: dict[str, list[int]] = {}
+    mutations: dict[str, list[int]] = {}
+    writes: set[str] = set()
+    gotos: set[str] = set()
+    partial = False
+    local_dicts: dict[str, set[str]] = {}
+    body = fn.body if isinstance(fn.body, list) else [fn.body]
+    nodes = [n for st in body for n in ast.walk(st)]
+    for n in nodes:  # dicts built up in a local before being returned
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            keys, _ = _dict_keys(p, mod, n.value)
+            if isinstance(n.value, ast.Dict) or _is_call(n.value, "dict"):
+                local_dicts.setdefault(n.targets[0].id, set()).update(keys)
+        if (
+            isinstance(n, ast.Assign)
+            and isinstance(n.targets[0], ast.Subscript)
+            and isinstance(n.targets[0].value, ast.Name)
+            and n.targets[0].value.id in local_dicts
+        ):
+            k = p.const(mod, n.targets[0].slice)
+            if k:
+                local_dicts[n.targets[0].value.id].add(k)
+    for n in nodes:
+        if (
+            state
+            and isinstance(n, ast.Subscript)
+            and isinstance(n.value, ast.Name)
+            and n.value.id == state
+        ):
+            k = p.const(mod, n.slice)
+            if k:
+                (mutations if isinstance(n.ctx, ast.Store) else reads).setdefault(k, []).append(
+                    n.lineno
+                )
+        elif (
+            state
+            and isinstance(n, ast.Attribute)
+            and isinstance(n.value, ast.Name)
+            and n.value.id == state
+        ):
+            if n.attr not in DICT_METHODS:
+                (mutations if isinstance(n.ctx, ast.Store) else reads).setdefault(
+                    n.attr, []
+                ).append(n.lineno)
+        elif (
+            state
+            and isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "get"
+            and isinstance(n.func.value, ast.Name)
+            and n.func.value.id == state
+            and n.args
+        ):
+            k = p.const(mod, n.args[0])
+            if k:
+                reads.setdefault(k, []).append(n.lineno)
+    returns = (
+        [fn.body]
+        if isinstance(fn, ast.Lambda)
+        else [n.value for n in nodes if isinstance(n, ast.Return) and n.value is not None]
+    )
+    for v in returns:
+        if _is_call(v, "Command"):
+            upd, goto = _arg(v, 99, "update"), _arg(v, 99, "goto")
+            if upd is not None:
+                keys, part = _dict_keys(p, mod, upd)
+                writes |= keys
+                partial |= part
+            for g in (
+                goto.elts if isinstance(goto, (ast.List, ast.Tuple)) else [goto] if goto else []
+            ):
+                name = p.const(mod, g)
+                if name:
+                    gotos.add(name)
+        elif isinstance(v, ast.Name) and v.id in local_dicts:
+            writes |= local_dicts[v.id]
+        elif isinstance(v, ast.Name) and v.id == state:
+            writes |= set(mutations)
+        elif isinstance(v, ast.Constant) and v.value is None:
+            continue
+        else:
+            keys, part = _dict_keys(p, mod, v)
+            writes |= keys
+            partial |= part
+    return {
+        "reads": sorted(reads),
+        "read_sites": {k: sorted(v) for k, v in reads.items()},
+        "mutations": sorted(mutations),
+        "mutation_sites": {k: sorted(v) for k, v in mutations.items()},
+        "writes": sorted(writes),
+        "writes_partial": partial,
+        "gotos": sorted(gotos),
+    }
+
+
+def _returned_names(p: Project, mod: str, fn: ast.AST) -> list[str]:
+    """Constant strings a router function can return (``return "tools"``)."""
+    body = fn.body if isinstance(fn.body, list) else [ast.Return(fn.body)]
+    out: list[str] = []
+    for n in (x for st in body for x in ast.walk(st)):
+        if isinstance(n, ast.Return) and n.value is not None:
+            vals = n.value.elts if isinstance(n.value, (ast.List, ast.Tuple)) else [n.value]
+            for v in vals:
+                name = p.const(mod, v)
+                if name and name not in out:
+                    out.append(name)
+    return out
+
+
+def schema_fields(
+    p: Project, mod: str, expr: ast.AST | None, depth: int = 0
+) -> tuple[str | None, list[dict]]:
+    hit = p.resolve(mod, expr) if expr is not None else None
+    if not hit or not isinstance(hit[1], ast.ClassDef) or depth > 4:
+        return None, []
+    cmod, cls = hit
+    fields: list[dict] = []
+    for base in cls.bases:
+        _, inherited = schema_fields(p, cmod, base, depth + 1)
+        fields.extend(inherited)
+    for st in cls.body:
+        if isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name):
+            ann = st.annotation
+            reducer = None
+            if isinstance(ann, ast.Subscript) and ast.unparse(ann.value).endswith("Annotated"):
+                parts = ann.slice.elts if isinstance(ann.slice, ast.Tuple) else [ann.slice]
+                ann, reducer = parts[0], (ast.unparse(parts[1]) if len(parts) > 1 else None)
+            fields = [f for f in fields if f["name"] != st.target.id]
+            fields.append(
+                {
+                    "name": st.target.id,
+                    "type": ast.unparse(ann)[:80],
+                    "reducer": reducer,
+                    "default": ast.unparse(st.value)[:60] if st.value is not None else None,
+                    "description": None,
+                    "owner": cls.name,
+                }
+            )
+    return f"{cmod}.{cls.name}", fields
+
+
+def find_builders(p: Project) -> list[dict]:
+    """Every ``x = StateGraph(...)`` with the calls made on ``x`` in the same scope."""
+    found = []
+    for mod, tree in p.trees.items():
+        scopes = None
+        for n in ast.walk(tree):
+            if not (
+                isinstance(n, ast.Assign)
+                and _is_call(n.value, "StateGraph")
+                and isinstance(n.targets[0], ast.Name)
+            ):
+                continue
+            scopes = scopes or _scope_of(tree)
+            var, scope = n.targets[0].id, scopes.get(id(n), tree)
+            calls = [
+                c
+                for c in ast.walk(scope)
+                if isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Attribute)
+                and c.func.attr in EDGE_CALLS
+                and isinstance(c.func.value, ast.Name)
+                and c.func.value.id == var
+                and scopes.get(id(c), tree) is scope
+            ]
+            compiled = [
+                t.id
+                for a in ast.walk(tree)
+                if isinstance(a, ast.Assign)
+                and _is_call(a.value, "compile")
+                and isinstance(a.value.func, ast.Attribute)
+                and isinstance(a.value.func.value, ast.Name)
+                and a.value.func.value.id == var
+                and scopes.get(id(a), tree) is scope
+                for t in a.targets
+                if isinstance(t, ast.Name)
+            ]
+            fname = getattr(scope, "name", None)
+            found.append(
+                {
+                    "mod": mod,
+                    "var": var,
+                    "call": n.value,
+                    "calls": sorted(calls, key=lambda c: c.lineno),
+                    "scope": fname,
+                    "compiled": compiled,
+                    "name": compiled[0] if compiled else fname or var,
+                }
+            )
+    return found
+
+
+def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def: dict) -> dict:
+    mod = b["mod"]
+    sid, fields = schema_fields(p, mod, _arg(b["call"], 0, "state_schema"))
+    if sid:
+        schemas.setdefault(sid, {"id": sid, "name": sid.rsplit(".", 1)[-1], "fields": fields})
+    g: dict = {
+        "id": gid,
+        "kind": kind,
+        "parent": None,
+        "name": b["name"],
+        "built_at": {"file": p.rel(mod), "line": b["call"].lineno},
+        "state_schema": sid,
+        "nodes": [],
+        "edges": [],
+        "notes": [],
+    }
+    edges = g["edges"]
+    for c in b["calls"]:
+        m = c.func.attr
+        if m == "add_node":
+            first = _arg(c, 0, "node")
+            name = p.const(mod, first)
+            fn_expr = _arg(c, 1, "action") if name is not None else first
+            hit = None
+            if isinstance(fn_expr, ast.Lambda):
+                hit = (mod, fn_expr)
+            elif isinstance(fn_expr, ast.Call) and _is_call(fn_expr, "partial") and fn_expr.args:
+                hit = p.resolve(mod, fn_expr.args[0])
+            elif isinstance(fn_expr, ast.Call):  # build_subgraph() -> its compiled graph
+                hit = p.resolve(mod, fn_expr.func)
+                hit = hit if hit and id(hit[1]) in by_def else None
+            elif fn_expr is not None:
+                hit = p.resolve(mod, fn_expr)
+            if name is None:
+                name = getattr(fn_expr, "id", None) or getattr(fn_expr, "attr", None) or "?"
+            node: dict = {
+                "id": name,
+                "name": name,
+                "kind": "function",
+                "reads": [],
+                "writes": [],
+                "writes_partial": False,
+                "mutations": [],
+                "events": [],
+                "unresolved": [],
+                "prompts": [],
+                "func": None,
+                "meta": {},
+                "gotos": [],
+            }
+            sub = by_def.get(id(hit[1])) if hit else None
+            if sub:
+                node["kind"], node["subgraph"] = "subgraph", sub
+            elif hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                node["func"] = _func_info(p, hit[0], hit[1])
+                node.update(node_io(p, hit[0], hit[1]))
+            else:
+                node["kind"] = "opaque"
+                node["unresolved"].append(
+                    {
+                        "file": p.rel(mod),
+                        "line": c.lineno,
+                        "what": ast.unparse(fn_expr) if fn_expr is not None else "?",
+                        "reason": "static analysis could not resolve the node function",
+                    }
+                )
+            g["nodes"].append(node)
+        elif m == "add_edge":
+            src, dst = _arg(c, 0, "start_key"), _arg(c, 1, "end_key")
+            d = p.const(mod, dst) or "?"
+            if isinstance(src, (ast.List, ast.Tuple)):
+                starts = [p.const(mod, s) or "?" for s in src.elts]
+                edges += [
+                    {
+                        "source": s,
+                        "target": d,
+                        "kind": "join",
+                        "label": f"waits for {', '.join(starts)}",
+                    }
+                    for s in starts
+                ]
+            else:
+                edges.append({"source": p.const(mod, src) or "?", "target": d, "kind": "normal"})
+        elif m == "set_entry_point":
+            edges.append(
+                {
+                    "source": START,
+                    "target": p.const(mod, _arg(c, 0, "key")) or "?",
+                    "kind": "normal",
+                }
+            )
+        elif m == "set_finish_point":
+            edges.append(
+                {"source": p.const(mod, _arg(c, 0, "key")) or "?", "target": END, "kind": "normal"}
+            )
+        elif m == "add_sequence" and c.args and isinstance(c.args[0], (ast.List, ast.Tuple)):
+            names = [p.const(mod, e) or getattr(e, "id", "?") for e in c.args[0].elts]
+            edges += [
+                {"source": a, "target": z, "kind": "normal"} for a, z in zip(names, names[1:])
+            ]
+        elif m == "add_conditional_edges":
+            src = p.const(mod, _arg(c, 0, "source")) or "?"
+            path, mapping = _arg(c, 1, "path"), _arg(c, 2, "path_map")
+            hit = (
+                p.resolve(mod, path)
+                if path is not None and not isinstance(path, ast.Lambda)
+                else ((mod, path) if path is not None else None)
+            )
+            branch: dict = {
+                "name": getattr(hit[1], "name", "<lambda>")
+                if hit
+                else ast.unparse(path or ast.Constant(None))
+            }
+            if hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                branch["func"] = _func_info(p, hit[0], hit[1])
+                branch["reads"] = node_io(p, hit[0], hit[1])["reads"]
+                branch["events"] = []
+            pairs: list[tuple[str, str]] = []
+            if isinstance(mapping, ast.Dict):
+                pairs = [
+                    (p.const(mod, k) or ast.unparse(k), p.const(mod, v) or "?")
+                    for k, v in zip(mapping.keys, mapping.values)
+                    if k is not None
+                ]
+            elif isinstance(mapping, (ast.List, ast.Tuple)):
+                pairs = [(t, t) for t in (p.const(mod, e) or "?" for e in mapping.elts)]
+            elif hit:
+                pairs = [(t, t) for t in _returned_names(p, hit[0], hit[1])]
+            for dest in dict.fromkeys(d for _, d in pairs) or ["?"]:
+                keys = [k for k, d in pairs if d == dest]
+                edges.append(
+                    {
+                        "source": src,
+                        "target": dest,
+                        "kind": "conditional",
+                        "label": "unresolved return"
+                        if dest == "?"
+                        else ", ".join("END" if k == END else k for k in keys),
+                        "conds": [],
+                        "branch": branch,
+                    }
+                )
+    known = {n["name"] for n in g["nodes"]} | {END}
+    for n in g["nodes"]:
+        for goto in n.get("gotos", []):
+            if goto in known:
+                edges.append(
+                    {
+                        "source": n["name"],
+                        "target": goto,
+                        "kind": "command",
+                        "label": "Command(goto)",
+                    }
+                )
+    return g
+
+
+def static_model(
+    root: str, target: str, error: str, meta: dict, exclude: tuple[str, ...] = ()
+) -> dict | None:
+    """The map from source alone, or None when no StateGraph builder is found."""
+    p = Project(root, exclude)
+    builders = [b for b in find_builders(p) if b["calls"]]
+    if not builders:
+        return None
+    tmod, _, attr = target.partition(":")
+    head = attr.split(".")[0]
+
+    def rank(b: dict) -> tuple:
+        mine = b["mod"] == tmod
+        named = head in (b["scope"], b["var"], *b["compiled"])
+        return (not (mine and named), not mine, -sum(c.func.attr == "add_node" for c in b["calls"]))
+
+    builders.sort(key=rank)
+    # node functions that are another builder's compiled graph -> subgraph links
+    ids, by_def = {}, {}
+    for i, b in enumerate(builders):
+        base, n = ("main" if i == 0 else b["name"]), 2
+        gid = base
+        while gid in ids.values():
+            gid, n = f"{base}#{n}", n + 1
+        ids[i] = gid
+        for var in b["compiled"]:
+            hit = p.lookup(b["mod"], var)
+            if hit:
+                by_def[id(hit[1])] = gid
+        if b["scope"]:
+            hit = p.lookup(b["mod"], b["scope"])
+            if hit:
+                by_def[id(hit[1])] = gid
+    schemas: dict = {}
+    graphs = [
+        graph_model(p, b, ids[i], "main" if i == 0 else "orphan", schemas, by_def)
+        for i, b in enumerate(builders)
+    ]
+    for g in graphs:  # subgraph nodes point back at their parent
+        for n in g["nodes"]:
+            sub = next((s for s in graphs if s["id"] == n.get("subgraph")), None)
+            if sub and sub["kind"] == "orphan":
+                sub["kind"], sub["parent"] = "subgraph", g["id"]
+    meta = {
+        **meta,
+        "loaded_via": "static analysis (import failed)",
+        "static": {"error": error[-4000:], "files": len(p.trees)},
+    }
+    model = {"meta": meta, "graphs": graphs, "schemas": schemas, "tools": [], "entrypoints": []}
+    from langgraph_swagger.analyzer import Analyzer
+    from langgraph_swagger.audit import audit
+
+    class _B:  # what audit() needs from a Builder
+        an = Analyzer(root)
+
+    _B.exclude = exclude
+    model["audit"] = audit(_B, model)
+    return model
+
+
+def _demo() -> None:
+    import tempfile
+    import textwrap
+
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "app"))
+        open(os.path.join(d, "app", "__init__.py"), "w").close()
+        with open(os.path.join(d, "app", "nodes.py"), "w") as fh:
+            fh.write(
+                textwrap.dedent("""
+                ROUTE = "route"
+                def plan(state):
+                    q = state["question"]
+                    return {"plan": q, "steps": state.get("n")}
+                def route(state):
+                    if state["plan"]:
+                        return "answer"
+                    return END
+            """)
+            )
+        with open(os.path.join(d, "app", "graph.py"), "w") as fh:
+            fh.write(
+                textwrap.dedent("""
+                from typing import TypedDict
+                from langgraph.graph import StateGraph, START, END
+                from .nodes import plan, route, ROUTE
+                class S(TypedDict):
+                    question: str
+                    plan: str
+                def build():
+                    g = StateGraph(S)
+                    g.add_node("plan", plan)
+                    g.add_node("answer", lambda s: {"answer": 1})
+                    g.add_edge(START, "plan")
+                    g.add_conditional_edges("plan", route, {"answer": "answer", "end": END})
+                    g.add_edge("answer", END)
+                    return g.compile()
+            """)
+            )
+        m = static_model(d, "app.graph:build", "boom", {"target": "app.graph:build"})
+        assert m is not None
+        g = m["graphs"][0]
+        nodes = {n["name"]: n for n in g["nodes"]}
+        assert nodes["plan"]["reads"] == ["n", "question"], nodes["plan"]
+        assert nodes["plan"]["writes"] == ["plan", "steps"], nodes["plan"]
+        assert {(e["source"], e["target"]) for e in g["edges"]} >= {
+            (START, "plan"),
+            ("plan", "answer"),
+            ("plan", END),
+            ("answer", END),
+        }
+        assert [f["name"] for f in m["schemas"]["app.graph.S"]["fields"]] == ["question", "plan"]
+        assert m["meta"]["static"]["error"] == "boom"
+        assert static_model(os.path.join(d, "app", "__pycache__"), "x:y", "", {}) is None
+    print("ok")
+
+
+if __name__ == "__main__":
+    _demo()

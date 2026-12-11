@@ -84,14 +84,25 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     if not args.no_chdir:
         os.chdir(root)
     t0 = time.time()
-    graph, how = load_target(args.target, root)
-    import importlib
+    from langgraph_swagger import importguard
 
-    for mod in args.imports:
-        importlib.import_module(mod)
-    builder = Builder(root, graph, args.target, how, max_depth=args.max_depth)
-    builder.exclude = args.exclude
-    model = builder.build()
+    importguard.prepare(root)  # .env, placeholder keys, no network: only in this process
+    try:
+        graph, how = load_target(args.target, root)
+        import importlib
+
+        for mod in args.imports:
+            importlib.import_module(mod)
+    except BaseException as exc:  # import-time sys.exit() too
+        if isinstance(exc, KeyboardInterrupt):
+            raise
+        model = _static_fallback(args, root)
+        if model is None:
+            raise
+    else:
+        builder = Builder(root, graph, args.target, how, max_depth=args.max_depth)
+        builder.exclude = args.exclude
+        model = builder.build()
     model["meta"]["analysis_seconds"] = round(time.time() - t0, 2)
     logging.disable(logging.NOTSET)
 
@@ -124,10 +135,35 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
         f"graphs={s['graphs_mapped']} invoke-sites reached {s['invoke_sites_reached']}/"
         f"{s['invoke_sites_total']} unresolved={s['unresolved']} "
         f"unreachable-nodes={s.get('unreachable_nodes', 0)} truncated={s['truncated']} "
-        f"unused-tools={s['tools_unused']} ({model['meta']['analysis_seconds']}s)",
+        f"unused-tools={s['tools_unused']} ({model['meta']['analysis_seconds']}s)"
+        + (" mode=static" if model["meta"].get("static") else ""),
         file=sys.stderr,
     )
     return 0
+
+
+def _static_fallback(args: argparse.Namespace, root: str) -> dict | None:
+    """Import failed: map from source text alone. None when no builder is found."""
+    import traceback
+    from types import SimpleNamespace
+
+    from langgraph_swagger.model import Builder
+    from langgraph_swagger.static import static_model
+
+    error = traceback.format_exc()
+    meta = Builder.meta(SimpleNamespace(root=root, target=args.target, how=""))  # type: ignore[arg-type]
+    try:
+        model = static_model(root, args.target, error, meta, tuple(args.exclude))
+    except Exception:  # a bug here must not hide the real import error
+        return None
+    if model is not None:  # (otherwise the caller re-raises and Python prints it)
+        print(error, file=sys.stderr, end="")
+        print(
+            "lgs: import failed, so this map comes from static analysis only "
+            "(LLM/tool call tracing is missing)",
+            file=sys.stderr,
+        )
+    return model
 
 
 def _absolute_build_argv(raw: list[str], root: str, state_dir: str) -> list[str]:
