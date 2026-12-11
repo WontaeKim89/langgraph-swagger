@@ -101,9 +101,10 @@ kbd { font-family: var(--body); font-size: 11.5px; font-weight: 600; min-width: 
 .switcher .i { color: var(--faint); }
 .bar .actions { display: flex; align-items: center; gap: 8px; }
 .progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
-.progress i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg in oklch, var(--accent), var(--teal)); transition: width .9s linear; border-radius: 0 2px 2px 0; }
-.progress.indet i { width: 30%; animation: indet 1.4s var(--ease) infinite; }
-@keyframes indet { from { left: -30%; } to { left: 100%; } }
+/* bars move on the compositor only: scaleX for a value, translateX for "working"; never width/left */
+.progress i { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg in oklch, var(--accent), var(--teal)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .3s linear; border-radius: 0 2px 2px 0; }
+.progress.indet i { width: 30%; transform: none; transition: none; animation: indet 1.4s var(--ease) infinite; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
 /* menus */
 .menu { position: fixed; z-index: 30; min-width: 300px; max-width: 420px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); opacity: 0; transform: translateY(-4px) scale(.98); transform-origin: top left; pointer-events: none; transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
@@ -316,9 +317,10 @@ iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 .meter .row { display: flex; align-items: baseline; justify-content: space-between; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .meter .row b { font-size: 20px; color: var(--ink); letter-spacing: -0.02em; }
 .bar-track { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; position: relative; }
-.bar-track i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg in oklch, var(--accent), var(--teal)); transition: width .9s linear; }
-.bar-track.indet i { width: 35%; animation: indet 1.6s var(--ease) infinite; }
-.bar-track.warn i { background: var(--warn); animation: none; }
+.bar-track i { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: inherit; background: linear-gradient(90deg in oklch, var(--accent), var(--teal)); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .3s linear; }
+.bar-track.indet i { width: 35%; transform: none; transition: none; animation: indet 1.6s var(--ease) infinite; }
+.bar-track.warn i { background: var(--warn); animation: none; transform: none; }
+.bar-track.poll i { transition-duration: 1s; }  /* a value that only arrives with each 1 s poll: glide to it */
 
 /* right column: terminal / pickers */
 .work { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--e1); overflow: hidden; }
@@ -488,7 +490,7 @@ body.dragging.in-project .dropmask { display: grid; }
 .crumbs .btn { height: 28px; padding: 0 10px; font-size: 12px; }
 .pane { position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--bg); }
 .rows { min-width: max-content; padding: 8px 0 40vh; font-family: var(--mono); font-size: 12.5px; line-height: 20px; letter-spacing: 0; }
-.rows .r { display: flex; }
+.rows .r { display: flex; content-visibility: auto; contain-intrinsic-size: auto 20px; }  /* a long file: lay out only the lines on screen */
 .rows .r:hover { background: color-mix(in srgb, var(--surface-3) 45%, transparent); }
 .rows .n { position: sticky; left: 0; z-index: 1; width: 58px; padding-right: 16px; flex: none; text-align: right; color: var(--faint); background: var(--bg); user-select: none; font-variant-numeric: tabular-nums; cursor: pointer; }
 .rows .x { white-space: pre; tab-size: 4; color: var(--ink-2); padding-right: 32px; }
@@ -700,6 +702,43 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const liSpan = (h) => h.replace(/<li>/g, "<li><span>").replace(/<\/li>/g, "</span></li>");  // one flex item per step, <b> stays inline
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ic = (id, cls = "") => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>`;
+// Update `el` to match `html` in place: nodes that stay keep running their CSS animations (a pulsing dot, a
+// sliding bar), transitions see the change, focus and scroll survive. innerHTML would restart all of them every poll.
+function morph(el, html) {
+  const t = document.createElement(el.tagName); t.innerHTML = html;
+  sync(el, t);
+  function sync(a, b) {
+    const x = [...a.childNodes], y = [...b.childNodes];
+    y.forEach((n, i) => {
+      const o = x[i];
+      if (!o) a.appendChild(n);
+      else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) a.replaceChild(n, o);
+      else if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
+      else {
+        for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+        for (const at of n.attributes) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+        sync(o, n);
+      }
+    });
+    for (let i = y.length; i < x.length; i++) x[i].remove();
+  }
+}
+const atBottom = (e) => !e || e.scrollHeight - e.scrollTop - e.clientHeight < 24;
+// The wall clock between polls: "N초 경과" and the time-based build bar follow time itself (the server's
+// job.started is epoch seconds on this machine), so they move evenly instead of in 1 s steps.
+function clocks() {
+  const now = Date.now() / 1000;
+  $$("[data-since]").forEach((e) => { const t = secs(Math.max(0, now - e.dataset.since)); if (e.textContent !== t) e.textContent = t; });
+  $$("[data-est]").forEach((m) => {
+    const el = now - m.dataset.t0, est = +m.dataset.est, pct = Math.min(95, (el / est) * 100), left = Math.max(0, est - el);
+    m.style.setProperty("--p", (pct / 100).toFixed(4));
+    const b = $("[data-pct]", m), l = $("[data-left]", m), bt = `${Math.round(pct)}%`, lt = left > 1 ? `약 ${secs(left)} 남음` : "곧 끝나요";
+    if (b && b.textContent !== bt) b.textContent = bt;
+    if (l && l.textContent !== lt) l.textContent = lt;
+  });
+}
+setInterval(clocks, 250);
+const monoPct = {};  // a determinate bar never goes backwards within one job
 const isMac = /Mac/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
 
@@ -786,13 +825,13 @@ function state(p) {
   const j = curJob(p);
   if (j && j.running && j.stalled) return { cls: "warn", text: "멈춤", sub: `${j.silent}초째 응답 없음` };
   if (j && j.running && j.kind === "probe") return { cls: "run", text: "확인 중", sub: "" };
-  if (j && j.running && j.kind === "build") return { cls: "run", text: "빌드 중", sub: secs(j.elapsed) };
-  if (j && j.running && j.kind === "sync") return { cls: "run", text: "환경 설치 중", sub: secs(j.elapsed) };
-  if (j && j.running && j.kind === "publish") return { cls: "run", text: "게시 중", sub: secs(j.elapsed) };
-  if (j && j.running && j.kind === "fetch") return { cls: "run", text: "원격 가져오는 중", sub: secs(j.elapsed) };
-  if (j && j.running && j.kind === "clone") return { cls: "run", text: "저장소 받는 중", sub: secs(j.elapsed) };
+  if (j && j.running && j.kind === "build") return { cls: "run", text: "빌드 중", sub: secs(j.elapsed), since: j.started };
+  if (j && j.running && j.kind === "sync") return { cls: "run", text: "환경 설치 중", sub: secs(j.elapsed), since: j.started };
+  if (j && j.running && j.kind === "publish") return { cls: "run", text: "게시 중", sub: secs(j.elapsed), since: j.started };
+  if (j && j.running && j.kind === "fetch") return { cls: "run", text: "원격 가져오는 중", sub: secs(j.elapsed), since: j.started };
+  if (j && j.running && j.kind === "clone") return { cls: "run", text: "저장소 받는 중", sub: secs(j.elapsed), since: j.started };
   if (j && j.running && j.kind === "login") return { cls: "run", text: "GitHub 로그인 대기", sub: "" };
-  if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed) };
+  if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed), since: j.started };
   if (isRemote(p) && p.git_error && !p.remote) return { cls: "bad", text: "원격 오류", sub: "" };
   if (p.stuck) return { cls: "warn", text: "응답 없음", sub: "" };
   if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", bad_python: "Python 오류", sync_failed: "설치 실패" }[p.error.kind] || "오류", sub: "" };
@@ -800,7 +839,7 @@ function state(p) {
   if (p.exists === false) return { cls: "bad", text: "폴더 없음", sub: "" };
   return { cls: "", text: "지도 없음", sub: "" };
 }
-const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${esc(st.text)}${st.sub ? `<span class="sub">· ${esc(st.sub)}</span>` : ""}</span>`;
+const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${esc(st.text)}${st.sub ? `<span class="sub">· <span ${st.since ? `data-since="${st.since}"` : ""}>${esc(st.sub)}</span></span>` : ""}</span>`;
 
 // ------------------------------------------------------------------ identity (home hero)
 // Abstract, not a diagram: streams of light drift in from the edges, curl and converge into the mark,
@@ -812,7 +851,7 @@ const HERO = (() => {
   el.setAttribute("aria-label", "LangGraph Swagger");
   el.innerHTML = `
     <div class="h-lights" aria-hidden="true"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></div>
-    <canvas class="h-flow" aria-hidden="true"></canvas>
+    <canvas class="h-flow h-field" aria-hidden="true"></canvas><canvas class="h-flow" aria-hidden="true"></canvas>
     <div class="h-core" aria-hidden="true"><span class="halo"></span><span class="ring r1"></span><span class="ring r2"></span><svg class="h-mark"><use href="#mark"/></svg></div>
     <div class="h-copy">
       <h1>LangGraph Swagger</h1>
@@ -823,10 +862,10 @@ const HERO = (() => {
         <li>${ic("cpu", "sm")}LLM · tool · HTTP 호출</li>
       </ul>
     </div>`;
-  const cv = el.querySelector(".h-flow"), ctx = cv.getContext("2d");
+  const field = el.querySelector(".h-field"), cv = el.querySelector(".h-flow:not(.h-field)"), ctx = cv.getContext("2d");
   const lights = el.querySelector(".h-lights"), core = el.querySelector(".h-core");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, streams = [], field = null, raf = 0, last = 0, glow = 0;
+  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, streams = [], raf = 0, last = 0, glow = 0, moved = "";
   let px = 0, py = 0, tx = 0, ty = 0, dark = false;
   const PAL = { light: [[37, 87, 214], [47, 128, 255], [24, 168, 190], [52, 211, 190]], dark: [[91, 156, 255], [125, 178, 255], [52, 211, 190], [120, 230, 214]] };
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -834,7 +873,7 @@ const HERO = (() => {
   function build() {
     const r = el.getBoundingClientRect();
     W = Math.max(1, r.width); H = Math.max(1, r.height); dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.width = field.width = Math.round(W * dpr); cv.height = field.height = Math.round(H * dpr);
     cx = W * 0.5; cy = Math.min(H * 0.38, H - 300);
     cy = Math.max(cy, 150);
     core.style.left = cx + "px"; core.style.top = cy + "px";
@@ -859,9 +898,8 @@ const HERO = (() => {
     drawField();
   }
   function rgba(c, a) { const p = PAL[dark ? "dark" : "light"][c]; return `rgba(${p[0]},${p[1]},${p[2]},${a})`; }
-  function drawField() {  // faint hairlines: the "field" the light travels along; cached
-    field = document.createElement("canvas"); field.width = cv.width; field.height = cv.height;
-    const f = field.getContext("2d"); f.scale(dpr, dpr); f.lineCap = "round";
+  function drawField() {  // faint hairlines: the "field" the light travels along; its own canvas, drawn once per resize
+    const f = field.getContext("2d"); f.setTransform(dpr, 0, 0, dpr, 0, 0); f.clearRect(0, 0, W, H); f.lineCap = "round";
     for (const s of streams) {
       const g = f.createLinearGradient(s.pts[0][0], s.pts[0][1], cx, cy);
       g.addColorStop(0, rgba(s.col, 0)); g.addColorStop(0.55, rgba(s.col, dark ? 0.16 : 0.13)); g.addColorStop(1, rgba(s.col, dark ? 0.32 : 0.24));
@@ -874,11 +912,15 @@ const HERO = (() => {
     const N = s.pts.length - 1, head = Math.floor(p.t * N), tail = Math.max(0, Math.floor((p.t - p.len) * N));
     if (head - tail < 2) return;
     const fade = s.out ? Math.min(1, (1 - p.t) * 4) : Math.min(1, p.t * 3);
-    for (let i = tail; i < head; i++) {
-      const k = (i - tail) / (head - tail);
+    // the tail brightens and thickens toward the head: 5 strokes of a few segments each, not one per segment
+    const n = head - tail, C = Math.min(5, n);
+    for (let c = 0; c < C; c++) {
+      const a = tail + Math.floor((n * c) / C), b = tail + Math.floor((n * (c + 1)) / C), k = (c + 0.5) / C;
       ctx.strokeStyle = rgba(s.col, k * k * (dark ? 0.95 : 0.85) * fade);
       ctx.lineWidth = s.w * (0.6 + k * 1.9);
-      ctx.beginPath(); ctx.moveTo(s.pts[i][0], s.pts[i][1]); ctx.lineTo(s.pts[i + 1][0], s.pts[i + 1][1]); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(s.pts[a][0], s.pts[a][1]);
+      for (let i = a + 1; i <= b; i++) ctx.lineTo(s.pts[i][0], s.pts[i][1]);
+      ctx.stroke();
     }
     const [hx, hy] = s.pts[head];
     ctx.fillStyle = dark ? `rgba(255,255,255,${0.9 * fade})` : rgba(s.col, 0.95 * fade);
@@ -890,7 +932,6 @@ const HERO = (() => {
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
     const moving = !still.matches;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    if (field) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(field, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
     ctx.lineCap = "round";
     for (const s of streams) for (const p of s.parts) {
       if (moving) { p.t += p.sp * dt; if (p.t >= 1) { p.t -= 1; if (!s.out) glow = Math.min(1, glow + 0.22); } }
@@ -899,10 +940,15 @@ const HERO = (() => {
     glow *= Math.pow(0.18, dt);
     // parallax: lights move most, flow less, the mark least: reads as depth
     px += (tx - px) * Math.min(1, dt * 4); py += (ty - py) * Math.min(1, dt * 4);
-    lights.style.transform = `translate3d(${px * -22}px, ${py * -16}px, 0)`;
-    cv.style.transform = `translate3d(${px * -8}px, ${py * -6}px, 0)`;
-    core.style.setProperty("--g", glow.toFixed(3));
-    core.style.transform = `translate(-50%, -50%) translate3d(${px * 6}px, ${py * 5}px, 0) rotateX(${py * -6}deg) rotateY(${px * 8}deg)`;
+    const pos = px.toFixed(3) + py.toFixed(3);
+    if (pos !== moved) {  // style writes only while the pointer parallax is still settling
+      moved = pos;
+      lights.style.transform = `translate3d(${px * -22}px, ${py * -16}px, 0)`;
+      cv.style.transform = field.style.transform = `translate3d(${px * -8}px, ${py * -6}px, 0)`;
+      core.style.transform = `translate(-50%, -50%) translate3d(${px * 6}px, ${py * 5}px, 0) rotateX(${py * -6}deg) rotateY(${px * 8}deg)`;
+    }
+    const g = glow.toFixed(2);
+    if (g !== core.style.getPropertyValue("--g")) core.style.setProperty("--g", g);
     if (moving) raf = requestAnimationFrame(frame);
   }
   function start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
@@ -1070,9 +1116,10 @@ function patchCards() {  // live facts without re-rendering the whole home (keep
   S.recent.forEach((p, i) => {
     const tmp = document.createElement("div"); tmp.innerHTML = cardHTML(p, i);
     const fresh = tmp.firstElementChild;
-    $(".facts", cards[i]).innerHTML = $(".facts", fresh).innerHTML;
-    $(".sdot", cards[i]).className = $(".sdot", fresh).className;
-    cards[i].style.animation = "none";
+    morph($(".facts", cards[i]), $(".facts", fresh).innerHTML);
+    const d = $(".sdot", cards[i]), c = $(".sdot", fresh).className;
+    if (d.className !== c) d.className = c;
+    if (cards[i].style.animation !== "none") cards[i].style.animation = "none";
   });
   return true;
 }
@@ -1164,13 +1211,13 @@ function renderPrep(p, j) {
   const est = p.last_build && p.last_build.seconds;
   let meter;
   if (j && j.kind === "clone") {
-    const pct = clonePct(j.log);
-    meter = `<div class="meter"><div class="row"><span><b>${Math.round(pct)}%</b></span><span>${secs(j.elapsed)} 경과 · 최신 커밋 하나만 받아요</span></div><div class="bar-track ${pct ? "" : "indet"}"><i style="width:${pct || ""}%"></i></div></div>`;
+    const pct = (monoPct[j.started] = Math.max(monoPct[j.started] || 0, clonePct(j.log)));
+    meter = `<div class="meter" style="--p:${pct / 100}"><div class="row"><span><b>${Math.round(pct)}%</b></span><span><span ${j.running ? `data-since="${j.started}"` : ""}>${secs(j.elapsed)}</span> 경과 · 최신 커밋 하나만 받아요</span></div><div class="bar-track poll ${pct ? "" : "indet"}"><i></i></div></div>`;
   } else if (j && j.kind === "build" && est) {
-    const pct = Math.min(95, (j.elapsed / est) * 100), left = Math.max(0, est - j.elapsed);
-    meter = `<div class="meter"><div class="row"><span><b>${Math.round(pct)}%</b></span><span>${secs(j.elapsed)} 경과 · ${left > 1 ? `약 ${secs(left)} 남음` : "곧 끝나요"}</span></div><div class="bar-track ${stalled ? "warn" : ""}"><i style="width:${pct}%"></i></div></div>`;
+    const pct = Math.min(95, (j.elapsed / est) * 100), left = Math.max(0, est - j.elapsed), live = j.running && !stalled;
+    meter = `<div class="meter" ${live ? `data-t0="${j.started}" data-est="${est}"` : ""} style="--p:${pct / 100}"><div class="row"><span><b data-pct>${Math.round(pct)}%</b></span><span><span ${live ? `data-since="${j.started}"` : ""}>${secs(j.elapsed)}</span> 경과 · <span data-left>${left > 1 ? `약 ${secs(left)} 남음` : "곧 끝나요"}</span></span></div><div class="bar-track ${stalled ? "warn" : ""}"><i></i></div></div>`;
   } else {
-    meter = `<div class="meter"><div class="row"><span>${j ? `${secs(j.elapsed)} 경과` : ""}</span><span>${j && j.kind === "build" ? "처음 빌드는 10~60초 걸려요" : ""}</span></div><div class="bar-track ${stalled ? "warn" : "indet"}"><i style="${stalled ? "width:100%" : ""}"></i></div></div>`;
+    meter = `<div class="meter"><div class="row"><span>${j ? `<span ${j.running && !stalled ? `data-since="${j.started}"` : ""}>${secs(j.elapsed)}</span> 경과` : ""}</span><span>${j && j.kind === "build" ? "처음 빌드는 10~60초 걸려요" : ""}</span></div><div class="bar-track ${stalled ? "warn" : "indet"}"><i></i></div></div>`;
   }
   const steps = steps0.map((s, i) => {
     const cls = i < idx ? "done" : i === idx ? (stalled ? "stall" : "now") : "";
@@ -1183,7 +1230,7 @@ function renderPrep(p, j) {
        <pre class="term" id="live-log"><span class="cmd">$ 프로젝트 확인 ${esc(tilde(p.path))}</span>\n${seen(j, p).map((f, i, a) => (i === a.length - 1 && stalled ? `<span class="hl">${esc(f)}  ← 응답 없음</span>` : esc(f))).join("\n")}</pre>`
     : `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>${j && j.kind === "sync" ? "uv sync" : j && ["fetch", "clone"].includes(j.kind) ? "git" : "빌드 로그"}</b><span class="grow"></span></div>
        <pre class="term" id="live-log">${termHTML(j ? j.log : "")}</pre>`;
-  $("#main").innerHTML = `<div class="screen" style="animation:none">
+  const html = `<div class="screen prep" style="animation:none">
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${stalled ? "warn" : ""}">${ic(stalled ? "cloud" : "graph")}</span>
         <div class="grow"><h2>${title}</h2><div class="proj-line">${ic(remote ? "cloud-git" : "folder", "sm")}<span>${p.clone_url ? `${esc(p.clone_url)} · ${esc(p.branch)}` : remote ? `원격 origin/${esc(p.branch)} · 내 폴더는 그대로` : esc(tilde(p.path))}</span></div></div></div>
@@ -1198,8 +1245,10 @@ function renderPrep(p, j) {
     </section>
     <section class="work">${right}</section>
   </div>`;
-  const l = $("#live-log"); if (l) l.scrollTop = l.scrollHeight;
-  wireDo(p, j);
+  const fresh = !$("#main > .screen.prep"), stick = fresh || atBottom($("#live-log"));
+  if (fresh) $("#main").innerHTML = html; else morph($("#main"), html);  // every poll: patch, don't rebuild
+  const l = $("#live-log"); if (l && stick) l.scrollTop = l.scrollHeight;
+  clocks(); wireDo(p, j);
 }
 function wireDo(p, j) {
   $$("[data-do]").forEach((b) => (b.onclick = async () => {
@@ -1321,9 +1370,9 @@ function renderProject() {
     f.src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${hash}`;
     toast(isRemote(p) ? `origin/${p.branch} ${p.remote?.short || ""} 로 지도를 다시 그렸어요` : "코드가 바뀌어 지도를 다시 그렸어요", "refresh");
   }
-  $("#rebuild-slot").innerHTML = working
+  morph($("#rebuild-slot"), working
     ? `<div class="rebuild">${pill(state(p))}<span class="log1">${esc(j.kind === "probe" ? (isRemote(p) ? "새 커밋의 그래프를 확인하는 중" : "바뀐 파일을 확인하는 중") : lastLine(j.log) || "다시 그리는 중")}</span><button class="icon-btn" data-do="cancel" title="멈추기">${ic("x", "sm")}</button></div>`
-    : "";
+    : "");
   wireDo(p, j);
 }
 
@@ -1336,7 +1385,7 @@ function renderBar() {
   document.title = `${p.name} · LangGraph Swagger`;
   $("#proj-name").textContent = p.name; $("#proj-path").textContent = p.clone_url ? p.clone_url.replace(/^https:\/\/github\.com\//, "github.com/").replace(/\.git$/, "") : tilde(p.path); $("#switcher").title = p.path;
   const st = state(p);  // remote + up to date: the branch chip already says so
-  $("#status").innerHTML = isRemote(p) && st.cls === "ok" ? "" : pill(st);
+  morph($("#status"), isRemote(p) && st.cls === "ok" ? "" : pill(st));
   const busy = S.job && S.job.running;
   $("#b-rebuild").disabled = !!busy;
   renderSrc(p);
@@ -1347,9 +1396,9 @@ function renderBar() {
   if (j && j.running && j.kind !== "publish" && !j.stalled) {
     pr.hidden = false;
     const est = p.last_build && p.last_build.seconds;
-    if (j.kind === "build" && est) { pr.classList.remove("indet"); bar.style.width = Math.min(95, (j.elapsed / est) * 100) + "%"; }
-    else { pr.classList.add("indet"); bar.style.width = ""; }
-  } else pr.hidden = true;
+    if (j.kind === "build" && est) { pr.classList.remove("indet"); pr.dataset.t0 = j.started; pr.dataset.est = est; }
+    else { pr.classList.add("indet"); delete pr.dataset.est; pr.style.removeProperty("--p"); }
+  } else { pr.hidden = true; delete pr.dataset.est; }
 }
 function renderFoot() {
   $("#ver").textContent = `LangGraph Swagger v${S.version}`;
@@ -1405,7 +1454,7 @@ function renderSheet(force) {
   const p = S.current, j = S.job && S.job.kind === "publish" && S.job.path === p.path ? S.job : null;
   const done = j && !j.running, ok = done && j.code === 0, url = (j && j.url) || p.publish_url;
   const k = JSON.stringify([p.path, j && [j.running, j.code, j.log.length], p.publish_url]);
-  if (!force && k === sheetKey) { if (j && j.running) { const e = $("#pub-el"); if (e) e.textContent = secs(j.elapsed); } return; }
+  if (!force && k === sheetKey) return;
   sheetKey = k;
   const urlCard = (u, title) => `<div class="urlcard"><span class="h">${ic("check")}${title}</span><a class="big" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>
     <div class="acts"><button class="btn primary" id="b-copy">${ic("copy", "sm")}주소 복사</button><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${ic("external", "sm")}열기</a></div></div>`;
@@ -1418,13 +1467,15 @@ function renderSheet(force) {
   } else {
     body = `${ok && url ? urlCard(url, "게시 완료 — 팀에게 이 주소를 보내세요") : ""}
       ${done && !ok ? `<div class="failcard">${ic("alert")}게시하지 못했어요 (exit ${j.code}). 아래 로그 마지막 줄을 확인하세요.</div>` : ""}
-      ${j.running ? `<div class="runline"><span class="pill run"><span class="dot"></span>게시 중</span><span id="pub-el">${secs(j.elapsed)}</span><span>· 창을 닫아도 계속돼요</span></div><div class="bar-track indet"><i></i></div>` : ""}
+      ${j.running ? `<div class="runline"><span class="pill run"><span class="dot"></span>게시 중</span><span data-since="${j.started}">${secs(j.elapsed)}</span><span>· 창을 닫아도 계속돼요</span></div><div class="bar-track indet"><i></i></div>` : ""}
       <div class="term-h" style="border-radius:var(--r-lg) var(--r-lg) 0 0;margin-bottom:-14px"><span class="lights"><i></i><i></i><i></i></span><b>lgs publish</b></div>
       <pre class="term" id="pub-log" style="border-radius:0 0 var(--r-lg) var(--r-lg)">${termHTML(j.log, done && !ok)}</pre>
       ${done ? `<div style="display:flex;gap:8px"><button class="btn" data-close>닫기</button>${!ok ? `<button class="btn primary" id="b-go">${ic("refresh", "sm")}다시 시도</button>` : ""}</div>` : ""}`;
   }
-  $("#sheet").innerHTML = `<div class="sheet-h"><span class="badge">${ic("send")}</span><div class="grow"><h3>팀에 게시</h3><p>${esc(p.name)} → GitHub Pages</p></div><button class="icon-btn" data-close title="닫기 (Esc)">${ic("x")}</button></div><div class="sheet-b">${body}</div>`;
-  const l = $("#pub-log"); if (l) l.scrollTop = l.scrollHeight;
+  const l = $("#pub-log"), stick = atBottom(l);
+  morph($("#sheet"), `<div class="sheet-h"><span class="badge">${ic("send")}</span><div class="grow"><h3>팀에 게시</h3><p>${esc(p.name)} → GitHub Pages</p></div><button class="icon-btn" data-close title="닫기 (Esc)">${ic("x")}</button></div><div class="sheet-b">${body}</div>`);
+  const l2 = $("#pub-log"); if (l2 && (stick || force)) l2.scrollTop = l2.scrollHeight;
+  clocks();
   $$("[data-close]", $("#sheet")).forEach((b) => (b.onclick = closeSheet));
   const go = $("#b-go"); if (go) go.onclick = () => api("/api/publish", { path: p.path }).then(refresh);
   const c = $("#b-copy"); if (c) c.onclick = () => { navigator.clipboard.writeText(url); toast("주소를 복사했어요"); };
@@ -2025,7 +2076,38 @@ async function refresh() {
   // a publish in progress always shows its log (also after reopening the window)
   if (p && !sheetOpen && S.job && S.job.kind === "publish" && S.job.running && S.job.path === p.path) openSheet();
   renderSheet(false);
+  clocks();  // same task as the patches above: a poll's rounded elapsed never shows for a frame
 }
+// ------------------------------------------------------------------ frame meter (LGS_FPS=1 or ?fps)
+// For perf work: rAF gaps per screen, shown bottom-left and sent to app.log every 5 s (WKWebView has no longtask API).
+if ("fps" in document.documentElement.dataset || /[?&]fps\b/.test(location.search)) (() => {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99;padding:4px 8px;border-radius:6px;background:#121826d9;color:#fff;font:11px/1.4 ui-monospace,monospace;pointer-events:none;white-space:pre";
+  document.body.append(box);
+  let last = 0, gaps = [], t0 = performance.now(), scr = "", lt = 0;
+  try { new PerformanceObserver((l) => { lt += l.getEntries().filter((e) => e.duration > 50).length; }).observe({ type: "longtask" }); } catch (e) {}
+  let added = 0;  // elements re-created: each one restarts its CSS animations (a pulsing dot, a sliding bar)
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n !== box) added += 1 + n.getElementsByTagName("*").length; }).observe(document.body, { childList: true, subtree: true });
+  const where = () => window.lgsScreen || (CV.open ? "code" : sheetOpen ? "publish" : modalKind ? "modal-" + modalKind : $(".home") ? "home" : $(".rebuild") ? "map-rebuild" : $("#map") ? "map" : $(".steps") ? "prep-" + ((S && S.job && S.job.kind) || "") : $(".screen") ? "error" : "other");
+  window.__lgsFps = [];
+  function flush(now) {
+    if (gaps.length > 10) {
+      const g = gaps.slice().sort((a, b) => a - b), med = g[g.length >> 1], sec = (now - t0) / 1000;
+      const r = { screen: scr, sec: +sec.toFixed(1), fps: +(gaps.length / sec).toFixed(1), p95: +g[Math.floor(g.length * 0.95)].toFixed(1), max: +g[g.length - 1].toFixed(1),
+        dropped: gaps.reduce((n, x) => n + Math.max(0, Math.round(x / med) - 1), 0), long50: gaps.filter((x) => x > 50).length, longtask: lt, remount: +(added / sec).toFixed(0) };
+      window.__lgsFps.push(r); box.textContent = `${r.screen}  ${r.fps}fps  drop ${r.dropped}  p95 ${r.p95}ms  max ${r.max}ms  remount ${r.remount}/s`;
+      logEvent("fps " + JSON.stringify(r));
+    }
+    gaps = []; t0 = now; lt = 0; added = 0;
+  }
+  requestAnimationFrame(function f(now) {
+    if (last && !document.hidden) gaps.push(now - last);
+    last = now;
+    const s = where();
+    if (s !== scr || now - t0 > 5000) { flush(now); scr = s; }
+    requestAnimationFrame(f);
+  });
+})();
 $("#theme-foot").innerHTML = THEME_SEG();
 applyTheme();
 refresh();
