@@ -843,8 +843,9 @@ const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${es
 
 // ------------------------------------------------------------------ identity (home hero)
 // Abstract, not a diagram: streams of light drift in from the edges, curl and converge into the mark,
-// and each arrival makes the mark breathe. One canvas (paths pre-sampled, faint field cached once per
-// resize), light fields are plain gradient layers moved with transforms, pointer adds parallax depth.
+// and each arrival makes the mark breathe. Each comet is one continuous gradient trail (time-based, eased,
+// sub-pixel, colour along an OKLab blue->teal ramp) with a soft pre-rendered head; the faint field is its own
+// canvas drawn once per resize; light fields are plain gradient layers moved with transforms; pointer adds parallax.
 const HERO = (() => {
   const el = document.createElement("section");
   el.className = "hero";
@@ -865,11 +866,61 @@ const HERO = (() => {
   const field = el.querySelector(".h-field"), cv = el.querySelector(".h-flow:not(.h-field)"), ctx = cv.getContext("2d");
   const lights = el.querySelector(".h-lights"), core = el.querySelector(".h-core");
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, streams = [], raf = 0, last = 0, glow = 0, moved = "";
-  let px = 0, py = 0, tx = 0, ty = 0, dark = false;
-  const PAL = { light: [[37, 87, 214], [47, 128, 255], [24, 168, 190], [52, 211, 190]], dark: [[91, 156, 255], [125, 178, 255], [52, 211, 190], [120, 230, 214]] };
-  const rnd = (a, b) => a + Math.random() * (b - a);
+  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, streams = [], raf = 0, last = 0, glow = 0, moved = "", T = 0;
+  let px = 0, py = 0, tx = 0, ty = 0, dark = false, cost = 4, cap = 99, frames = 0;
+  // brand ramp deep blue -> blue -> teal, interpolated in OKLab (RGB mixing goes grey between blue and teal)
+  const RAMP = { light: [[37, 87, 214], [47, 128, 255], [24, 168, 190]], dark: [[91, 156, 255], [125, 178, 255], [52, 211, 190]] };
+  const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const gam = (c) => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+  function lab(rgb) {
+    const [r, g, b] = rgb.map(lin);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  }
+  function rgb([L, A, B]) {
+    const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3;
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]
+      .map((v) => Math.round(Math.max(0, Math.min(255, gam(Math.max(0, v))))));
+  }
+  let LUT = [], SPR = [];  // 128 "rgba(r,g,b," prefixes along the ramp; 16 soft head sprites
+  function paint() {
+    const st = RAMP[dark ? "dark" : "light"].map(lab);
+    LUT = Array.from({ length: 128 }, (_, i) => {
+      const x = (i / 127) * (st.length - 1), j = Math.min(st.length - 2, Math.floor(x)), f = x - j;
+      const c = rgb(st[j].map((v, k) => v + (st[j + 1][k] - v) * f));
+      return `rgba(${c[0]},${c[1]},${c[2]},`;
+    });
+    SPR = Array.from({ length: 16 }, (_, i) => {
+      const s = document.createElement("canvas"), S = (s.width = s.height = 64), g = s.getContext("2d"), c = LUT[Math.round((i / 15) * 127)];
+      const r = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+      if (dark) { r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.12, c + "0.9)"); r.addColorStop(0.4, c + "0.22)"); }
+      else { r.addColorStop(0, c + "0.95)"); r.addColorStop(0.14, c + "0.6)"); r.addColorStop(0.42, c + "0.12)"); }
+      r.addColorStop(1, c + "0)");
+      g.fillStyle = r; g.fillRect(0, 0, S, S);
+      return s;
+    });
+  }
+  const col = (x) => LUT[Math.round(Math.max(0, Math.min(1, x)) * 127)];
+  function seeded(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   function bez(p0, p1, p2, p3, t) { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; }
+  const M = 240;
+  function curve(P) {  // cubic -> M+1 points evenly spaced by arc length (so speed is even), with unit normals
+    const raw = [], acc = [0];
+    for (let i = 0; i <= 480; i++) { const t = i / 480; raw.push([bez(P[0], P[2], P[4], P[6], t), bez(P[1], P[3], P[5], P[7], t)]); }
+    for (let i = 1; i < raw.length; i++) acc.push(acc[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+    const tot = acc[acc.length - 1], xy = new Float32Array((M + 1) * 4);
+    for (let i = 0, j = 0; i <= M; i++) {
+      const d = (i / M) * tot;
+      while (j < acc.length - 2 && acc[j + 1] < d) j++;
+      const f = (d - acc[j]) / (acc[j + 1] - acc[j] || 1);
+      xy[i * 4] = raw[j][0] + (raw[j + 1][0] - raw[j][0]) * f; xy[i * 4 + 1] = raw[j][1] + (raw[j + 1][1] - raw[j][1]) * f;
+    }
+    for (let i = 0; i <= M; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(M, i + 1), dx = xy[b * 4] - xy[a * 4], dy = xy[b * 4 + 1] - xy[a * 4 + 1], n = Math.hypot(dx, dy) || 1;
+      xy[i * 4 + 2] = -dy / n; xy[i * 4 + 3] = dx / n;
+    }
+    return xy;
+  }
   function build() {
     const r = el.getBoundingClientRect();
     W = Math.max(1, r.width); H = Math.max(1, r.height); dpr = Math.min(2, devicePixelRatio || 1);
@@ -877,66 +928,94 @@ const HERO = (() => {
     cx = W * 0.5; cy = Math.min(H * 0.38, H - 300);
     cy = Math.max(cy, 150);
     core.style.left = cx + "px"; core.style.top = cy + "px";
-    const R = Math.hypot(W, H) * 0.6, n = W < 420 ? 12 : 17;
+    const R = Math.hypot(W, H) * 0.6, n = W < 420 ? 12 : 17, rnd = seeded(7), rr = (a, b) => a + rnd() * (b - a);
     streams = [];
     for (let k = 0; k < n; k++) {
       // starts on a wide arc around the core, mostly from the left/top/bottom; a curl gives each a vortex feel
-      const a = Math.PI * (0.58 + (k / (n - 1)) * 0.84) + rnd(-0.04, 0.04);  // bottom-left -> left -> top-left, like the icon
+      const a = Math.PI * (0.58 + (k / (n - 1)) * 0.84) + rr(-0.04, 0.04);  // bottom-left -> left -> top-left, like the icon
       const sx = cx + Math.cos(a) * R, sy = cy + Math.sin(a) * R * 0.86;
-      const curl = (a - Math.PI) * -0.35 + rnd(-0.08, 0.08);
-      const m1 = a + curl, d1 = R * rnd(0.55, 0.7), m2 = a + curl * 1.9, d2 = R * rnd(0.16, 0.26);
-      const c1x = cx + Math.cos(m1) * d1, c1y = cy + Math.sin(m1) * d1 * 0.8, c2x = cx + Math.cos(m2) * d2, c2y = cy + Math.sin(m2) * d2;
-      const pts = [];
-      for (let i = 0; i <= 160; i++) { const t = i / 160; pts.push([bez(sx, c1x, c2x, cx, t), bez(sy, c1y, c2y, cy, t)]); }
-      const col = k % 4, sp = rnd(0.05, 0.085);
-      streams.push({ pts, col, w: rnd(0.9, 1.7), parts: Array.from({ length: 3 }, (_, j) => ({ t: (j / 3 + rnd(0, 0.3)) % 1, sp: sp * rnd(0.85, 1.15), len: rnd(0.08, 0.16) })) });
+      const curl = (a - Math.PI) * -0.35 + rr(-0.08, 0.08);
+      const m1 = a + curl, d1 = R * rr(0.55, 0.7), m2 = a + curl * 1.9, d2 = R * rr(0.16, 0.26);
+      const D = rr(7, 10.5), L = rr(0.26, 0.36), C = 1 + L + rr(0.05, 0.3);
+      streams.push({ xy: curve([sx, sy, cx + Math.cos(m1) * d1, cy + Math.sin(m1) * d1 * 0.8, cx + Math.cos(m2) * d2, cy + Math.sin(m2) * d2, cx, cy]),
+        w: rr(1.1, 1.7), hue: rr(0.15, 1), seed: rr(0, 6.28), D, L, C, comets: [{ o: rr(0, C), p: -1 }, { o: 0, p: -1 }] });
+      streams[k].comets[1].o = streams[k].comets[0].o + C / 2;
     }
     // one stream leaves the core toward the action (the open button side)
-    const out = [];
-    for (let i = 0; i <= 160; i++) { const t = i / 160; out.push([bez(cx, cx + W * 0.25, cx + W * 0.45, W + 40, t), bez(cy, cy + H * 0.04, cy - H * 0.06, cy + H * 0.02, t)]); }
-    streams.push({ pts: out, col: 2, w: 1.6, out: true, parts: [{ t: 0.2, sp: 0.07, len: 0.18 }, { t: 0.7, sp: 0.07, len: 0.14 }] });
+    streams.push({ xy: curve([cx, cy, cx + W * 0.25, cy + H * 0.04, cx + W * 0.45, cy - H * 0.06, W + 40, cy + H * 0.02]),
+      w: 1.5, hue: 0.85, seed: 1, D: 6.5, L: 0.3, C: 1.6, out: true, comets: [{ o: 0.2, p: -1 }, { o: 1, p: -1 }] });
     drawField();
   }
-  function rgba(c, a) { const p = PAL[dark ? "dark" : "light"][c]; return `rgba(${p[0]},${p[1]},${p[2]},${a})`; }
-  function drawField() {  // faint hairlines: the "field" the light travels along; its own canvas, drawn once per resize
+  function drawField() {  // faint hairlines: the "field" the light travels along; its own canvas, drawn once per resize/theme
     const f = field.getContext("2d"); f.setTransform(dpr, 0, 0, dpr, 0, 0); f.clearRect(0, 0, W, H); f.lineCap = "round";
     for (const s of streams) {
-      const g = f.createLinearGradient(s.pts[0][0], s.pts[0][1], cx, cy);
-      g.addColorStop(0, rgba(s.col, 0)); g.addColorStop(0.55, rgba(s.col, dark ? 0.16 : 0.13)); g.addColorStop(1, rgba(s.col, dark ? 0.32 : 0.24));
-      if (s.out) { g.addColorStop(0, rgba(s.col, 0.26)); g.addColorStop(1, rgba(s.col, 0)); }
-      f.strokeStyle = g; f.lineWidth = s.w * 0.75; f.beginPath();
-      s.pts.forEach(([x, y], i) => (i ? f.lineTo(x, y) : f.moveTo(x, y))); f.stroke();
+      const xy = s.xy, c = col(s.hue - 0.15), g = f.createLinearGradient(xy[0], xy[1], cx, cy);
+      if (s.out) { g.addColorStop(0, c + "0.24)"); g.addColorStop(1, c + "0)"); }
+      else { g.addColorStop(0, c + "0)"); g.addColorStop(0.55, c + (dark ? "0.15)" : "0.12)")); g.addColorStop(1, c + (dark ? "0.3)" : "0.22)")); }
+      f.strokeStyle = g; f.lineWidth = s.w * 0.7; f.beginPath();
+      for (let i = 0; i <= M; i++) (i ? f.lineTo : f.moveTo).call(f, xy[i * 4], xy[i * 4 + 1]);
+      f.stroke();
     }
   }
-  function comet(s, p) {
-    const N = s.pts.length - 1, head = Math.floor(p.t * N), tail = Math.max(0, Math.floor((p.t - p.len) * N));
-    if (head - tail < 2) return;
-    const fade = s.out ? Math.min(1, (1 - p.t) * 4) : Math.min(1, p.t * 3);
-    // the tail brightens and thickens toward the head: 5 strokes of a few segments each, not one per segment
-    const n = head - tail, C = Math.min(5, n);
-    for (let c = 0; c < C; c++) {
-      const a = tail + Math.floor((n * c) / C), b = tail + Math.floor((n * (c + 1)) / C), k = (c + 0.5) / C;
-      ctx.strokeStyle = rgba(s.col, k * k * (dark ? 0.95 : 0.85) * fade);
-      ctx.lineWidth = s.w * (0.6 + k * 1.9);
-      ctx.beginPath(); ctx.moveTo(s.pts[a][0], s.pts[a][1]);
-      for (let i = a + 1; i <= b; i++) ctx.lineTo(s.pts[i][0], s.pts[i][1]);
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // already moving where it enters (paths start off-screen), then slows to a stop in the mark
+  const ease = (q) => (q <= 0 ? 0 : q >= 1 ? 1 : 0.35 * (0.5 - 0.5 * Math.cos(Math.PI * q)) + 0.65 * (1 - (1 - q) * (1 - q)));
+  const N = 22, P = new Float32Array((N + 1) * 2);
+  function at(s, u, i) {  // sub-pixel point at arc fraction u, nudged off the path by a smooth deterministic drift
+    const xy = s.xy, x = u * M, j = Math.min(M - 1, x | 0), f = x - j, a = j * 4, b = a + 4;
+    const amp = 5 * (1 - u) * (1 - u), d = amp * (Math.sin(u * 7 + T * 0.55 + s.seed) + 0.5 * Math.sin(u * 13 - T * 0.8 + s.seed * 2)) / 1.5;
+    P[i * 2] = xy[a] + (xy[b] - xy[a]) * f + (xy[a + 2] + (xy[b + 2] - xy[a + 2]) * f) * d;
+    P[i * 2 + 1] = xy[a + 1] + (xy[b + 1] - xy[a + 1]) * f + (xy[a + 3] + (xy[b + 3] - xy[a + 3]) * f) * d;
+  }
+  function comet(s, p, fadeAll) {
+    // the trail is where the head was over the last L of its run: it stretches while it speeds up, compresses as it
+    // slows into the mark, then shrinks into it. One gradient (tail 0 alpha -> bright head) for the whole trail.
+    if (p <= 0 || p >= 1 + s.L) return;
+    let n = 0;
+    for (; n <= N; n++) { const q = p - (s.L * n) / N; if (q < 0) break; at(s, ease(q), n); }
+    if (n < 3) return;
+    n--;
+    const env = smooth(0, 0.14, p) * (1 - smooth(0.98, 1 + s.L, p)) * fadeAll;
+    const hx = P[0], hy = P[1], qx = P[n * 2], qy = P[n * 2 + 1];
+    if (Math.hypot(hx - qx, hy - qy) < 2 || env < 0.01) return;
+    const hue = s.hue + 0.2 * Math.sin(T * 0.13 + s.seed * 3), A = (dark ? 0.95 : 0.85) * env;
+    const g = ctx.createLinearGradient(qx, qy, hx, hy);
+    for (let j = 0; j <= 5; j++) { const f = j / 5; g.addColorStop(f, col(hue - 0.35 * (1 - f)) + (A * f ** 1.7).toFixed(3) + ")"); }
+    ctx.strokeStyle = g;
+    // three butt-capped pieces get thicker toward the head; butt caps don't overlap, so no beads at the joins
+    const cut = [n, Math.round(n * 0.62), Math.round(n * 0.28), 0];
+    ctx.globalAlpha = 0.14; ctx.lineWidth = s.w * 4.5; ctx.beginPath(); ctx.moveTo(qx, qy);
+    for (let i = n - 1; i >= 0; i--) ctx.lineTo(P[i * 2], P[i * 2 + 1]);
+    ctx.stroke(); ctx.globalAlpha = 1;
+    for (let c = 0; c < 3; c++) {
+      ctx.lineWidth = s.w * (0.5 + c * 0.32); ctx.beginPath(); ctx.moveTo(P[cut[c] * 2], P[cut[c] * 2 + 1]);
+      for (let i = cut[c] - 1; i >= cut[c + 1]; i--) ctx.lineTo(P[i * 2], P[i * 2 + 1]);
       ctx.stroke();
     }
-    const [hx, hy] = s.pts[head];
-    ctx.fillStyle = dark ? `rgba(255,255,255,${0.9 * fade})` : rgba(s.col, 0.95 * fade);
-    ctx.beginPath(); ctx.arc(hx, hy, s.w * 1.25, 0, 6.283); ctx.fill();
+    const ha = env * (1 - smooth(0.9, 1, p)), z = s.w * 9;
+    if (ha > 0.01) { ctx.globalAlpha = ha; ctx.drawImage(SPR[Math.round(Math.max(0, Math.min(1, hue)) * 15)], hx - z / 2, hy - z / 2, z, z); ctx.globalAlpha = 1; }
   }
   function frame(now) {
     raf = 0;
     if (!el.isConnected || document.hidden) return;
     const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
-    const moving = !still.matches;
+    const moving = !still.matches, t0 = performance.now();
+    if (moving) T += dt;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    ctx.lineCap = "round";
-    for (const s of streams) for (const p of s.parts) {
-      if (moving) { p.t += p.sp * dt; if (p.t >= 1) { p.t -= 1; if (!s.out) glow = Math.min(1, glow + 0.22); } }
-      comet(s, p);
+    ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.globalCompositeOperation = dark ? "lighter" : "source-over";
+    const fadeAll = moving ? smooth(0, 1.2, T) : 1;  // whole field eases in on first show
+    let k = 0;
+    for (const s of streams) for (const c of s.comets) {
+      if (k++ >= cap) continue;
+      const p = ((((moving ? T : 4) / s.D + c.o) % s.C) + s.C) % s.C;
+      if (!s.out && c.p < 1 && p >= 1 && p - c.p < 0.5) glow = Math.min(1, glow + 0.18);
+      c.p = p;
+      comet(s, p, fadeAll);
     }
+    ctx.globalCompositeOperation = "source-over";
+    // adaptive cap: if drawing costs too much on this machine, draw fewer comets (checked once a second)
+    cost = cost * 0.95 + (performance.now() - t0) * 0.05;
+    if (++frames % 60 === 0 && cost > 7 && cap > 14) cap = Math.min(cap, k) - 4;
     glow *= Math.pow(0.18, dt);
     // parallax: lights move most, flow less, the mark least: reads as depth
     px += (tx - px) * Math.min(1, dt * 4); py += (ty - py) * Math.min(1, dt * 4);
@@ -951,6 +1030,7 @@ const HERO = (() => {
     if (g !== core.style.getPropertyValue("--g")) core.style.setProperty("--g", g);
     if (moving) raf = requestAnimationFrame(frame);
   }
+  paint();
   function start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
   new ResizeObserver(() => { if (el.isConnected) { build(); start(); } }).observe(el);
   addEventListener("pointermove", (ev) => {
@@ -961,7 +1041,7 @@ const HERO = (() => {
   still.addEventListener("change", start);
   return {
     el, start,
-    theme(isDark) { dark = isDark; if (W > 1) { drawField(); start(); } },
+    theme(isDark) { dark = isDark; paint(); if (W > 1) { drawField(); start(); } },
   };
 })();
 function heroTheme() { HERO.theme(document.documentElement.dataset.theme === "dark"); }
