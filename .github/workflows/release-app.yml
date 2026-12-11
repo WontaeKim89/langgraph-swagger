@@ -30,8 +30,6 @@ jobs:
           PYTHONPATH=src python3 -m langgraph_swagger.macapp dist --native --version "${TAG#v}"
           codesign --verify --deep --strict "dist/LangGraphSwagger.app"
           cd dist && ditto -c -k --keepParent "LangGraphSwagger.app" LangGraphSwagger-macOS.zip
-          # the old asset name (up to v1.5.4) keeps old download links working; drop after v1.5.5
-          cp LangGraphSwagger-macOS.zip LangGraph-Swagger-macOS.zip
       - name: Attach to the release
         run: |
           cat > notes.md <<'NOTES'

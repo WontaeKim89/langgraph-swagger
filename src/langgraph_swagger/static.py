@@ -44,6 +44,18 @@ class Project:
             except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
                 continue
 
+    def methods(self) -> dict[str, list[tuple[str, ast.AST]]]:
+        """method name -> [(module, def)] over every class in the project (cached)."""
+        if not hasattr(self, "_methods"):
+            self._methods: dict[str, list[tuple[str, ast.AST]]] = {}
+            for mod, tree in self.trees.items():
+                for cls in ast.walk(tree):
+                    if isinstance(cls, ast.ClassDef):
+                        for st in cls.body:
+                            if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                                self._methods.setdefault(st.name, []).append((mod, st))
+        return self._methods
+
     def rel(self, mod: str) -> str:
         return os.path.relpath(self.files[mod], self.root)
 
@@ -295,6 +307,173 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
     }
 
 
+INVOKE = {"invoke", "ainvoke", "stream", "astream", "batch", "abatch", "astream_events"}
+EMBED = {"embed_query", "embed_documents", "aembed_query", "aembed_documents"}
+HTTP_VERBS = {"get", "post", "put", "patch", "delete", "request", "stream"}
+LLM_HINT = (
+    "llm",
+    "model",
+    "chat",
+    "chain",
+    "structured",
+    "openai",
+    "claude",
+    "gpt",
+    "planner",
+    "judge",
+)
+GRAPH_HINT = ("graph", "app", "workflow", "agent")
+HTTP_HINT = ("requests", "httpx", "client", "session", "http", "aiohttp")
+
+
+def _classify(p: Project, mod: str, call: ast.Call, by_def: dict) -> tuple[str, str, dict] | None:
+    """(kind, label, extra) for a call that looks like a model/tool/http/graph call.
+
+    ponytail: name heuristics on the receiver (``llm.invoke`` -> LLM). Good enough to
+    mark nodes when import failed; the live build replaces it with traced calls.
+    """
+    f = call.func
+    fname = f.id if isinstance(f, ast.Name) else getattr(f, "attr", "")
+    if fname == "interrupt":
+        return "interrupt", ast.unparse(call)[:90], {}
+    if (
+        "invoke" in fname and fname not in INVOKE
+    ):  # ainvoke_with_config(llm.with_structured_output(X), ...)
+        args = [*call.args, *(k.value for k in call.keywords)]
+        llm = next((a for a in args if any(h in ast.unparse(a).lower() for h in LLM_HINT)), None)
+        if llm is not None:
+            return "llm", f"{fname}({ast.unparse(llm)[:50]})", {"method": fname}
+    if isinstance(f, ast.Name):
+        return None
+    if not isinstance(f, ast.Attribute):
+        return None
+    recv = ast.unparse(f.value)
+    low = recv.lower()
+    if f.attr in EMBED or low.endswith("embeddings") and f.attr == "create":
+        return "embedding", f"{recv}.{f.attr}", {}
+    if low.endswith("completions") and f.attr == "create":
+        return "llm", f"{recv}.{f.attr}", {"method": "create"}
+    if f.attr in INVOKE:
+        hit = p.resolve(mod, f.value)
+        if hit and id(hit[1]) in by_def:
+            return "subgraph", f"{recv}.{f.attr}", {"graph": by_def[id(hit[1])]}
+        if "tool" in low:
+            return "tool", f"{recv}.{f.attr}", {}
+        if any(h in low for h in LLM_HINT):
+            return "llm", f"{recv}.{f.attr}", {"method": f.attr}
+        if any(h in low.rsplit(".", 1)[-1] for h in GRAPH_HINT):
+            return "subgraph", f"{recv}.{f.attr}", {}
+        return None
+    if f.attr in HTTP_VERBS and any(h in low.rsplit(".", 1)[-1] for h in HTTP_HINT):
+        url = call.args[0] if call.args else None
+        where = ast.unparse(url)[:60] if url is not None else ""
+        return "http", f"{f.attr.upper()} {where}".strip(), {}
+    return None
+
+
+def node_calls(p: Project, mod: str, fn: ast.AST, by_def: dict, depth: int = 4) -> list[dict]:
+    """Model/tool/http/interrupt/graph calls reachable from ``fn`` through project
+    functions (up to ``depth`` hops), each with the chain of functions that leads there."""
+    events: list[dict] = []
+    seen_fn: set[int] = set()
+    seen_ev: set[tuple] = set()
+    todo: list[tuple[str, ast.AST, list[str]]] = [(mod, fn, [])]
+    while todo:
+        m, f, chain = todo.pop(0)
+        if id(f) in seen_fn or len(seen_fn) > 200:  # ponytail: cap; huge projects stay fast
+            continue
+        seen_fn.add(id(f))
+        body = f.body if isinstance(f.body, list) else [f.body]
+        for st in body:
+            for c in ast.walk(st):
+                if not isinstance(c, ast.Call):
+                    continue
+                hit = _classify(p, m, c, by_def)
+                if hit:
+                    kind, label, extra = hit
+                    key = (kind, m, c.lineno)
+                    if key not in seen_ev:
+                        seen_ev.add(key)
+                        events.append(
+                            {
+                                "kind": kind,
+                                "label": label,
+                                "file": p.rel(m),
+                                "line": c.lineno,
+                                "chain": chain,
+                                "extra": {**extra, "static": True},
+                            }
+                        )
+                    continue
+                if len(chain) >= depth:
+                    continue
+                target = c.func
+                if (
+                    isinstance(target, ast.Attribute)
+                    and isinstance(target.value, ast.Name)
+                    and target.value.id in ("self", "cls")
+                ):
+                    target = ast.Name(
+                        id=target.attr
+                    )  # ponytail: self.x -> module-level x or sibling method
+                    sub = p.lookup(m, target.id) or _method(p, m, f, c.func.attr)
+                else:
+                    sub = p.resolve(m, target)
+                    if sub is None and isinstance(target, ast.Attribute):
+                        sub = _by_method(p, m, target)
+                if sub and isinstance(sub[1], (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    name = getattr(sub[1], "name", "?")
+                    todo.append(
+                        (sub[0], sub[1], [*chain, f"{name} ({p.rel(sub[0])}:{sub[1].lineno})"])
+                    )
+    return events
+
+
+def _by_method(p: Project, mod: str, f: ast.Attribute) -> tuple[str, ast.AST] | None:
+    """``obj.run()``: the class of a module-level ``obj = Cls()``, else the only project
+    class that defines ``run`` (ponytail: unique-name guess, skipped when ambiguous)."""
+    owner = p.resolve(mod, f.value)
+    if (
+        owner
+        and isinstance(owner[1], (ast.Assign, ast.AnnAssign))
+        and isinstance(owner[1].value, ast.Call)
+    ):
+        cls = p.resolve(owner[0], owner[1].value.func)
+        if cls and isinstance(cls[1], ast.ClassDef):
+            for st in cls[1].body:
+                if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and st.name == f.attr:
+                    return cls[0], st
+    if "_" not in f.attr.strip("_") or f.attr in DICT_METHODS:
+        return None  # one-word names (run, search) are too common to guess
+    hits = p.methods().get(f.attr, [])
+    return hits[0] if len(hits) == 1 else None
+
+
+def _self_method(p: Project, mod: str, inside: ast.AST, name: str) -> tuple[str, ast.AST] | None:
+    """``self.<name>`` seen in code ``inside`` a class: that class's method, or a base's."""
+    for cls in ast.walk(p.trees[mod]):
+        if isinstance(cls, ast.ClassDef) and any(n is inside for n in ast.walk(cls)):
+            for c_mod, c in [(mod, cls)] + [h for b in cls.bases if (h := p.resolve(mod, b))]:
+                if isinstance(c, ast.ClassDef):
+                    for st in c.body:
+                        if (
+                            isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef))
+                            and st.name == name
+                        ):
+                            return c_mod, st
+    return None
+
+
+def _method(p: Project, mod: str, fn: ast.AST, name: str) -> tuple[str, ast.AST] | None:
+    """Sibling method ``name`` of the class that defines ``fn``."""
+    for cls in ast.walk(p.trees[mod]):
+        if isinstance(cls, ast.ClassDef) and fn in cls.body:
+            for st in cls.body:
+                if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)) and st.name == name:
+                    return mod, st
+    return None
+
+
 def _returned_names(p: Project, mod: str, fn: ast.AST) -> list[str]:
     """Constant strings a router function can return (``return "tools"``)."""
     body = fn.body if isinstance(fn.body, list) else [ast.Return(fn.body)]
@@ -425,6 +604,12 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
                 hit = hit if hit and id(hit[1]) in by_def else None
             elif fn_expr is not None:
                 hit = p.resolve(mod, fn_expr)
+                if (
+                    hit is None
+                    and isinstance(fn_expr, ast.Attribute)
+                    and getattr(fn_expr.value, "id", "") == "self"
+                ):
+                    hit = _self_method(p, mod, b["call"], fn_expr.attr)
             if name is None:
                 name = getattr(fn_expr, "id", None) or getattr(fn_expr, "attr", None) or "?"
             node: dict = {
@@ -448,6 +633,7 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
             elif hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                 node["func"] = _func_info(p, hit[0], hit[1])
                 node.update(node_io(p, hit[0], hit[1]))
+                node["events"] = node_calls(p, hit[0], hit[1], by_def)
             else:
                 node["kind"] = "opaque"
                 node["unresolved"].append(
@@ -620,8 +806,11 @@ def _demo() -> None:
             fh.write(
                 textwrap.dedent("""
                 ROUTE = "route"
+                def ask(q):
+                    return llm.invoke(q)
                 def plan(state):
                     q = state["question"]
+                    ask(q)
                     return {"plan": q, "steps": state.get("n")}
                 def route(state):
                     if state["plan"]:
@@ -660,6 +849,8 @@ def _demo() -> None:
             ("plan", END),
             ("answer", END),
         }
+        assert [e["kind"] for e in nodes["plan"]["events"]] == ["llm"], nodes["plan"]["events"]
+        assert nodes["plan"]["events"][0]["chain"][0].startswith("ask ")
         assert [f["name"] for f in m["schemas"]["app.graph.S"]["fields"]] == ["question", "plan"]
         assert m["meta"]["static"]["error"] == "boom"
         assert static_model(os.path.join(d, "app", "__pycache__"), "x:y", "", {}) is None

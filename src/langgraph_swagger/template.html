@@ -140,6 +140,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .banner.on { display: flex; }
 .banner.static:not([hidden]) { display: flex; }
 .banner.static { flex-wrap: wrap; background: var(--warn-bg); color: var(--warn); }
+.banner.static { align-items: flex-start; gap: 4px 10px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
+.banner.static .bh { display: inline-flex; align-items: center; gap: 6px; flex-basis: 100%; font-size: 13px; }
+.banner.static .bh b { font-weight: 800; }
+.banner.static .cause { flex-basis: 100%; font-weight: 600; color: var(--ink); background: var(--surface); padding: 4px 8px; border-radius: var(--r-sm); overflow-wrap: anywhere; }
+.banner.static .hint { flex-basis: 100%; font-weight: 500; font-size: 12px; }
+.banner.static.info { background: var(--tint); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .banner.static details { flex-basis: 100%; font-weight: 500; }
 .banner.static summary { cursor: pointer; font-size: 12px; }
 .banner.static pre { margin: 6px 0 0; max-height: 220px; overflow: auto; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface); color: var(--ink, inherit); font-size: 11.5px; white-space: pre-wrap; }
@@ -159,16 +165,81 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .panel-h h2 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; }
 .panel-h .act { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .scroll { overflow: auto; flex: 1; min-height: 0; }
-.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
-.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 11.5px; color: var(--muted); }
+.legend .lg.e + .lg.n { margin-left: 6px; position: relative; }
+.legend .lg.e + .lg.n::before { content: ""; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
+.hint-sm { font-size: 11.5px; color: var(--muted); }
+.legend .lg { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-md, 8px); background: none; color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; transition: background .15s, border-color .15s; }
+.legend .lg:hover { background: var(--surface-2); }
+.legend .lg[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--ink); }
+.legend .lg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.legend .lg b { font-weight: 700; color: var(--ink); font-size: 11px; }
 .legend i { width: 18px; height: 0; border-top: 2px solid var(--muted); display: inline-block; }
 .legend i.dash { border-top-style: dashed; }
 .legend i.thick { border-top-width: 3px; border-color: var(--k-hitl); }
 
+/* kind chips: same colours in the legend, inside nodes and in the hover card */
+.kcs { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 5px; }
+.kc { display: inline-flex; align-items: center; gap: 4px; height: 17px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: .01em; }
+.kc::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: currentColor; }
+.kc-llm { background: var(--k-llm-bg); color: var(--k-llm); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-llm) 30%, transparent); }
+.kc-embedding { background: var(--k-emb-bg); color: var(--k-emb); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-emb) 30%, transparent); }
+.kc-tool { background: var(--k-tool-bg); color: var(--k-tool); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-tool) 30%, transparent); }
+.kc-http { background: var(--k-http-bg); color: var(--k-http); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-http) 30%, transparent); }
+.kc-interrupt { background: var(--k-hitl); color: #fff; }
+.kc-interrupt::before { width: 2px; height: 8px; border-radius: 1px; box-shadow: 3px 0 0 currentColor; margin-right: 3px; }
+.kc-subgraph { background: var(--k-sub-bg); color: var(--k-sub); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-sub) 35%, transparent); }
+.kc-subgraph::before { border-radius: 1px; box-shadow: 2px 2px 0 -0.5px var(--k-sub-bg), 2px 2px 0 0 currentColor; }
+.nn { font-weight: 650; }
+/* Mermaid styles every span inside its svg by id: win back the chip colours */
+#diagram svg span.kc.kc-llm { color: var(--k-llm) !important; } #diagram svg span.kc.kc-embedding { color: var(--k-emb) !important; }
+#diagram svg span.kc.kc-tool { color: var(--k-tool) !important; } #diagram svg span.kc.kc-http { color: var(--k-http) !important; }
+#diagram svg span.kc.kc-interrupt { color: #fff !important; } #diagram svg span.kc.kc-subgraph { color: var(--k-sub) !important; }
+:root[data-theme="dark"] .kc-interrupt, :root[data-theme="dark"] #diagram svg span.kc.kc-interrupt { color: #1a0a12 !important; }
+
+.flowbox { position: relative; flex: 1; min-height: 0; display: flex; }
+.flowbox > .scroll { flex: 1; }
+.zoom { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 8px); box-shadow: var(--e1); overflow: hidden; }
+.zoom button { height: 30px; min-width: 30px; padding: 0 8px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.zoom button + button { border-left: 1px solid var(--line); }
+.zoom button:hover { background: var(--surface-2); }
+.zoom button.on { color: var(--accent-ink); }
+.zoom svg.i { width: 13px; height: 13px; }
+.zoom #zPct { min-width: 50px; color: var(--muted); }
+
 #diagram { padding: 16px; min-height: 100%; display: grid; place-items: start center; }
-#diagram svg { max-width: none !important; height: auto; }
-#diagram.fit svg { max-width: 100% !important; height: auto !important; }
+#diagram svg { max-width: none !important; }
 #diagram .node { cursor: pointer; }
+#diagram .node .acc { pointer-events: none; }
+#diagram .pk-llm .acc { fill: var(--k-llm); }
+#diagram .pk-tool .acc { fill: var(--k-tool); }
+#diagram .pk-hitl .acc { fill: var(--k-hitl); }
+#diagram .pk-sub .acc { fill: var(--k-sub); }
+#diagram .pk-http .acc { fill: var(--k-http); }
+#diagram .pk-emb .acc { fill: var(--k-emb); }
+#diagram .node:hover .label-container, #diagram .node:hover rect, #diagram .node:hover polygon { filter: drop-shadow(0 2px 6px rgb(15 26 46 / .14)); }
+/* edges: always = solid grey, conditional = dashed, Command goto = thick magenta, subgraph call = dotted */
+#diagram path.lk-normal { stroke: var(--muted) !important; stroke-width: 1.5px !important; stroke-dasharray: none !important; }
+#diagram path.lk-conditional { stroke: var(--muted) !important; stroke-width: 1.5px !important; stroke-dasharray: 6 4 !important; }
+#diagram path.lk-command { stroke: var(--k-hitl) !important; stroke-width: 3px !important; stroke-dasharray: none !important; }
+#diagram path.lk-calls { stroke: var(--k-sub) !important; stroke-width: 1.25px !important; stroke-dasharray: 2 4 !important; }
+#diagram .edgeLabel .labelBkg { background: transparent !important; }
+#diagram .edgeLabel foreignObject { overflow: visible; }
+#diagram .edgeLabel span.edgeLabel { background: none !important; }
+#diagram .edgeLabel p { margin: 0 -6px; padding: 0 6px; background: var(--surface); color: var(--muted); border-radius: 4px; box-shadow: 0 0 0 1px var(--line); }
+#diagram .edgeLabel p:empty { display: none; }
+#diagram .edgeLabel.lk-command p { color: var(--k-hitl); box-shadow: 0 0 0 1px color-mix(in srgb, var(--k-hitl) 45%, transparent); font-weight: 650; }
+/* legend filter */
+#diagram svg .node, #diagram svg .lk { transition: opacity .18s; }
+#diagram svg.filtering .node:not(.on), #diagram svg.filtering .lk:not(.on) { opacity: .14; }
+#diagram svg.filtering path.lk.on { stroke-width: 2.5px !important; }
+#diagram svg.filtering path.lk-command.on { stroke-width: 3.5px !important; }
+.ntip { position: fixed; z-index: 60; max-width: 340px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 8px); box-shadow: 0 8px 28px rgb(15 26 46 / .16); font-size: 12px; display: grid; gap: 5px; pointer-events: none; }
+.ntip[hidden] { display: none; }
+.ntip .kcs { justify-content: flex-start; margin: 0; }
+.ntip .muted { color: var(--muted); font-size: 11.5px; }
+.ntip .warn-t { color: var(--warn); font-size: 11.5px; font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { #diagram svg .node, #diagram svg .lk, .legend .lg { transition: none; } }
 #diagram .node.sel rect, #diagram .node.sel polygon, #diagram .node.sel path { stroke: var(--accent) !important; stroke-width: 3px !important; }
 .diagram-error { color: var(--bad); padding: 20px; font-family: var(--mono); white-space: pre-wrap; }
 
@@ -322,16 +393,18 @@ td .mono { word-break: break-all; }
 </div>
 
 <!--__MERMAID__-->
+<div id="ntip" class="ntip" role="tooltip" hidden></div>
 <script>
 const M = /*__LGS_DATA__*/null;
 const BR = /*__BRIDGE__*/null;
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const icon = (n, cls = "i") => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const KIND = { llm: ["LLM", "llm"], tool: ["Tool", "tool"], http: ["HTTP", "http"], interrupt: ["HITL", "hitl"],
   subgraph: ["Graph", "sub"], dispatch: ["Dispatch", "route"], command: ["Goto", "route"], send: ["Send", "route"], embedding: ["Embed", "emb"] };
 const kchip = (k, n) => `<span class="chip k-${k}">${icon(KIND[k]?.[1] || "graph")}${KIND[k]?.[0] || k}${n != null ? ` <span class="num">${n}</span>` : ""}</span>`;
-const S = { tab: "map", graph: M.graphs[0]?.id, node: null, auditSeg: "sites", schema: null, zoomFit: true };
+const S = { tab: "map", graph: M.graphs[0]?.id, node: null, auditSeg: "sites", schema: null, zoom: null, flowFilter: null };
 const G = Object.fromEntries(M.graphs.map(g => [g.id, g]));
 const short = (id) => { const p = String(id).split("."); return p.length > 2 ? p.slice(-2).join(".") : id; };
 const displayName = (g) => {
@@ -463,8 +536,18 @@ $("#rootName").textContent = M.meta.root;
 $("#metaPill").innerHTML = `${icon("file")}<span class="mono">${esc((M.meta.git || "no git").replace("+dirty", "*"))}</span><span class="num">${esc((M.meta.generated_at || "").slice(5, 16).replace("T", " "))}</span>`;
 if (M.meta.static) {  // import failed: this map was read from source text only
   const sb = $("#staticBanner");
+  const err = String(M.meta.static.error || "").trim().split("\n").filter(Boolean);
+  const cause = err[err.length - 1] || "import failed";
   sb.hidden = false;
-  sb.innerHTML = `${icon("warn")}<span>정적 분석 모드: import 실패로 일부 정보(LLM 호출 추적 등)가 빠질 수 있어요</span><details><summary>원래 오류 보기</summary><pre>${esc(M.meta.static.error || "")}</pre></details>`;
+  sb.innerHTML = `<span class="bh">${icon("warn")}<b>정적 분석 모드</b> · 프로젝트를 import 하지 못해 소스 코드만 읽어 그린 지도예요. 노드의 LLM·Tool·HTTP 표시는 코드에서 추정한 값이라 빠지거나 틀릴 수 있어요.</span>
+    <span class="cause mono" title="import 실패 원인 (마지막 줄)">${esc(cause)}</span>
+    <span class="hint">${M.meta.static.retried ? "설정 값이 비어 있는 키를 가짜 값으로 채워 한 번 더 시도했지만 실패했어요. " : ""}고치려면: 프로젝트 <span class="mono">.env</span> 에 위 오류가 말하는 키를 넣거나, 빠진 패키지를 설치한 뒤 다시 분석하세요.</span>
+    <details><summary>전체 오류 보기</summary><pre>${esc(M.meta.static.error || "")}</pre></details>`;
+} else if ((M.meta.config_stub || []).length) {  // built after filling unset config keys with fakes
+  const sb = $("#staticBanner");
+  sb.hidden = false; sb.classList.add("info");
+  sb.innerHTML = `<span class="bh">${icon("check")}설정 값 ${M.meta.config_stub.length}개가 비어 있어 가짜 값으로 채워 import 했어요. 지도는 정상(라이브 분석)이고, 네트워크 호출은 막혀 있었어요.</span>
+    <details><summary>채운 키 이름 보기</summary><pre>${esc(M.meta.config_stub.join("\n"))}</pre></details>`;
 }
 const SRC = M.meta.source;  // set when built in GitHub Actions
 if (SRC) $("#metaPill").innerHTML = `${icon("file")}<a class="mono" href="${esc(SRC.url)}" target="_blank" rel="noopener" title="built from this commit">${esc(SRC.repo)} · ${esc(SRC.branch)} · ${esc(SRC.commit.slice(0, 7))}</a>`;
@@ -565,34 +648,51 @@ function mid(name) { return "n_" + String(name).replace(/[^A-Za-z0-9_]/g, "_"); 
 function evCounts(n) { const c = {}; (n.events || []).forEach(e => c[e.kind] = (c[e.kind] || 0) + 1); return c; }
 function mlabel(text) { return String(text).replace(/"/g, "#quot;"); }
 
+/* node kinds, in chip order: [count key(s), chip label, legend label] */
+const NK = [["llm", "LLM"], ["embedding", "EMB"], ["tool", "Tool"], ["http", "HTTP"], ["interrupt", "HITL"], ["subgraph", "Graph"]];
+function nodeKinds(n) {
+  const c = evCounts(n);
+  if (n.kind === "tools") c.tool = c.tool || 1;
+  if (n.kind === "subgraph") c.subgraph = c.subgraph || 1;
+  return c;
+}
+// one colour per node, matching the legend: HITL > LLM > Tool > Graph > HTTP/EMB > plain
+function primaryKind(c) { return c.interrupt ? "hitl" : c.llm ? "llm" : c.tool ? "tool" : c.subgraph ? "sub" : c.http ? "http" : c.embedding ? "emb" : "plain"; }
+const FLOW = { links: [], nodes: {} };  // filled by mermaidSource, read after render
+
 function mermaidSource(g) {
   const L = ["flowchart TD"];
-  const cls = [];
-  L.push(`  __start__(("start")):::term`, `  __end__(("end")):::term`);
+  const cls = [], styles = [];
+  FLOW.links = []; FLOW.nodes = {};
+  const link = (s, arrow, label, t, kind) => {
+    FLOW.links.push({ s, t, kind });
+    L.push(`  ${s} ${arrow}${label ? `|"${mlabel(label)}"|` : ""} ${t}`);
+  };
+  L.push(`  __start__(["start"]):::term`, `  __end__(["end"]):::term`);
   const linked = new Set();
   for (const n of g.nodes) {
-    const c = evCounts(n);
-    const tags = [];
-    if (c.llm) tags.push(`LLM ${c.llm}`);
-    if (c.embedding) tags.push(`EMB ${c.embedding}`);
-    if (c.tool) tags.push(`TOOL ${c.tool}`);
-    if (c.http) tags.push(`HTTP ${c.http}`);
-    if (c.interrupt) tags.push(`HITL`);
-    if (c.subgraph) tags.push(`GRAPH ${c.subgraph}`);
-    const label = mlabel(n.name) + (tags.length ? `<br/><span class='mt'>${tags.join(" · ")}</span>` : "");
+    const c = nodeKinds(n);
+    const chips = NK.filter(([k]) => c[k]).map(([k, lab]) => `<span class='kc kc-${k}'>${lab}${k === "interrupt" ? "" : ` ${c[k]}`}</span>`).join("");
+    const label = `<span class='nn'>${mlabel(n.name)}</span>` + (chips ? `<span class='kcs'>${chips}</span>` : "");
     const id = mid(n.name);
-    const shape = n.kind === "subgraph" ? [`[["`, `"]]`] : n.kind === "tools" ? [`{{"`, `"}}`] : n.kind === "opaque" ? [`[/"`, `"/]`] : [`["`, `"]`];
+    const pk = primaryKind(c);
+    FLOW.nodes[id] = { name: n.name, kinds: c, primary: pk };
+    // shapes: subgraph-calling = double border, HITL = rounded, ToolNode = hexagon, unresolved = slanted
+    const shape = n.kind === "subgraph" || c.subgraph ? [`[["`, `"]]`] : c.interrupt ? [`("`, `")`] : n.kind === "tools" ? [`{{"`, `"}}`] : n.kind === "opaque" ? [`[/"`, `"/]`] : [`["`, `"]`];
     L.push(`  ${id}${shape[0]}${label}${shape[1]}`);
-    cls.push(`  class ${id} ${c.interrupt ? "hitl" : c.llm ? "llm" : c.tool || n.kind === "tools" ? "tool" : n.kind === "subgraph" ? "sub" : "plain"}`);
+    cls.push(`  class ${id} ${pk}`);
     L.push(`  click ${id} lgsClick`);
     for (const e of n.events || []) {
       const target = e.extra && e.extra.graph;
       if (e.kind === "subgraph" && target && !linked.has(n.name + target)) {
         linked.add(n.name + target);
         const gid = "g_" + mid(target);
-        L.push(`  ${gid}[["${mlabel(displayName(G[target] || { name: target }))}"]]:::called`);
-        L.push(`  ${id} -. calls .-> ${gid}`);
-        L.push(`  click ${gid} lgsClick`);
+        if (!FLOW.nodes[gid]) {
+          FLOW.nodes[gid] = { name: target, kinds: { subgraph: 1 }, primary: "called" };
+          L.push(`  ${gid}[["<span class='nn'>${mlabel(displayName(G[target] || { name: target }))}</span><span class='kcs'><span class='kc kc-subgraph'>subgraph</span></span>"]]:::called`);
+          L.push(`  click ${gid} lgsClick`);
+        }
+        link(id, "-.->", "calls", gid, "calls");
       }
     }
   }
@@ -602,18 +702,25 @@ function mermaidSource(g) {
   for (const e of g.edges) {
     const k = `${e.source}>${e.target}>${e.kind}`;
     if (seen.has(k)) continue; seen.add(k);
-    const lab = e.label ? `|"${mlabel(e.label.length > 28 ? e.label.slice(0, 27) + "…" : e.label)}"|` : "";
-    const arrow = e.kind === "conditional" ? "-.->" : e.kind === "command" ? "==>" : "-->";
-    L.push(`  ${node(e.source)} ${arrow}${lab} ${node(e.target)}`);
+    const kind = e.kind === "conditional" ? "conditional" : e.kind === "command" ? "command" : "normal";
+    const lab = e.label ? (e.label.length > 28 ? e.label.slice(0, 27) + "…" : e.label) : "";
+    link(node(e.source), kind === "conditional" ? "-.->" : kind === "command" ? "==>" : "-->", lab, node(e.target), kind);
   }
   const css = getComputedStyle(root);
   const v = (n) => css.getPropertyValue(n).trim();
-  L.push(...cls);
-  L.push(`  classDef plain fill:${v("--surface")},stroke:${v("--line-2")},color:${v("--ink")}`);
-  L.push(`  classDef llm fill:${v("--k-llm-bg")},stroke:${v("--k-llm")},color:${v("--ink")}`);
-  L.push(`  classDef tool fill:${v("--k-tool-bg")},stroke:${v("--k-tool")},color:${v("--ink")}`);
-  L.push(`  classDef hitl fill:${v("--k-hitl-bg")},stroke:${v("--k-hitl")},stroke-width:2.5px,color:${v("--ink")}`);
-  L.push(`  classDef sub fill:${v("--k-sub-bg")},stroke:${v("--k-sub")},color:${v("--ink")}`);
+  FLOW.links.forEach((l, i) => {
+    if (l.kind === "command") styles.push(`  linkStyle ${i} stroke:${v("--k-hitl")},stroke-width:3px`);
+    else if (l.kind === "calls") styles.push(`  linkStyle ${i} stroke:${v("--k-sub")},stroke-width:1.25px`);
+  });
+  L.push(...cls, ...styles);
+  const box = (name, fill, stroke, extra = "") => L.push(`  classDef ${name} fill:${fill},stroke:${stroke},stroke-width:1.25px,color:${v("--ink")}${extra}`);
+  box("plain", v("--surface"), v("--line-2"));
+  box("llm", v("--k-llm-bg"), v("--k-llm"));
+  box("tool", v("--k-tool-bg"), v("--k-tool"));
+  box("http", v("--surface"), v("--k-http"));
+  box("emb", v("--surface"), v("--k-emb"));
+  box("hitl", v("--k-hitl-bg"), v("--k-hitl"), ",stroke-width:2.5px");
+  box("sub", v("--k-sub-bg"), v("--k-sub"), ",stroke-width:2px");
   L.push(`  classDef called fill:${v("--surface-2")},stroke:${v("--k-sub")},stroke-dasharray:4 3,color:${v("--muted")}`);
   L.push(`  classDef term fill:${v("--surface-2")},stroke:${v("--line-2")},color:${v("--muted")}`);
   L.push(`  classDef bad fill:${v("--bad-bg")},stroke:${v("--bad")},color:${v("--bad")}`);
@@ -657,6 +764,18 @@ function markSelected() {
   });
 }
 
+/* legend: edge kinds + node kinds, each a filter button with its count */
+function legendItems(g) {
+  const nodes = g.nodes.map(nodeKinds);
+  const edges = {}; g.edges.forEach(e => { const k = e.kind === "conditional" ? "conditional" : e.kind === "command" ? "command" : "normal"; edges[k] = (edges[k] || 0) + 1; });
+  const out = [
+    ["e:normal", `<i></i>always`, edges.normal || 0, "edges"],
+    ["e:conditional", `<i class="dash"></i>conditional`, edges.conditional || 0, "edges"],
+    ["e:command", `<i class="thick"></i>Command goto`, edges.command || 0, "edges"],
+  ];
+  for (const [k, lab] of NK) out.push([`n:${k}`, `<span class="kc kc-${k}">${k === "interrupt" ? "HITL" : lab}</span>`, nodes.filter(c => c[k]).length, "nodes"]);
+  return out.filter(([id, , n]) => n || id === "e:normal");
+}
 function renderMap() {
   const g = G[S.graph] || M.graphs[0];
   const llm = count(g, "llm"), tools = count(g, "tool"), http = count(g, "http"), hitl = count(g, "interrupt"), sub = count(g, "subgraph");
@@ -664,26 +783,32 @@ function renderMap() {
   const built = g.built_at ? `<span>built at ${loc(g.built_at.file, g.built_at.line)}${g.built_at.inferred ? ` <span class="chip" title="Compiled before the recorder was installed; located from the file that defines its nodes">inferred</span>` : ""}</span>` : "";
   const schema = g.state_schema ? `<span>state <button class="loc" data-goto='${JSON.stringify({ tab: "state", schema: g.state_schema })}'>${esc(M.schemas[g.state_schema]?.name)}</button></span>` : "";
   const kindChip = { main: `<span class="chip acc">entry graph</span>`, subgraph: `<span class="chip">subgraph node</span>`, hidden: `<span class="chip">invoked inside a node</span>`, orphan: `<span class="chip warn">${icon("warn")}not linked</span>` }[g.kind] || "";
+  if (S.flowFilter && !legendItems(g).some(([id]) => id === S.flowFilter)) S.flowFilter = null;
   $("#v-map").innerHTML = `
     <div class="head"><div style="min-width:0"><h1>${esc(displayName(g))}</h1><p>${kindChip}${built}${schema}${parent}</p></div>
-      <div class="head-actions">${askBtn(refGraph(g))}<button class="btn" id="focusBtn" title="Hide both sidebars (${esc(KEYS.both)})">${icon("fit")}Focus map <span class="kbd">${esc(KEYS.both)}</span></button><button class="btn" id="fitBtn">${icon("fit")}${S.zoomFit ? "Actual size" : "Fit to panel"}</button><button class="btn" id="mmdBtn">${icon("file")}Copy Mermaid</button></div></div>
+      <div class="head-actions">${askBtn(refGraph(g))}<button class="btn" id="focusBtn" title="Hide both sidebars (${esc(KEYS.both)})">${icon("fit")}Focus map <span class="kbd">${esc(KEYS.both)}</span></button><button class="btn" id="mmdBtn">${icon("file")}Copy Mermaid</button></div></div>
     <div class="kpis">
       ${kpi("Nodes", g.nodes.length, "graph", "--k-sub")}${kpi("LLM calls", llm, "llm", "--k-llm")}${kpi("Tool calls", tools, "tool", "--k-tool")}
       ${kpi("HTTP endpoints", http, "http", "--k-http")}${kpi("Human-in-the-loop", hitl, "hitl", "--k-hitl")}${kpi("Graph calls", sub, "sub", "--k-sub")}
     </div>
     ${(g.notes || []).length ? `<p class="callout warn">${icon("warn")}${g.notes.map(esc).join(" · ")}</p>` : ""}
     <div class="grid">
-      <div class="panel"><div class="panel-h">${icon("graph")}<h2>Flow</h2>
-        <div class="act legend"><span><i></i>always</span><span><i class="dash"></i>conditional</span><span><i class="thick"></i>Command goto</span>
-        ${kchip("llm")}${kchip("tool")}${kchip("interrupt")}
-        <button class="icon-btn" title="Toggle node panel (${esc(KEYS.detail)})" aria-label="Toggle node panel" onclick="toggleDetail()"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button></div></div>
-        <div class="scroll"><div id="diagram" class="${S.zoomFit ? "fit" : ""}"></div></div></div>
+      <div class="panel"><div class="panel-h">${icon("graph")}<h2>Flow</h2><span class="muted hint-sm">click a kind to highlight it</span>
+        <div class="act"><button class="icon-btn" title="Toggle node panel (${esc(KEYS.detail)})" aria-label="Toggle node panel" onclick="toggleDetail()"><svg class="i" style="transform:scaleX(-1)"><use href="#i-side"/></svg></button></div></div>
+        <div class="legend" role="toolbar" aria-label="Highlight by kind">${legendItems(g).map(([id, lab, n, what]) =>
+          `<button class="lg ${id[0]}" data-f="${id}" aria-pressed="${S.flowFilter === id}" title="Highlight ${n} ${what}">${lab}<b class="num">${n}</b></button>`).join("")}</div>
+        <div class="flowbox"><div class="scroll" id="flowScroll"><div id="diagram"></div></div>
+          <div class="zoom" role="group" aria-label="Zoom"><button id="zOut" title="Zoom out (⌘ + wheel)" aria-label="Zoom out">−</button><button id="zPct" title="Fit to panel" class="num">100%</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button><button id="zFit" title="Fit to panel">${icon("fit")}Fit</button></div></div></div>
       <div class="panel"><div class="panel-h" id="detailHead">${icon("read")}<h2>Node</h2></div><div class="scroll" id="detail"></div></div>
     </div>`;
-  $("#fitBtn").onclick = () => { S.zoomFit = !S.zoomFit; renderMap(); };
   $("#focusBtn").onclick = toggleBoth;
   const src = mermaidSource(g);
   $("#mmdBtn").onclick = () => { navigator.clipboard?.writeText(src); toast("Mermaid source copied"); };
+  $("#v-map .legend").onclick = (e) => { $("#ntip").hidden = true; const b = e.target.closest("[data-f]"); if (!b) return; S.flowFilter = S.flowFilter === b.dataset.f ? null : b.dataset.f; $$("#v-map .lg").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === S.flowFilter)); applyFilter(); };
+  $("#zIn").onclick = () => setZoom((S.zoom || FLOW.scale) * 1.2);
+  $("#zOut").onclick = () => setZoom((S.zoom || FLOW.scale) / 1.2);
+  $("#zFit").onclick = $("#zPct").onclick = () => setZoom(null);
+  $("#flowScroll").addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom((S.zoom || FLOW.scale) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
   applyPanels();
   drawDiagram(src);
   renderDetail();
@@ -691,6 +816,101 @@ function renderMap() {
 function kpi(lab, val, ic, color) {
   return `<div class="kpi"><span class="lab">${lab}</span><span class="val num">${val}</span><span class="ico" style="background:var(${color}-bg, var(--surface-2));color:var(${color})">${icon(ic)}</span></div>`;
 }
+/* zoom: null = fit the panel width (re-fit on resize); a number = the user's zoom */
+function setZoom(z) {
+  const el = $("#diagram"), svg = el?.querySelector("svg");
+  if (!svg || !FLOW.w) return;
+  const box = $("#flowScroll");
+  const fit = Math.min(1, (box.clientWidth - 32) / FLOW.w, Math.max((box.clientHeight - 32) / FLOW.h, 0.8));  // tall flows scroll a little rather than shrink
+  S.zoom = z == null ? null : Math.max(0.2, Math.min(2.5, z));
+  const s = S.zoom ?? Math.max(0.6, fit);  // ponytail: below 60% names get unreadable; scroll instead
+  FLOW.scale = s;
+  svg.style.width = `${FLOW.w * s}px`; svg.style.height = `${FLOW.h * s}px`;
+  $("#zPct").textContent = `${Math.round(s * 100)}%`;
+  $("#zFit").classList.toggle("on", S.zoom == null);
+}
+new ResizeObserver(() => { if (S.tab === "map" && S.zoom == null) setZoom(null); }).observe(document.body);
+
+/* after Mermaid: tag every edge and node with its kind so CSS and the legend filter can address them */
+function decorateFlow(svg) {
+  const ns = "http://www.w3.org/2000/svg";
+  const paths = [...svg.querySelectorAll(".edgePaths path")], labels = [...svg.querySelectorAll(".edgeLabels > .edgeLabel")];
+  const defs = svg.querySelector("defs") || svg.insertBefore(document.createElementNS(ns, "defs"), svg.firstChild);
+  const css = getComputedStyle(root), v = (n) => css.getPropertyValue(n).trim();
+  const marker = (id, color) => {  // one crisp arrowhead per edge kind, in the edge's own colour
+    const m = document.createElementNS(ns, "marker");
+    Object.entries({ id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" }).forEach(([k, x]) => m.setAttribute(k, x));
+    m.innerHTML = `<path d="M0,0 L10,5 L0,10 z" fill="${color}"/>`;
+    defs.appendChild(m); return `url(#${id})`;
+  };
+  const sid = svg.id;
+  const heads = { normal: marker(`${sid}-ah-n`, v("--muted")), conditional: marker(`${sid}-ah-c`, v("--muted")), command: marker(`${sid}-ah-x`, v("--k-hitl")), calls: marker(`${sid}-ah-s`, v("--k-sub")) };
+  FLOW.links.forEach((l, i) => {
+    const p = paths[i];
+    if (p) { p.classList.add("lk", `lk-${l.kind}`); p.dataset.s = l.s; p.dataset.t = l.t; if (p.getAttribute("marker-end")) p.setAttribute("marker-end", heads[l.kind]); }
+    const lb = labels[i];
+    if (lb) { lb.classList.add("lk", `lk-${l.kind}`); lb.dataset.s = l.s; lb.dataset.t = l.t; if (!lb.textContent.trim()) lb.style.display = "none"; }
+  });
+  svg.querySelectorAll(".node").forEach(el => {
+    const id = nodeId(el);
+    const info = FLOW.nodes[id];
+    if (!info) return;
+    el.dataset.nid = id;
+    el.classList.add(`pk-${info.primary}`);
+    // left accent bar in the node's primary colour (rect-like shapes)
+    const shape = el.querySelector(":scope > rect.label-container");  // plain/rounded boxes only; other shapes carry their own outline
+    if (shape && info.primary !== "plain" && info.primary !== "called" && shape.getBBox().width > 20) {
+      const b = shape.getBBox();
+      const bar = document.createElementNS(ns, "rect");
+      Object.entries({ x: b.x + 1, y: b.y + 1, width: 4, height: Math.max(0, b.height - 2), rx: 1.5, class: "acc" }).forEach(([k, x]) => bar.setAttribute(k, x));
+      shape.after(bar);
+    }
+  });
+}
+function nodeId(el) { return (el.id || "").replace(/^.*?-flowchart-/, "").replace(/-\d+$/, ""); }
+
+/* legend filter: matching nodes/edges stay, the rest dims */
+function applyFilter() {
+  const svg = $("#diagram svg");
+  if (!svg) return;
+  const f = S.flowFilter;
+  svg.classList.toggle("filtering", !!f);
+  if (!f) { svg.querySelectorAll(".on").forEach(x => x.classList.remove("on")); return; }
+  const [type, k] = f.split(":");
+  const hit = new Set();
+  if (type === "n") Object.entries(FLOW.nodes).forEach(([id, n]) => { if (n.kinds[k]) hit.add(id); });
+  svg.querySelectorAll(".lk").forEach(x => {
+    const on = type === "e" ? x.classList.contains(`lk-${k}`) : hit.has(x.dataset.s) && hit.has(x.dataset.t);
+    x.classList.toggle("on", on);
+    if (on && type === "e") { hit.add(x.dataset.s); hit.add(x.dataset.t); }
+  });
+  svg.querySelectorAll(".node").forEach(el => el.classList.toggle("on", hit.has(el.dataset.nid)));
+}
+
+/* hover card: what the node does, without opening it */
+function nodeTip(el, ev) {
+  const tip = $("#ntip");
+  const info = el && FLOW.nodes[el.dataset.nid];
+  if (!info) { tip.hidden = true; return; }
+  const n = (G[S.graph]?.nodes || []).find(x => x.name === info.name);
+  const c = info.kinds;
+  const parts = NK.filter(([k]) => c[k]).map(([k, lab]) => `<span class="kc kc-${k}">${lab}${k === "interrupt" ? "" : ` ${c[k]}`}</span>`).join("");
+  const outs = (G[S.graph]?.edges || []).filter(e => e.source === info.name);
+  const fn = n?.func;
+  const isStatic = (n?.events || []).some(e => e.extra?.static);
+  tip.innerHTML = `<b class="mono">${esc(info.name)}</b>${parts ? `<div class="kcs">${parts}</div>` : `<div class="muted">no model, tool or HTTP calls${n ? "" : ""}</div>`}
+    ${fn ? `<div class="muted mono">${esc(fn.qualname)} · ${esc(fn.file)}:${fn.line}</div>` : ""}
+    ${n ? `<div class="muted">reads ${n.reads.length} · writes ${n.writes.length} · ${outs.length} outgoing${outs.some(e => e.kind === "conditional") ? " (branches)" : ""}</div>` : info.primary === "called" ? `<div class="muted">graph invoked from inside a node — click to open it</div>` : ""}
+    ${isStatic ? `<div class="warn-t">calls guessed from source (static mode)</div>` : ""}
+    <div class="muted">click for details</div>`;
+  tip.hidden = false;
+  const r = tip.getBoundingClientRect(), pad = 14;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - pad;
+  if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - pad;
+  tip.style.left = `${x}px`; tip.style.top = `${y}px`;
+}
+
 async function drawDiagram(src) {
   const el = $("#diagram");
   if (!window.mermaid) { el.innerHTML = `<div class="diagram-error">Mermaid could not load (offline?). Re-run with --mermaid-js path/to/mermaid.min.js\n\n${esc(src)}</div>`; return; }
@@ -698,27 +918,27 @@ async function drawDiagram(src) {
   mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: "base",
     themeVariables: { fontFamily: getComputedStyle(document.body).fontFamily, fontSize: "13px",
       lineColor: v("--muted"), primaryTextColor: v("--ink"), edgeLabelBackground: v("--surface") },
-    flowchart: { htmlLabels: true, curve: "basis", nodeSpacing: 30, rankSpacing: 46, padding: 10, useMaxWidth: false } });
+    flowchart: { htmlLabels: true, curve: "basis", nodeSpacing: 44, rankSpacing: 58, padding: 12, wrappingWidth: 260, useMaxWidth: false } });
   try {
     const { svg, bindFunctions } = await mermaid.render("mm" + (++mmSeq), src);
     el.innerHTML = svg; bindFunctions?.(el);
-    const style = document.createElement("style");
-    style.textContent = `.mt{font-size:11px;font-weight:700;opacity:.8;letter-spacing:.01em}`;
     const svgEl = el.querySelector("svg");
-    svgEl?.appendChild(style);
-    // Fit only while text stays legible; big graphs fall back to actual size + box scroll.
-    if (svgEl && S.zoomFit) {
-      const natural = svgEl.viewBox?.baseVal?.width || svgEl.getBBox().width;
-      const room = el.clientWidth - 32;
-      if (natural && room / natural < 0.7) { el.classList.remove("fit"); S.autoActual = true; $("#fitBtn").innerHTML = `${icon("fit")}Fit to panel`; S.zoomFit = false; }
-    }
+    const vb = svgEl.viewBox.baseVal;
+    FLOW.w = vb?.width || svgEl.getBBox().width; FLOW.h = vb?.height || svgEl.getBBox().height;
+    svgEl.removeAttribute("width"); svgEl.removeAttribute("height");
+    svgEl.style.maxWidth = "none";
+    decorateFlow(svgEl);
+    setZoom(S.zoom);
+    applyFilter();
     markSelected();
-    // At actual size a wide graph is mostly off-screen: bring the selected node, or the
-    // start of the flow, into view instead of leaving the top-left corner (often empty).
-    const focus = (S.node && el.querySelector(".node.sel")) || el.querySelector('[id*="-__start__-"]');
-    if (focus && !el.classList.contains("fit")) {
-      focus.scrollIntoView({ block: S.node ? "center" : "start", inline: "center" });
-    }
+    svgEl.addEventListener("mousemove", (e) => nodeTip(e.target.closest(".node"), e));
+    svgEl.addEventListener("mouseleave", () => { $("#ntip").hidden = true; });
+    $("#flowScroll").addEventListener("scroll", () => { $("#ntip").hidden = true; }, { passive: true });
+    // scaled below the panel width (huge graph): start the view at the top of the flow, centred
+    const box = $("#flowScroll");
+    const focus = S.node && el.querySelector(".node.sel");
+    if (focus) focus.scrollIntoView({ block: "center", inline: "center" });
+    else box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
   } catch (err) { el.innerHTML = `<div class="diagram-error">${esc(err.message || err)}\n\n${esc(src)}</div>`; }
 }
 
@@ -896,7 +1116,7 @@ function renderAudit() {
   const yes = `<span class="chip ok">${icon("check")}reached</span>`;
   if (S.auditSeg === "sites") table = `<thead><tr><th>Status</th><th>Call</th><th>In function</th><th>Site</th><th>Module</th></tr></thead><tbody>${a.invoke_sites.map(s => `<tr>
       <td>${s.reached ? yes : s.llm_like ? `<span class="chip bad">${icon("warn")}not reached · model-like</span>` : `<span class="chip warn">not reached</span>`}</td>
-      <td class="mono">${esc(s.call)}</td><td class="mono muted">${esc(s.function)}</td><td>${loc(s.file, s.line)}</td><td>${s.imported ? `<span class="chip">imported</span>` : `<span class="chip warn">never imported</span>`}</td></tr>`).join("")}</tbody>`;
+      <td class="mono">${esc(s.call)}</td><td class="mono muted">${esc(s.function)}</td><td>${loc(s.file, s.line)}</td><td>${s.imported ? `<span class="chip">imported</span>` : M.meta.static ? `<span class="chip warn" title="이 지도는 import 가 실패해 정적 분석으로 만들어졌어요. 그래서 어떤 모듈도 import 되지 않았어요.">가져오기 실패(정적 분석)</span>` : `<span class="chip warn">never imported</span>`}</td></tr>`).join("")}</tbody>`;
   if (S.auditSeg === "graphs") table = `<thead><tr><th>Status</th><th>StateGraph(...) at</th></tr></thead><tbody>${a.graph_sites.map(s => `<tr>
       <td>${s.mapped ? `<span class="chip ok">${icon("check")}mapped</span>` : `<span class="chip warn">${icon("warn")}${esc(s.status)}</span>`}</td><td>${loc(s.file, s.line)}</td></tr>`).join("")}</tbody>`;
   if (S.auditSeg === "unresolved") table = `<thead><tr><th>Where</th><th>Reason</th><th>Expression</th><th>Site</th></tr></thead><tbody>${a.unresolved.map(u => `<tr>
