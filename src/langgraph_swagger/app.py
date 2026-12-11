@@ -23,6 +23,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -36,7 +37,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from langgraph_swagger import codeview, gitsync, presence
+from langgraph_swagger import codeview, gitsync, presence, pyver
 from langgraph_swagger.cli import STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
@@ -57,6 +58,7 @@ LOG_LINES = 3000
 POLL_SECONDS = 2.0
 DEBOUNCE_SECONDS = 1.5
 STALL_SECONDS = 10.0
+SYNC_TIMEOUT = float(os.environ.get("LGS_SYNC_TIMEOUT", "600"))  # uv sync 최대 시간
 REMOTE_POLL_SECONDS = float(os.environ.get("LGS_REMOTE_POLL", "300"))  # 새 커밋 확인 주기
 SOURCE = os.environ.get("LGS_SOURCE", "git+https://github.com/WontaeKim89/langgraph-swagger@v1")
 LATEST_URL = "https://api.github.com/repos/WontaeKim89/langgraph-swagger/releases/latest"
@@ -229,8 +231,10 @@ class Job:
         title: str = "",
         mode: str = "",
         env: dict | None = None,
+        timeout: float | None = None,
     ) -> None:
         self.kind, self.path, self.cmd, self.mode = kind, path, cmd, mode
+        self.timed_out = False
         self.log: list[str] = [f"$ {title or ' '.join(cmd)}"]
         self.code: int | None = None
         self.started = time.time()
@@ -263,6 +267,17 @@ class Job:
                 on_done(self)
             return
         threading.Thread(target=self._pump, args=(on_done,), daemon=True).start()
+        if timeout:
+            timer = threading.Timer(timeout, self._expire)
+            timer.daemon = True
+            timer.start()
+
+    def _expire(self) -> None:
+        """Too long (e.g. uv compiling a package from source): kill it; on_done still runs."""
+        if self.running:
+            self.timed_out = True
+            self.log.append(f"lgs: {round(time.time() - self.started)}초가 지나 중단했어요")
+            self._kill()
 
     def _pump(self, on_done) -> None:
         assert self.proc and self.proc.stdout
@@ -299,6 +314,9 @@ class Job:
 
     def cancel(self) -> None:
         self.cancelled = True
+        self._kill()
+
+    def _kill(self) -> None:
         if self.proc and self.code is None:
             try:
                 if os.name == "nt":
@@ -348,7 +366,53 @@ class Job:
             "elapsed": round((time.time() - self.started) if self.running else self.seconds, 1),
             "url": _last_url(self.log) if self.kind in ("publish", "login") else None,
             "device_code": _device_code(self.log) if self.kind == "login" else None,
+            "building": _building(self.log) if self.kind == "sync" and self.running else [],
         }
+
+
+_BUILDING = re.compile(r"^\s*(Building|Built) ([\w.-]+)==")
+_NO_WHEEL = re.compile(r"Distribution `([\w.-]+)==[^`]*` can't be installed")
+
+
+def _building(lines: list[str]) -> list[str]:
+    """Packages uv is compiling from source right now (registry ones, not the project)."""
+    now: list[str] = []
+    for line in lines:
+        m = _BUILDING.match(line)
+        if m and m[1] == "Building" and m[2] not in now:
+            now.append(m[2])
+        elif m and m[2] in now:
+            now.remove(m[2])
+    return now
+
+
+def _needs_build(lines: list[str]) -> list[str]:
+    """Every package that had no wheel for the chosen Python, in the order uv met them."""
+    out: list[str] = []
+    for line in lines:
+        m = _BUILDING.match(line) or _NO_WHEEL.search(line)
+        name = m and m[m.lastindex]
+        if name and name not in out:
+            out.append(name)
+    return out
+
+
+def sync_command(uv: str, root: Path, python: str | None) -> list[str] | None:
+    """Install a project's environment with ``python`` (None: whatever ``.venv`` has).
+
+    Wheels only first (``--no-build``) so nothing compiles silently; when that fails
+    the log names the packages without a wheel, and a second run allows builds.
+    """
+    q, py = shlex.quote(uv), f" --python {shlex.quote(python)}" if python else ""
+    if (root / "pyproject.toml").exists():
+        first, second = f"{q} sync{py} --no-build", f"{q} sync{py}"
+    elif (root / "requirements.txt").exists():
+        pip = f"{q} pip install -p .venv -r requirements.txt"
+        first, second = f"{q} venv .venv --clear{py} && {pip} --only-binary :all:", pip
+    else:
+        return None
+    say = "echo 'lgs: wheel 만으로는 설치할 수 없어요 — 소스 빌드를 허용하고 다시 설치해요'"
+    return ["/bin/sh", "-c", f"{{ {first}; }} || {{ {say}; {second}; }}"]
 
 
 def _last_url(lines: list[str]) -> str | None:
@@ -501,6 +565,8 @@ class App:
             "py_version": _py_version(py),
             "has_pyproject": (root / "pyproject.toml").exists(),
             "has_requirements": (root / "requirements.txt").exists(),
+            # what "uv 로 환경 만들기" would install with (no env yet)
+            "py_plan": pyver.choose(root) if exists and source == "none" else None,
         }
 
     def view(self, e: dict) -> dict:
@@ -532,6 +598,7 @@ class App:
                 "candidates": self.cands.get(self.current or "", []),
                 "blocked": self.blocked,
                 "gh": bool(gitsync.gh_path()),
+                "sync_timeout": SYNC_TIMEOUT,
             }
 
     # ---- actions
@@ -707,32 +774,68 @@ class App:
             self._probe(path, "build", python=python or None)
         return {"ok": True}
 
-    def sync(self, path: str) -> dict:
-        uv = _uv()
-        if not uv:
+    def sync(self, path: str, python: str | None = None) -> dict:
+        if not _uv():
             return {"error": "uv 가 설치돼 있지 않아요."}
-        info = self.info.get(path) or {}
-        if info.get("has_pyproject"):
-            cmd = [uv, "sync"]
-        elif info.get("has_requirements"):
-            sh = f'"{uv}" venv .venv && "{uv}" pip install -p .venv -r requirements.txt'
-            cmd = ["/bin/sh", "-c", sh]
-        else:
-            return {"error": "pyproject.toml 도 requirements.txt 도 없어 설치할 수 없어요."}
+        if python is not None and not re.fullmatch(r"[\w.+-]{1,32}", python):
+            return {"error": f"Python 버전이 올바르지 않아요: {python}"}
         with self.lock:
             busy = self._free_for(path)
             if busy:
                 return {"error": busy}
-            self.job = Job("sync", path, cmd, path, on_done=self._synced)
+            return self._start_sync(path, python)
+
+    def _start_sync(self, path: str, python: str | None = None) -> dict:
+        """Lock held. Picks the Python on purpose when this app makes the environment."""
+        root, e = Path(path), self.entry(path)
+        if python:  # 다른 Python 버전으로 다시
+            auto = pyver.choose(root)
+            alts = [v for v in [auto["version"], *auto["alts"]] if v != python][:2]
+            choice: dict | None = {"version": python, "why": "직접 고른 버전", "alts": alts}
+        elif (root / ".venv").exists() and not e.get("py_choice"):
+            choice = None  # the user's own .venv: keep its Python
+        else:
+            choice = pyver.choose(root)
+        cmd = sync_command(_uv() or "uv", root, choice and choice["version"])
+        if not cmd:
+            return {"error": "pyproject.toml 도 requirements.txt 도 없어 설치할 수 없어요."}
+        e["py_choice"] = choice
+        e.pop("error", None)
+        self.save()
+        how = "sync" if (root / "pyproject.toml").exists() else "pip install -r requirements.txt"
+        title = f"uv {how}" + (f" --python {choice['version']}" if choice else "")
+        title += "  (wheel 만 먼저, 안 되면 소스 빌드 허용)"
+        self.job = Job(
+            "sync", path, cmd, path, on_done=self._synced, title=title, timeout=SYNC_TIMEOUT
+        )
         return {"ok": True}
 
     def _synced(self, job: Job) -> None:
-        if job.code == 0:
-            with self.lock:
-                e = self.entry(job.path)
-                e.pop("error", None)
-                first = e.get("source") == "remote" and not e.get("remote")  # a fresh clone
-            threading.Timer(0.2, self.refresh if first else self.build, args=(job.path,)).start()
+        with self.lock:
+            e = self.entry(job.path)
+            if job.code != 0:
+                choice = e.get("py_choice") or {}
+                py = choice.get("version")
+                t = SYNC_TIMEOUT
+                limit = f"{round(t / 60)}분" if t >= 120 else f"{round(t)}초"
+                e["error"] = {
+                    "kind": "sync_failed",
+                    "message": f"환경 설치가 {limit} 안에 끝나지 않아 멈췄어요"
+                    if job.timed_out
+                    else "환경 설치(uv sync)가 실패했어요",
+                    "timeout": job.timed_out,
+                    "python": py,
+                    "alts": choice.get("alts") or [v for v in pyver.ORDER[:3] if v != py][:2],
+                    "builds": _needs_build(job.log),
+                    "traceback": "\n".join([ln for ln in job.log[1:] if ln.strip()][-40:]),
+                }
+                self.save()
+                self.check(job.path)
+                return
+            e.pop("error", None)
+            self.save()
+            first = e.get("source") == "remote" and not e.get("remote")  # a fresh clone
+        threading.Timer(0.2, self.refresh if first else self.build, args=(job.path,)).start()
 
     # ---- open a repo by URL: ls-remote -> branch -> shallow clone -> check -> sync -> map
     def clone(self, url: str, branch: str) -> dict:
@@ -805,19 +908,7 @@ class App:
                 }
                 self._drop_clone(job.path, blocked)
                 return
-            root, uv = Path(job.path), _uv()
-            cmd = None
-            if uv and (root / "pyproject.toml").exists():
-                cmd = [uv, "sync"]
-            elif uv and (root / "requirements.txt").exists():
-                cmd = [
-                    "/bin/sh",
-                    "-c",
-                    f'"{uv}" venv .venv && "{uv}" pip install -p .venv -r requirements.txt',
-                ]
-            if cmd:
-                self.job = Job("sync", job.path, cmd, job.path, on_done=self._synced)
-            else:
+            if not (_uv() and self._start_sync(job.path).get("ok")):
                 self._fetch(job.path)
 
     def clone_local(self, path: str, dest_parent: str) -> dict:
@@ -1357,7 +1448,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif route == "/api/options":
             self._json(app.set_options(path, body.get("python"), body.get("target")))
         elif route == "/api/sync":
-            self._json(app.sync(path))
+            py = body.get("python")
+            self._json(app.sync(path, str(py) if py else None))
         elif route == "/api/publish":
             self._json(app.publish(path))
         elif route == "/api/forget":

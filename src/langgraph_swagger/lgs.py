@@ -26,6 +26,7 @@ import webbrowser
 from pathlib import Path
 
 from langgraph_swagger.cli import COMMANDS, STATE_DIR, build_command, main
+from langgraph_swagger.pyver import choose
 
 SKIP_DIRS = {"tests", "test", "scripts", "node_modules", "site-packages", "build", "dist"}
 DEFAULT_EXCLUDES = ["tests", "scripts", ".venv", "venv"]
@@ -318,7 +319,8 @@ def project_python(root: Path, remembered: str | None) -> list[str]:
         if exe.exists():
             return [str(exe)]
     if (root / "uv.lock").exists() and shutil.which("uv"):
-        return ["uv", "run", "--project", str(root), "python"]
+        # no .venv yet: uv run creates one; pin its Python (uv's newest may lack wheels)
+        return ["uv", "run", "--project", str(root), "--python", choose(root)["version"], "python"]
     return [sys.executable]
 
 

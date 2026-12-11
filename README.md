@@ -69,7 +69,17 @@ What the app does:
 
 ![Open a remote repo: the address is checked with git ls-remote, then pick the branch](assets/app-remote-open.png)
 - **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv 로 환경 만들기** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the traceback with the failing line in red.
+
+![Import error: the traceback with the failing line in red, rebuild or switch graph and Python](assets/app-import-error.png)
+
+- **Picks the Python on purpose when it makes the environment.** Left alone, `uv` takes the newest Python on the machine, and on a fresh machine that can be a release so new that packages like `grpcio` have no wheels yet, so uv compiles them from source for 10+ minutes. When the app creates `.venv` (a repo opened by URL, or **uv 로 환경 만들기**) it uses the project's `.python-version` if there is one, otherwise the version its `requires-python` allows with the broadest wheel coverage: 3.12 first, then 3.13 and 3.11, and newer ones only when the project requires them. It runs `uv sync --python <version>` (uv downloads that Python if it is missing), first with `--no-build` so nothing compiles silently; if a package has no wheel the log names it and a second run allows the build. While uv compiles, the screen says which package and offers **Python 3.x 로 다시**; after 10 minutes (`LGS_SYNC_TIMEOUT` seconds) the install stops with an error card that offers the other versions. The project card shows the version and, on hover, why it was chosen. A `.venv` you already have is never touched.
+
+![uv is compiling grpcio for the pinned Python: the app says so and offers other versions](assets/app-python.png)
+
 - **Tells you when reading files stops.** All file work runs in a separate process. If a step makes no progress for 10 seconds (typically a project in an iCloud-synced Desktop or Documents folder whose files are not downloaded yet), it says so, names the file it is stuck on, and offers retry or cancel. Cancel stops that process.
+
+![File reading stopped: the file it is stuck on, with retry, cancel or keep waiting](assets/app-stalled.png)
+
 - **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
 - **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)) in a side panel with the live log and ends with the Pages URL to copy. It needs `gh` logged in.
 - **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it.
@@ -137,7 +147,7 @@ lgs publish    # done: the team URL is live, printed and opened (see below)
 `lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
 
 - **Finds the graph without importing anything.** It reads `langgraph.json` if there is one, otherwise it looks for `X = builder.compile()` at module level and functions with no required arguments that return a compiled graph or a `StateGraph`. Names like `create_*graph`, `build_graph`, `get_graph` win, then the graph with the most nodes. The other candidates are printed; pick one with `lgs app.graph:build_graph`.
-- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run` when there is a `uv.lock`, and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
+- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run --python <version>` when there is a `uv.lock` (the version is picked as in the app: `.python-version`, else 3.12 or the closest one `requires-python` allows), and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
 - **Maps your HTTP entry point** when exactly one FastAPI app (or router) file imports the graph module (`--import` is added for you).
 - **Remembers the choice** in `.langgraph-swagger/build.json`, so the next `lgs` rebuilds the same graph. Pass a target again to change it.
 - Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
