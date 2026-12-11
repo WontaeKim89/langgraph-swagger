@@ -159,11 +159,110 @@ def block_network() -> None:
     socket.getaddrinfo = getaddrinfo
 
 
+STUB_ENV = "LGS_CONFIG_STUB"  # set on the build's second attempt
+CONFIG_WORDS = (
+    "KEY",
+    "SECRET",
+    "TOKEN",
+    "PASSWORD",
+    "URL",
+    "URI",
+    "ENDPOINT",
+    "HOST",
+    "BASE",
+    "NAME",
+    "MODEL",
+    "DEPLOYMENT",
+    "VERSION",
+    "ID",
+    "REGION",
+    "PATH",
+    "DSN",
+)
+stubbed: list[str] = []
+
+
+def _stub_value(key: str) -> str | None:
+    """Fake value for an unset config-looking key, None for anything else (flags like
+    ``DEBUG`` or ``ENABLE_X`` keep their defaults, so the graph's shape does not change)."""
+    if not _from_project():
+        return None  # libraries (SDKs, zoneinfo, ...) see the real environment
+    k = key.upper().replace("-", "_")
+    words = set(k.split("_"))
+    if not any(w in words or k.endswith(w) for w in CONFIG_WORDS):
+        return None
+    if key not in stubbed:
+        stubbed.append(key)
+    if words & {"URL", "URI", "ENDPOINT", "HOST", "BASE", "DSN"}:
+        return "https://lgs-placeholder.invalid"
+    if "VERSION" in words:
+        return "2024-10-21"
+    return PLACEHOLDER
+
+
+_Environ = type(os.environ)
+
+
+_STDLIB = os.path.dirname(os.__file__)
+
+
+def _from_project() -> bool:
+    """Is the code asking for this variable the project's own (not stdlib/site-packages)?"""
+    f = sys._getframe(2)
+    while f is not None:
+        name = f.f_code.co_filename
+        if name != __file__ and not name.startswith("<frozen"):
+            return not (name.startswith(_STDLIB) or "site-packages" in name or name.startswith("<"))
+        f = f.f_back
+    return False
+
+
+class _StubEnviron(_Environ):  # type: ignore[misc]
+    """``os.environ`` that answers unset config keys with a fake value.
+
+    Only lookups without a default (``os.environ[k]``, ``getenv(k)``, ``get(k)``) are
+    filled; a caller's own default always wins. Nothing is written to the environment.
+    """
+
+    def __getitem__(self, key):  # type: ignore[no-untyped-def]
+        try:
+            return super().__getitem__(key)
+        except KeyError:
+            fake = _stub_value(key) if isinstance(key, str) else None
+            if fake is None:
+                raise
+            return fake
+
+    def __contains__(self, key):  # type: ignore[no-untyped-def]
+        try:
+            _Environ.__getitem__(self, key)
+        except KeyError:
+            return False
+        return True
+
+    def get(self, key, default=None):  # type: ignore[no-untyped-def]
+        try:
+            return _Environ.__getitem__(self, key)
+        except KeyError:
+            pass
+        if default is not None or not isinstance(key, str):
+            return default
+        return _stub_value(key)
+
+
+def stub_config(on: bool) -> None:
+    """Turn the fake-config ``os.environ`` on (import) or off (analysis)."""
+    os.environ.__class__ = _StubEnviron if on else _Environ
+
+
 def prepare(root: str) -> None:
     """Everything above, logged by name only (values are never printed)."""
     loaded = load_dotenv(root)
     injected = stub_credentials()
     block_network()
+    if os.environ.get(STUB_ENV):
+        stub_config(True)
+        print("lgs: second attempt: unset config keys answer with fake values", file=sys.stderr)
     if loaded:
         print(f"lgs: loaded {len(loaded)} variable(s) from .env", file=sys.stderr)
     if injected:
@@ -196,4 +295,16 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.importguar
         pass
     finally:
         s.close()
+    # second attempt: project code gets fake values for unset config, libraries do not
+    stub_config(True)
+    ns: dict = {}
+    code = (
+        "import os; a = os.getenv('agent-llm-base-url'); "
+        "b = os.environ.get('MY_API_KEY', 'd'); c = os.getenv('DEBUG')"
+    )
+    exec(compile(code, "/project/agent/config.py", "exec"), ns)
+    assert (ns["a"], ns["b"], ns["c"]) == ("https://lgs-placeholder.invalid", "d", None), ns
+    assert os.getenv("agent-llm-base-url") is None  # noqa: SIM112 - asked from here, not project code
+    stub_config(False)
+    assert stubbed == ["agent-llm-base-url"] and "agent-llm-base-url" not in os.environ
     print("ok")

@@ -30,7 +30,7 @@ BUNDLE_ID = "io.github.wontaekim89.langgraph-swagger"
 APP_DIRS = (Path.home() / "Applications", Path("/Applications"))
 RELEASE = "https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/"
 # ponytail: the old asset name is a one-release fallback (latest may still be v1.5.4)
-ZIPS = (f"{NAME}-macOS.zip", "LangGraph-Swagger-macOS.zip")
+ZIPS = (f"{NAME}-macOS.zip",)
 
 
 def _native(tmp: str, version: str) -> Path:

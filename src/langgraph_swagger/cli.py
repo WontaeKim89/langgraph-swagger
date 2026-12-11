@@ -81,6 +81,7 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     state_dir = os.path.abspath(args.dir) if args.dir else os.path.join(root, STATE_DIR)
     extra = [os.path.abspath(p) for p in (args.out, args.json_out) if p]
     mermaid = os.path.abspath(args.mermaid_js) if args.mermaid_js else None
+    cwd, env0 = os.getcwd(), dict(os.environ)
     if not args.no_chdir:
         os.chdir(root)
     t0 = time.time()
@@ -96,13 +97,23 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     except BaseException as exc:  # import-time sys.exit() too
         if isinstance(exc, KeyboardInterrupt):
             raise
+        if _retry_with_fake_config(exc, raw_argv, cwd, env0):
+            return 0
         model = _static_fallback(args, root)
         if model is None:
             raise
     else:
+        importguard.stub_config(False)  # analysis reads the real environment
         builder = Builder(root, graph, args.target, how, max_depth=args.max_depth)
         builder.exclude = args.exclude
         model = builder.build()
+        if importguard.stubbed:
+            model["meta"]["config_stub"] = list(importguard.stubbed)
+            print(
+                "lgs: built with fake values for unset config (names only): "
+                + ", ".join(importguard.stubbed),
+                file=sys.stderr,
+            )
     model["meta"]["analysis_seconds"] = round(time.time() - t0, 2)
     logging.disable(logging.NOTSET)
 
@@ -142,6 +153,27 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     return 0
 
 
+def _retry_with_fake_config(
+    exc: BaseException, raw_argv: list[str], cwd: str, env: dict[str, str]
+) -> bool:
+    """First import failed: build once more in a fresh process where unset config keys
+    answer with fake values (``importguard.STUB_ENV``). A fresh process, because the
+    failed import leaves half-initialised modules and config singletons behind.
+    True when that build succeeded (it wrote the map)."""
+    import subprocess
+    import traceback
+
+    from langgraph_swagger import importguard
+
+    if os.environ.get(importguard.STUB_ENV) or isinstance(exc, ModuleNotFoundError):
+        return False  # already the retry / a missing package no fake value can fix
+    last = traceback.format_exception_only(type(exc), exc)[-1].strip()
+    print(f"lgs: import failed ({last}); retrying with fake config values", file=sys.stderr)
+    env = {**env, importguard.STUB_ENV: "1"}
+    cmd = [sys.executable, "-c", _BOOT, PKG_PARENT, *raw_argv]
+    return subprocess.run(cmd, cwd=cwd, env=env).returncode == 0
+
+
 def _static_fallback(args: argparse.Namespace, root: str) -> dict | None:
     """Import failed: map from source text alone. None when no builder is found."""
     import traceback
@@ -156,6 +188,10 @@ def _static_fallback(args: argparse.Namespace, root: str) -> dict | None:
         model = static_model(root, args.target, error, meta, tuple(args.exclude))
     except Exception:  # a bug here must not hide the real import error
         return None
+    if model is not None:
+        from langgraph_swagger import importguard
+
+        model["meta"]["static"]["retried"] = bool(os.environ.get(importguard.STUB_ENV))
     if model is not None:  # (otherwise the caller re-raises and Python prints it)
         print(error, file=sys.stderr, end="")
         print(

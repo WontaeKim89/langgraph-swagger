@@ -454,7 +454,13 @@ def audit_md(model: dict, section: str = "") -> str:
             )
             rows.append(
                 f"- {state}: `{s['call']}` in {s['function']} at {s['file']}:{s['line']}"
-                + ("" if s["imported"] else " (module never imported)")
+                + (
+                    ""
+                    if s["imported"]
+                    else " (import failed: static analysis)"
+                    if model["meta"].get("static")
+                    else " (module never imported)"
+                )
             )
     elif section == "graphs":
         rows += [
