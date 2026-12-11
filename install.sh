@@ -10,7 +10,6 @@ REF="${LGS_REF:-v1}"
 SRC="git+https://github.com/WontaeKim89/langgraph-swagger@$REF"
 RELEASE=https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download
 ZIP="${LGS_APP_ZIP:-$RELEASE/LangGraphSwagger-macOS.zip}"
-OLD_ZIP="$RELEASE/LangGraph-Swagger-macOS.zip"  # up to v1.5.4; drop after v1.5.5
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 if command -v uv >/dev/null 2>&1; then
@@ -36,7 +35,7 @@ if [ "$(uname)" = Darwin ]; then
 
 	TMP=$(mktemp -d)
 	echo "==> downloading LangGraphSwagger.app (latest release)"
-	if { curl -fsSL "$ZIP" -o "$TMP/app.zip" || curl -fsSL "$OLD_ZIP" -o "$TMP/app.zip"; } \
+	if curl -fsSL "$ZIP" -o "$TMP/app.zip" \
 		&& ditto -x -k "$TMP/app.zip" "$TMP/x" && ls -d "$TMP"/x/*.app >/dev/null 2>&1; then
 		mkdir -p "$HOME/Applications"
 		rm -rf "$APP"
