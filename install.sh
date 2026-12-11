@@ -1,11 +1,14 @@
 #!/bin/sh
 # Install langgraph-swagger and "LangGraph Swagger.app" without Gatekeeper prompts:
 #   curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
-# It installs uv (if missing) and the `lgs` command, and on macOS builds the app
-# into ~/Applications on this machine (a locally built app is not quarantined).
+# It installs uv (if missing) and the `lgs` command, and on macOS puts the app in
+# ~/Applications: the prebuilt native app from the latest GitHub Release (fetched
+# with curl, which does not quarantine it, so Gatekeeper never asks), or, if that
+# download fails, an AppleScript launcher built on this machine. No Xcode needed.
 set -eu
 REF="${LGS_REF:-v1}"
 SRC="git+https://github.com/WontaeKim89/langgraph-swagger@$REF"
+ZIP="${LGS_APP_ZIP:-https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip}"
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 if command -v uv >/dev/null 2>&1; then
@@ -21,8 +24,26 @@ echo "==> installing langgraph-swagger ($REF)"
 LGS="$("$UV" tool dir --bin)/lgs"
 
 if [ "$(uname)" = Darwin ]; then
-	echo "==> building LangGraph Swagger.app in ~/Applications"
-	APP=$("$LGS" make-app "$HOME/Applications")
+	APP="$HOME/Applications/LangGraph Swagger.app"
+	SUPPORT="$HOME/Library/Application Support/langgraph-swagger"
+	# stop a running app and server, so the new version is what opens next
+	pkill -f "LangGraph Swagger.app/Contents/MacOS/" 2>/dev/null || true
+	PID=$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$SUPPORT/server.json" 2>/dev/null || true)
+	[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
+
+	TMP=$(mktemp -d)
+	echo "==> downloading LangGraph Swagger.app (latest release)"
+	if curl -fsSL "$ZIP" -o "$TMP/app.zip" && ditto -x -k "$TMP/app.zip" "$TMP/x" \
+		&& [ -d "$TMP/x/LangGraph Swagger.app" ]; then
+		mkdir -p "$HOME/Applications"
+		rm -rf "$APP"
+		mv "$TMP/x/LangGraph Swagger.app" "$APP"
+		mkdir -p "$SUPPORT" && touch "$SUPPORT/last-upgrade"  # just installed: no upgrade on first launch
+	else
+		echo "    download failed: building the launcher here instead"
+		APP=$("$LGS" make-app "$HOME/Applications")
+	fi
+	rm -rf "$TMP"
 	echo "done: $APP"
 	echo "     open it from Launchpad or Spotlight (\"LangGraph Swagger\")"
 	[ "${LGS_NO_LAUNCH:-}" ] || open "$APP"
