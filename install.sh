@@ -10,7 +10,7 @@ REF="${LGS_REF:-v1}"
 SRC="git+https://github.com/WontaeKim89/langgraph-swagger@$REF"
 RELEASE=https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download
 ZIP="${LGS_APP_ZIP:-$RELEASE/LangGraph-Swagger-macOS.zip}"
-ZIP_OLD="$RELEASE/LangGraphSwagger-macOS.zip"  # v1.5.5-v1.5.6 asset name, still attached to v1.5.7
+ZIP_OLD="$RELEASE/LangGraphSwagger-macOS.zip"  # v1.5.5-v1.5.6 asset name, still attached to every release
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
 if command -v uv >/dev/null 2>&1; then

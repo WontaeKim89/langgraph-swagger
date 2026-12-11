@@ -1520,7 +1520,9 @@ function lockSteps(p, j) {
 function lockRange(p, j) {
   const m = (j.log || "").match(/\b([0-9a-f]{7,40})\.\.\.?([0-9a-f]{7,40})\b/);
   if (m) return `<span class="sha">${esc(m[1].slice(0, 8))}</span><span class="arr">→</span><span class="sha">${esc(m[2].slice(0, 8))}</span>`;
-  return p.remote && p.remote.short ? `<span class="sha">${esc(p.remote.short)}</span><span class="arr">→</span><span class="muted">새 커밋</span>` : "";
+  // from = the map's commit; after the fetch p.remote is already the new one
+  const from = p.map_short || (p.remote && p.remote.short), to = j.kind !== "fetch" && p.remote && p.remote.short !== from ? p.remote.short : "";
+  return from ? `<span class="sha">${esc(from)}</span><span class="arr">→</span>${to ? `<span class="sha">${esc(to)}</span>` : `<span class="muted">새 커밋</span>`}` : "";
 }
 function renderLock(p, j, working) {
   const slot = $("#lock-slot");
@@ -1827,6 +1829,7 @@ function renderSrc(p) {
     const r = p.remote || {}, err = p.git_error || p.remote_check_error;
     const tag = p.git_error ? `<span class="tag bad">${ic("alert", "sm")}${esc(p.git_error.kind === "ssh_key" || p.git_error.kind === "https_auth" || p.git_error.kind === "not_found" ? "로그인 필요" : "가져오기 실패")}</span>`
       : p.behind > 0 ? `<span class="tag new"><span class="dot"></span>새 커밋 ${p.behind}개</span>`
+      : r.sha && p.map_sha && p.map_sha !== r.sha ? `<span class="tag new" title="지도는 ${esc(p.map_short)} 기준이에요. 새로고침하면 ${esc(r.short)} 로 다시 그려요."><span class="dot"></span>지도는 ${esc(p.map_short)}</span>`
       : r.sha ? `<span class="tag">${ic("check", "sm")}원격과 같음</span>` : "";
     html = `${ic("branch")}<span class="br">origin/${esc(p.branch)}</span><span class="meta">${r.short ? `<span class="sha">${esc(r.short)}</span><span class="dotsep">·</span><span class="ago">${esc(ago(p.fetched_at))}</span>` : "아직 가져오지 않음"}${tag}</span>`;
     $("#chip-br").title = `${r.subject ? `${r.short} ${r.subject}\n${r.author} · ${r.date}\n` : ""}${err ? `\n${err.message}` : ""}\n원격 · 브랜치 설정`;
