@@ -349,7 +349,8 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 
 ## How it works
 
-1. The target is imported. A recorder on `StateGraph.__init__` remembers where each builder is created. Nothing else in your code is patched.
+1. The target is imported, in a build process of its own. The map is read from live graph objects, and importing runs your module-level code, so many agents build their LLM client right there (`llm = AzureChatOpenAI(...)`). Those constructors only check that a key *exists*; they do not call out. So before importing, the build process (and only it) loads your `.env` if there is one, fills well-known SDK variables that are still unset with obvious placeholders (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT=https://lgs-placeholder.invalid`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, LangSmith, Cohere, Mistral, Groq and others; tracing is forced off), and blocks outbound network, so import-time code that does try to connect fails at once instead of hanging. Values you set always win. The build log lists the placeholder names, never values. A recorder on `StateGraph.__init__` remembers where each builder is created. Nothing else in your code is patched, and the graph is never run.
+   If the import still fails, the map is drawn by static analysis instead: `StateGraph` builders, `add_node` / `add_edge` / `add_conditional_edges`, the node functions and the state keys they read and return, all from source text. The page then shows "정적 분석 모드" with the original error folded under it; LLM and tool call tracing is missing in that mode. The error screen appears only when even the source has no graph.
 2. The compiled graph gives nodes, edges, branches and the state schema. Node callables are unwrapped (bound methods, `functools.partial`, `RunnableCallable`, `RunnableBinding`, decorators) to the real function, so subclass overrides resolve correctly.
 3. Each node function is walked as an AST with abstract values: "this is the state", "this is a chat model bound to these tools", "this is the string `/api/quote`". Names are looked up against the live function (locals, closure cells, globals, function-local imports), and calls into project code are followed with memoisation.
 4. Patterns covered: LLM wrappers that hold a chat model, LCEL pipes, `bind_tools` / `with_structured_output` chains, dict registries of executors, closures and `RunnableLambda` wrappers around sub-graphs, lazy module singletons (`_x = None`, built later under `global _x`), instances of classes never seen alive (constructor arguments flow into `self.attr`), callbacks handed to `asyncio.to_thread` / `run_in_executor`, `httpx` / `requests` clients with `base_url`, raw OpenAI / Anthropic SDK clients, recursion, `interrupt()`, `Command`, `Send`.
@@ -359,7 +360,7 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 ## Privacy and security
 
 - No LLM is called and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
-- `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph.
+- `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph, outbound network is blocked while it runs, and missing SDK keys are filled with fake placeholders in that process only.
 - `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
 - The Claude Code hook only reads a local file. It does not call any model or service.
 
@@ -368,7 +369,9 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | Problem | Fix |
 |---|---|
 | `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
-| Import fails because settings or `.env` are missing | `build` changes into `--root` before importing; set the same environment variables you use to run the app |
+| "Missing credentials … `AZURE_OPENAI_API_KEY`" (or another SDK key) | Fixed in v1.5.2: the build fills placeholder keys for import, so you need no real secrets. Nothing is ever called with them |
+| The page says "정적 분석 모드" | Importing your project failed, so the map comes from source text only (no LLM/tool call tracing). Open "원래 오류 보기" for the reason. Common causes: a package missing from the environment, a project-specific setting your code checks at import (put any value in `.env`; it is never used for a call), or a network call at import |
+| `lgs: blocked network call to <host> from <module>` | That module connects to something while being imported (a config server, Key Vault, a model list). The build blocks all outbound network on purpose; move the call into a function, or accept the static map |
 | `lgs publish` says `origin is not a GitHub repo` | `origin` points at a host lgs could not map to github.com (for example an SSH alias missing from `~/.ssh/config`). Check `ssh -G <alias> \| grep ^hostname`, or run `lgs publish --repo owner/name` (or `LGS_REPO=owner/name lgs publish`) |
 | The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. `lgs publish` stops with the same message instead of hanging |
 | The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
