@@ -19,9 +19,11 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ENV = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "LC_ALL": "C", "LANG": "C"}
@@ -161,11 +163,112 @@ def https_url(url: str, cwd: str | None) -> str | None:
     return f"https://github.com/{slug[0]}/{slug[1]}.git" if slug else None
 
 
+# --------------------------------------------------------------------------- other accounts
+def _run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(
+            cmd, capture_output=True, text=True, errors="replace", timeout=timeout,
+            stdin=subprocess.DEVNULL, start_new_session=True, env={**os.environ, **ENV},
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError) as e:
+        return subprocess.CompletedProcess(cmd, 124, "", str(e))
+
+
+def _ssh(cwd: str | None) -> list[str]:
+    """The ssh command git uses (``GIT_SSH_COMMAND``, ``core.sshCommand``, else ssh)."""
+    cmd = os.environ.get("GIT_SSH_COMMAND")
+    if not cmd and cwd:
+        cmd = out(git(["-C", cwd, "config", "core.sshCommand"], timeout=10))
+    return shlex.split(cmd or "ssh")
+
+
+def _hostname(ssh: list[str], alias: str) -> str:
+    r = _run([*ssh, "-G", alias], timeout=5)
+    return next((ln.split()[1].lower() for ln in r.stdout.splitlines()
+                 if ln.lower().startswith("hostname ")), "")  # fmt: skip
+
+
+def _github_aliases(ssh: list[str]) -> list[str]:
+    """``Host`` names in the ssh config (``-F`` file, else ~/.ssh/config) that lead to
+    github.com. Read only: the app never edits ~/.ssh."""
+    from langgraph_swagger.ci import GITHUB_HOSTS
+
+    conf = Path.home() / ".ssh" / "config"
+    if "-F" in ssh[:-1]:
+        conf = Path(ssh[ssh.index("-F") + 1]).expanduser()
+    try:
+        text = conf.read_text("utf-8", "replace")
+    except OSError:
+        return []
+    # ponytail: Include'd files are not followed; add when someone keeps hosts there
+    names = [h for m in re.finditer(r"^\s*Host\s+(.+)$", text, re.I | re.M)
+             for h in m[1].split() if not re.search(r"[*?!]", h)]  # fmt: skip
+    names = list(dict.fromkeys(names))
+    with ThreadPoolExecutor(8) as ex:
+        real = list(ex.map(lambda h: _hostname(ssh, h), names))
+    return [h for h, r in zip(names, real) if r in GITHUB_HOSTS]
+
+
+def _ssh_account(ssh: list[str], alias: str) -> str | None:
+    """The GitHub account an alias's key logs in as (``ssh -T``: "Hi <name>!")."""
+    cmd = [*ssh, "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", f"git@{alias}"]
+    m = re.search(r"Hi ([\w.-]+)!", _run(cmd, timeout=12).stderr)
+    return m[1] if m else None
+
+
+def _gh_account() -> str | None:
+    gh = gh_path()
+    r = _run([gh, "api", "user", "--jq", ".login"], timeout=10) if gh else None
+    return r.stdout.strip() or None if r and r.returncode == 0 else None
+
+
+def other_accounts(url: str, cwd: str | None) -> dict | None:
+    """An ssh URL to GitHub failed (not found / no access): try every other ssh Host alias
+    for github.com and https (git's own credentials, e.g. gh) with ``ls-remote``, and say
+    which GitHub account each one is. None when ``url`` is not ssh to GitHub."""
+    from langgraph_swagger.ci import GITHUB_HOSTS, REMOTE
+
+    m = REMOTE.match(url.strip())
+    if not m or (m["scheme"] and m["scheme"].lower() not in ("ssh", "git+ssh", "ssh+git")):
+        return None
+    host, owner, repo = (m["host"] or m["scp"]), m["owner"], m["repo"]
+    ssh = _ssh(cwd)
+    if host.lower() not in GITHUB_HOSTS and _hostname(ssh, host) not in GITHUB_HOSTS:
+        return None
+
+    def ssh_try(alias: str) -> dict:
+        u = f"git@{alias}:{owner}/{repo}.git"
+        ok = git(["ls-remote", "--heads", u], cwd=cwd, timeout=20).returncode == 0
+        return {
+            "via": "ssh",
+            "alias": alias,
+            "url": u,
+            "ok": ok,
+            "account": _ssh_account(ssh, alias),
+        }
+
+    def https_try() -> dict:
+        u = f"https://github.com/{owner}/{repo}.git"
+        ok = git(["ls-remote", "--heads", u], cwd=cwd, timeout=20).returncode == 0
+        return {"via": "https", "alias": "https", "url": u, "ok": ok, "account": _gh_account()}
+
+    with ThreadPoolExecutor(8) as ex:
+        tried = ex.submit(_ssh_account, ssh, host)
+        jobs = [ex.submit(ssh_try, a) for a in _github_aliases(ssh) if a != host]
+        jobs.append(ex.submit(https_try))
+        alts = [j.result() for j in jobs]
+    return {"tried": {"alias": host, "account": tried.result()}, "alts": alts}
+
+
 def branches(remote: str, cwd: str | None) -> dict:
-    """Remote branches (``git ls-remote``) and the remote's default branch."""
+    """Remote branches (``git ls-remote``) and the remote's default branch. An ssh URL to
+    GitHub that fails also reports which other keys (or https) can read it."""
     r = git(["ls-remote", "--symref", remote, "HEAD", "refs/heads/*"], cwd=cwd, timeout=45)
     if r.returncode:
-        return {"error": classify(r.stderr or r.stdout)}
+        err = classify(r.stderr or r.stdout)
+        if err["kind"] in ("not_found", "ssh_key"):
+            err.update(other_accounts(remote, cwd) or {})
+        return {"error": err}
     default, names = None, []
     for line in r.stdout.splitlines():
         if line.startswith("ref: ") and line.endswith("\tHEAD"):

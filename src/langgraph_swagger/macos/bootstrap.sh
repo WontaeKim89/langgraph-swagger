@@ -1,5 +1,5 @@
 #!/bin/bash
-# LangGraph Swagger.app bootstrap.
+# LangGraphSwagger.app bootstrap.
 #   start  install uv and langgraph-swagger if needed (upgrade at most once a day),
 #          then run `lgs app`, which opens the window (or reuses a running server)
 #   serve  the same, but without a window: wait for the server, print its URL
@@ -20,10 +20,10 @@ LOGIN_PATH=$(/bin/zsh -lc 'printf %s "$PATH"' 2>/dev/null) && PATH="$PATH:$LOGIN
 export PATH
 
 say() { echo "[$(date '+%F %T')] $*" >>"$LOG"; }
-notify() { osascript -e "display notification \"$1\" with title \"LangGraph Swagger\"" >/dev/null 2>&1; }
+notify() { osascript -e "display notification \"$1\" with title \"LangGraphSwagger\"" >/dev/null 2>&1; }
 fail() {
 	say "FAILED: $1"
-	osascript -e "display alert \"LangGraph Swagger 를 시작하지 못했습니다\" message \"$1
+	osascript -e "display alert \"LangGraphSwagger 를 시작하지 못했습니다\" message \"$1
 
 로그: $LOG\" as critical" >/dev/null 2>&1
 	exit 1

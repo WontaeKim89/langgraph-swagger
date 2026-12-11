@@ -1383,7 +1383,7 @@ class _Handler(BaseHTTPRequestHandler):
             elif self._known(path):
                 self._json(app.set_options(path, chosen, None))
             else:
-                self._json({"error": "unknown project"}, 400)
+                self._json({"error": UNKNOWN}, 400)
         elif route == "/api/open":
             self._json(app.open(path, str(body.get("via") or "")[:40], bool(body.get("force"))))
         elif route == "/api/dismiss":
@@ -1421,7 +1421,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self._known(path):
                 self._json(app.clone_local(path, dest))
             else:
-                self._json({"error": "unknown project"}, 400)
+                self._json({"error": UNKNOWN}, 400)
         elif route == "/api/locate":
             children = [str(c) for c in body.get("children") or [] if "/" not in str(c)]
             name = str(body.get("name") or "")
@@ -1443,8 +1443,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
             self.restart.append(True)
             self.stop.set()
+        elif route in ("/api/gh-login", "/api/gh-install") and not path:
+            # the 원격 레포 열기 dialog: no project yet (this used to toast "unknown project")
+            self._json((app.gh_login if route == "/api/gh-login" else app.gh_install)(""))
         elif not self._known(path):
-            self._json({"error": "unknown project"}, 400)
+            self._json({"error": UNKNOWN}, 400)
         elif route == "/api/build":
             self._json(app.build(path))
         elif route == "/api/options":
@@ -1614,11 +1617,14 @@ def probe_main(argv: list[str]) -> int:
     return 0
 
 
+UNKNOWN = "이 프로젝트를 찾지 못했어요. 처음 화면에서 다시 열어 주세요."
+
+
 # --------------------------------------------------------------------------- window
 def native_app() -> Path | None:
-    """The installed native "LangGraph Swagger.app" (``lgs make-app --native``), if any."""
+    """The installed native "LangGraphSwagger.app" (``lgs make-app --native``), if any."""
     for d in (Path.home() / "Applications", Path("/Applications")):
-        app = d / "LangGraph Swagger.app"
+        app = d / "LangGraphSwagger.app"
         info = _read_plist(app / "Contents" / "Info.plist")
         if info.get("LGSNativeShell"):
             return app
@@ -1699,6 +1705,10 @@ def main(argv: list[str]) -> int:
     _write_json(home / "server.json", {"url": url, "pid": os.getpid(), "started": _now()})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=app.watch_forever, daemon=True).start()
+    if sys.platform == "darwin":  # an update replaces "LangGraph Swagger.app" (<= v1.5.4)
+        from langgraph_swagger import macapp
+
+        threading.Thread(target=macapp.migrate, daemon=True).start()
     if args.folder:
         app.open(args.folder)
     print(f"lgs app: {url}  (Ctrl+C or the 종료 button to stop)", file=sys.stderr)
