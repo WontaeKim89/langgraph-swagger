@@ -216,11 +216,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .zoom { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md, 8px); box-shadow: var(--e1); overflow: hidden; }
 .zoom button { height: 30px; min-width: 30px; padding: 0 8px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
 .zoom button + button { border-left: 1px solid var(--line); }
+.zoom button[hidden] { display: none; }
 .zoom button:hover { background: var(--surface-2); }
 .zoom button.on { color: var(--accent-ink); }
 .zoom svg.i { width: 13px; height: 13px; }
 .zoom #zPct { min-width: 50px; color: var(--muted); }
 
+#flowScroll { cursor: grab; }
+#flowScroll.panning { cursor: grabbing; user-select: none; }
+#flowScroll.dragging-node, #flowScroll.dragging-node .node { cursor: grabbing; user-select: none; }
+#flowScroll.dragging-node .node { transition: none; }
 #diagram { padding: 16px; min-height: 100%; display: grid; place-items: start center; }
 #diagram svg { max-width: none !important; }
 #diagram .node { cursor: pointer; }
@@ -1117,7 +1122,7 @@ function renderMap() {
         <div class="legend" role="toolbar" aria-label="Highlight by kind">${legendItems(g).map(([id, lab, n, what]) =>
           `<button class="lg ${id[0]}" data-f="${id}" aria-pressed="${S.flowFilter === id}" title="Highlight ${n} ${what}">${lab}<b class="num">${n}</b></button>`).join("")}</div>
         <div class="flowbox"><div class="scroll" id="flowScroll"><div id="diagram"></div></div>
-          <div class="zoom" role="group" aria-label="Zoom"><button id="zOut" title="Zoom out (⌘ + wheel)" aria-label="Zoom out">−</button><button id="zPct" title="Fit to panel" class="num">100%</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button><button id="zFit" title="Fit to panel">${icon("fit")}Fit</button></div></div></div>
+          <div class="zoom" role="group" aria-label="Zoom"><button id="zOut" title="Zoom out (⌘ + wheel)" aria-label="Zoom out">−</button><button id="zPct" title="Fit to panel" class="num">100%</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button><button id="zFit" title="Fit to panel">${icon("fit")}Fit</button><button id="zReset" title="Put moved nodes back where they were drawn" hidden>레이아웃 초기화</button></div></div></div>
       <div class="panel"><div class="panel-h" id="detailHead">${icon("read")}<h2>Node</h2></div><div class="scroll" id="detail"></div></div>
     </div>`;
   $("#focusBtn").onclick = toggleBoth;
@@ -1129,6 +1134,7 @@ function renderMap() {
   $("#zIn").onclick = () => setZoom((S.zoom || FLOW.scale) * 1.2);
   $("#zOut").onclick = () => setZoom((S.zoom || FLOW.scale) / 1.2);
   $("#zFit").onclick = $("#zPct").onclick = () => setZoom(null);
+  $("#zReset").onclick = () => { layoutSave({}); drawDiagram(src); };
   $("#flowScroll").addEventListener("wheel", (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom((S.zoom || FLOW.scale) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
   applyPanels();
   drawDiagram(src);
@@ -1272,6 +1278,99 @@ function nodeTip(el, ev) {
   tip.style.left = `${x}px`; tip.style.top = `${y}px`;
 }
 
+/* drag on the map: empty canvas pans (scrolls the box), a node moves and its edges follow.
+   A press that moves less than DRAG_MIN px stays a click (focus mode, empty click exits it). */
+const DRAG_MIN = 4;
+const layoutKey = () => `lgs-layout:${M.meta.root}:${M.meta.git || ""}:${S.graph}:${[...S.expand].sort().join(",")}`;
+function layoutLoad() { try { return JSON.parse(localStorage.getItem(layoutKey()) || "{}"); } catch { return {}; } }
+function layoutSave(o) { try { Object.keys(o).length ? localStorage.setItem(layoutKey(), JSON.stringify(o)) : localStorage.removeItem(layoutKey()); } catch { /* storage off: positions live until reload */ } }
+// a node's offset from where Mermaid put it (svg units), kept on the element
+function moveNode(svg, el, dx, dy) {
+  if (el.dataset.x0 == null) { const m = (el.getAttribute("transform") || "").match(/translate\(\s*([-\d.e]+)[ ,]+([-\d.e]+)/); el.dataset.x0 = m ? +m[1] : 0; el.dataset.y0 = m ? +m[2] : 0; el.dataset.dx = 0; el.dataset.dy = 0; }
+  el.dataset.dx = dx; el.dataset.dy = dy;
+  el.setAttribute("transform", `translate(${+el.dataset.x0 + dx}, ${+el.dataset.y0 + dy})`);
+  reroute(svg, el.dataset.nid);
+}
+// box of an element in the coordinates of `space` (handles Mermaid's nested cluster groups)
+function boxIn(el, space) {
+  const b = el.getBBox(), m = space.getScreenCTM().inverse().multiply(el.getScreenCTM());
+  const p = (x, y) => new DOMPoint(x, y).matrixTransform(m);
+  const a = p(b.x, b.y), c = p(b.x + b.width, b.y + b.height);
+  return { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2, w: Math.abs(c.x - a.x) / 2, h: Math.abs(c.y - a.y) / 2 };
+}
+// where the line from r's centre toward (tx, ty) leaves r
+function edgeOf(r, tx, ty) {
+  const dx = tx - r.x, dy = ty - r.y;
+  if (!dx && !dy) return { x: r.x, y: r.y };
+  const k = Math.min(r.w / Math.abs(dx || 1e-9), r.h / Math.abs(dy || 1e-9));
+  return { x: r.x + dx * k, y: r.y + dy * k };
+}
+// every edge touching a moved node becomes a smooth curve between the two boxes; its label sits at the middle
+function reroute(svg, nid) {
+  const nodeEl = (id) => svg.querySelector(`.node[data-nid="${CSS.escape(id)}"], .cluster[data-nid="${CSS.escape(id)}"]`);
+  svg.querySelectorAll(`path.lk[data-s="${CSS.escape(nid)}"], path.lk[data-t="${CSS.escape(nid)}"]`).forEach(p => {
+    const a = nodeEl(p.dataset.s), b = nodeEl(p.dataset.t);
+    if (!a || !b || a === b) return;
+    const space = p.parentNode, ra = boxIn(a, space), rb = boxIn(b, space);
+    const s = edgeOf(ra, rb.x, rb.y), t = edgeOf(rb, ra.x, ra.y);
+    const vert = Math.abs(t.y - s.y) >= Math.abs(t.x - s.x);
+    const c1 = vert ? { x: s.x, y: (s.y + t.y) / 2 } : { x: (s.x + t.x) / 2, y: s.y }, c2 = vert ? { x: t.x, y: (s.y + t.y) / 2 } : { x: (s.x + t.x) / 2, y: t.y };
+    p.setAttribute("d", `M${s.x},${s.y} C${c1.x},${c1.y} ${c2.x},${c2.y} ${t.x},${t.y}`);
+    const lb = svg.querySelector(`.edgeLabel.lk[data-s="${CSS.escape(p.dataset.s)}"][data-t="${CSS.escape(p.dataset.t)}"]`);
+    if (lb && lb.style.display !== "none") {
+      const mid = p.getPointAtLength(p.getTotalLength() / 2);
+      const pt = new DOMPoint(mid.x, mid.y).matrixTransform(lb.parentNode.getScreenCTM().inverse().multiply(space.getScreenCTM()));
+      const bb = lb.getBBox(), cur = (lb.getAttribute("transform") || "").match(/translate\(\s*([-\d.e]+)[ ,]+([-\d.e]+)/);
+      // Mermaid labels are translate(centre) with the content offset inside: keep that offset
+      if (cur) lb.setAttribute("transform", `translate(${pt.x}, ${pt.y})`);
+      else lb.setAttribute("transform", `translate(${pt.x - bb.width / 2}, ${pt.y - bb.height / 2})`);
+    }
+  });
+}
+function layoutRestore(svg) {
+  const saved = layoutLoad();
+  Object.entries(saved).forEach(([nid, [dx, dy]]) => { const el = svg.querySelector(`.node[data-nid="${CSS.escape(nid)}"]`); if (el) moveNode(svg, el, dx, dy); });
+  $("#zReset").hidden = !Object.keys(saved).length;
+}
+function dragFlow(box, svg) {
+  let d = null;
+  box.onpointerdown = (e) => {
+    if (e.button !== 0 || e.pointerType === "touch" || e.target.closest("button, a, input, .zoom")) return;
+    const node = e.target.closest(".node");
+    d = { x: e.clientX, y: e.clientY, node, moved: false, id: e.pointerId, sl: box.scrollLeft, st: box.scrollTop,
+      dx: node ? +(node.dataset.dx || 0) : 0, dy: node ? +(node.dataset.dy || 0) : 0, k: node ? node.parentNode.getScreenCTM().a : 1 };
+  };
+  box.onpointermove = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    const mx = e.clientX - d.x, my = e.clientY - d.y;
+    if (!d.moved) {
+      if (Math.hypot(mx, my) < DRAG_MIN) return;
+      d.moved = true; box.setPointerCapture(e.pointerId);
+      box.classList.add(d.node ? "dragging-node" : "panning"); $("#ntip").hidden = true;
+      if (d.node) d.node.parentNode.appendChild(d.node);  // the moved card draws above its neighbours
+    }
+    e.preventDefault();
+    if (d.node) moveNode(svg, d.node, d.dx + mx / d.k, d.dy + my / d.k);
+    else { box.scrollLeft = d.sl - mx; box.scrollTop = d.st - my; }
+  };
+  const end = (e) => {
+    if (!d || e.pointerId !== d.id) return;
+    if (d.moved) {
+      box.classList.remove("panning", "dragging-node");
+      // the click that follows a drag is not a click
+      const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+      box.addEventListener("click", eat, { capture: true, once: true });
+      setTimeout(() => box.removeEventListener("click", eat, true), 0);
+      if (d.node) {
+        const saved = layoutLoad(); saved[d.node.dataset.nid] = [+d.node.dataset.dx, +d.node.dataset.dy]; layoutSave(saved);
+        $("#zReset").hidden = false;
+      }
+    }
+    d = null;
+  };
+  box.onpointerup = end; box.onpointercancel = end;
+}
+
 async function drawDiagram(src) {
   const el = $("#diagram");
   if (!window.mermaid) { el.innerHTML = `<div class="diagram-error">Mermaid could not load (offline?). Re-run with --mermaid-js path/to/mermaid.min.js\n\n${esc(src)}</div>`; return; }
@@ -1289,12 +1388,14 @@ async function drawDiagram(src) {
     svgEl.removeAttribute("width"); svgEl.removeAttribute("height");
     svgEl.style.maxWidth = "none";
     decorateFlow(svgEl);
+    layoutRestore(svgEl);
     setZoom(S.zoom);
     applyFilter();
     markSelected();
     svgEl.addEventListener("mousemove", (e) => nodeTip(e.target.closest(".node"), e));
     svgEl.addEventListener("mouseleave", () => { $("#ntip").hidden = true; });
     $("#flowScroll").onclick = (e) => { if (S.node && !e.target.closest(".node, .edgeLabel")) clearFocus(); };  // empty canvas exits focus
+    dragFlow($("#flowScroll"), svgEl);
     $("#flowScroll").addEventListener("scroll", () => { $("#ntip").hidden = true; }, { passive: true });
     // scaled below the panel width (huge graph): start the view at the top of the flow, centred
     const box = $("#flowScroll");
