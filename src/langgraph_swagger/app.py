@@ -745,6 +745,8 @@ class App:
             if job.code == 0:
                 e.pop("error", None)
                 e["last_build"]["summary"] = summary
+                if e.get("source") == "remote" and e.get("remote"):
+                    e["map_sha"], e["map_short"] = e["remote"]["sha"], e["remote"]["short"]
             else:
                 text = "\n".join(tail)
                 kind = "no_env" if "No module named 'langgraph'" in text else "build_failed"
@@ -1054,7 +1056,10 @@ class App:
             e.pop("git_error", None)
             self.save()
             page = Path(r["co_root"], STATE_DIR, "index.html")
-            if same and page.exists() and not e.get("error"):
+            # map_sha: the commit the map was last drawn from (a cancelled or failed build
+            # leaves it behind the checkout, so 새로고침 must rebuild even with nothing new)
+            drawn = e.get("map_sha", r["sha"]) == r["sha"]
+            if same and drawn and page.exists() and not e.get("error"):
                 self.check(job.path)
                 return  # remote has nothing new: the map is already of this commit
             self._probe(job.path, "build")
