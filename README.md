@@ -272,6 +272,7 @@ mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent
 ![Tools: arguments with descriptions from the docstring, nodes grouped per graph](assets/tools.png)
 - **Model calls**: every call site, in tabs: 전체 / LLM / Embedding / Decision. LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields, the bound tools, or text. Embedding rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/systemone` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
 ![Model calls, LLM tab: a prompt expanded with its text and definition](assets/model-calls.png)
+![Model calls, Decision tab: the classifier call with its method and labels](assets/model-calls-decision.png)
 - **Human-in-the-loop** and **HTTP endpoints**: every `interrupt()` site and every backend endpoint, grouped by graph and node. Open them from the left sidebar or the stat cards.
 - **Entry points**: HTTP routes, the graph call they make and the state fields they set.
 - **Coverage**: what is missing from the map (see below).

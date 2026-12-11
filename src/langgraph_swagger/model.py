@@ -1132,3 +1132,11 @@ def tool_args(tool: Any, fn: Any = None) -> dict:
         out[k] = a
     return out
 
+
+
+if __name__ == "__main__":  # self-check: python -m langgraph_swagger.model
+    g = doc_args("X.\n\n    Args:\n        q: the question.\n        opts: up to five\n            choices.\n\n    Returns:\n        str\n")
+    assert g == {"q": "the question.", "opts": "up to five choices."}, g
+    assert doc_args("X\n\nParameters\n----------\na : int\n    first\n") == {"a": "first"}
+    assert doc_args(":param a: alpha\n:param str b: beta") == {"a": "alpha", "b": "beta"}
+    print("ok")
