@@ -174,16 +174,22 @@ def _fix_dock(old: Path, new: Path) -> None:
     if out.returncode or old.name.replace(" ", "%20").encode() not in out.stdout:
         return
     dock = plistlib.loads(out.stdout)
-    old_url = old.as_uri() + "/"
+    old_url, new_url = old.as_uri() + "/", new.as_uri() + "/"
+    tiles, seen = [], False
     for tile in dock.get("persistent-apps", []):
-        data = tile.get("tile-data", {})
-        if data.get("file-data", {}).get("_CFURLString") == old_url:
+        url = tile.get("tile-data", {}).get("file-data", {}).get("_CFURLString")
+        if url in (old_url, new_url):
+            if seen:  # one tile for the app, where the first one was
+                continue
+            seen = True
             # a fresh tile: the old one's bookmark still resolves to the old path
-            tile["tile-data"] = {
-                "file-data": {"_CFURLString": new.as_uri() + "/", "_CFURLStringType": 15},
+            tile = {"tile-type": "file-tile", "tile-data": {
+                "file-data": {"_CFURLString": new_url, "_CFURLStringType": 15},
                 "file-label": NAME,
                 "bundle-identifier": BUNDLE_ID,
-            }
+            }}  # fmt: skip
+        tiles.append(tile)
+    dock["persistent-apps"] = tiles
     xml = plistlib.dumps(dock)
     subprocess.run(["defaults", "import", "com.apple.dock", "-"], input=xml, check=True)
     subprocess.run(["killall", "Dock"], capture_output=True)
