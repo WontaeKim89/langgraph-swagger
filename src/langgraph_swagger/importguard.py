@@ -23,6 +23,7 @@ import socket
 import sys
 
 PLACEHOLDER = "lgs-placeholder-not-a-real-key"
+CONFIG_PREFIX = "lgs-config:"  # fake value of a project config key; the key name follows
 FAKE_ENV = {
     "OPENAI_API_KEY": PLACEHOLDER,
     "AZURE_OPENAI_API_KEY": PLACEHOLDER,
@@ -197,7 +198,7 @@ def _stub_value(key: str) -> str | None:
         return "https://lgs-placeholder.invalid"
     if "VERSION" in words:
         return "2024-10-21"
-    return PLACEHOLDER
+    return f"{CONFIG_PREFIX}{key}"  # the map shows "config key <key>", never a fake value
 
 
 _Environ = type(os.environ)
