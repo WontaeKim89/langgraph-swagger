@@ -51,6 +51,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .app.nav-collapsed { grid-template-columns: 0 1fr; }
 .app.nav-collapsed .nav { visibility: hidden; }
 .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 20px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
+.in-app .top .brand { display: none; }
+.in-app .app { grid-template-rows: 46px 1fr; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; letter-spacing: -0.02em; white-space: nowrap; }
 .brand-mark { width: 26px; height: 26px; display: grid; place-items: center; }
 .brand-mark svg { width: 26px; height: 26px; display: block; }
@@ -396,6 +398,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .code-btn:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--accent) 55%, transparent); }
 .code-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .code-btn:active { transform: translateY(.5px); }
+.fn .code-btn, .ex .code-btn { justify-self: start; }
 .code-btn.ic { width: 22px; padding: 0; margin-left: 5px; }
 @media (prefers-reduced-motion: reduce) { .code-btn { transition: none; } }
 .ev { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; padding: 8px 0; border-top: 1px dashed transparent; }
@@ -473,7 +476,7 @@ td .mono { word-break: break-all; }
 
 <div class="app" id="app">
   <header class="top">
-    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="1" y="1" width="62" height="62" rx="15" fill="#fff" stroke="#C9D6EC" stroke-width="1.5"/><g fill="none" stroke-linecap="round" stroke-width="3.4"><path d="M12 18C22 18 28 27 36 32" stroke="#2557D6" stroke-opacity=".75"/><path d="M11 32H36" stroke="#2F80FF" stroke-opacity=".8"/><path d="M12 46C22 46 28 37 36 32" stroke="#18B3B0" stroke-opacity=".8"/><path d="M36 32H53" stroke="#1F9FCB" stroke-width="4.4"/></g><circle cx="36" cy="32" r="6" fill="#2557D6"/><circle cx="36" cy="32" r="2.3" fill="#fff"/></svg></span>LangGraphSwagger <small id="rootName"></small></div>
+    <div class="brand"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="1" y="1" width="62" height="62" rx="15" fill="#fff" stroke="#C9D6EC" stroke-width="1.5"/><g fill="none" stroke-linecap="round" stroke-width="3.4"><path d="M12 18C22 18 28 27 36 32" stroke="#2557D6" stroke-opacity=".75"/><path d="M11 32H36" stroke="#2F80FF" stroke-opacity=".8"/><path d="M12 46C22 46 28 37 36 32" stroke="#18B3B0" stroke-opacity=".8"/><path d="M36 32H53" stroke="#1F9FCB" stroke-width="4.4"/></g><circle cx="36" cy="32" r="6" fill="#2557D6"/><circle cx="36" cy="32" r="2.3" fill="#fff"/></svg></span>LangGraph Swagger <small id="rootName"></small></div>
     <nav class="tabs" role="tablist" aria-label="Views" id="tabs"></nav>
     <div class="top-actions">
       <div class="searchbox">
@@ -544,6 +547,8 @@ const displayName = (g) => {
 const count = (g, k) => g.nodes.reduce((a, n) => a + (n.events || []).filter(e => e.kind === k).length, 0);
 // inside the lgs app (same-origin iframe at /map) every file:line also opens the app's code viewer
 const IN_APP = window.parent !== window && location.pathname === "/map";
+// inside the app the chrome above already shows the brand and the project: the map keeps only its tabs row
+if (IN_APP) document.documentElement.classList.add("in-app");
 // "코드" pill next to every file:line; `dense` (tables) = icon only, same tint
 const codeBtn = (f, l, dense) => {
   if (!IN_APP) return "";
@@ -964,6 +969,8 @@ window.lgsClick = (id) => {
     S.node = n.name; history.replaceState(null, "", "#" + new URLSearchParams({ tab: "map", graph: S.graph, node: S.node }));
     if (UI.detailCollapsed) toggleDetail(false);  // picking a node brings its panel back
     renderDetail(); markSelected();
+    const el = $("#diagram .node.sel"), box = $("#flowScroll");  // picked from a list: bring it into view
+    if (el && box) { const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.right < b.left || r.left > b.right || r.bottom < b.top || r.top > b.bottom) el.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" }); }
   }
 };
 /* focus mode: the selected node, its direct predecessors and successors stay; the rest dims.
@@ -1005,8 +1012,15 @@ function clearFocus() {
   history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: "" }));
   renderDetail(); markSelected();
   setZoom(null);  // back to the view as first shown
-  const box = $("#flowScroll");
-  box?.scrollTo({ top: 0, left: (box.scrollWidth - box.clientWidth) / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  homeView(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+}
+// the first view: top of the flow, centred on the start node (wide graphs are not centred on empty space)
+function homeView(behavior) {
+  const box = $("#flowScroll"), st = $('#diagram svg [id*="flowchart-__start__-"]');
+  if (!box) return;
+  let left = (box.scrollWidth - box.clientWidth) / 2;
+  if (st) { const r = st.getBoundingClientRect(), b = box.getBoundingClientRect(); left = box.scrollLeft + (r.left + r.width / 2) - (b.left + box.clientWidth / 2); }
+  box.scrollTo({ top: 0, left: Math.max(0, left), behavior });
 }
 /* docstring: first paragraph, light markdown (paragraphs, `code`, - lists) */
 function mdLite(text) {
@@ -1239,7 +1253,7 @@ async function drawDiagram(src) {
     const box = $("#flowScroll");
     const focus = S.node && el.querySelector(".node.sel");
     if (focus) focus.scrollIntoView({ block: "center", inline: "center" });
-    else box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
+    else homeView("auto");
   } catch (err) { el.innerHTML = `<div class="diagram-error">${esc(err.message || err)}\n\n${esc(src)}</div>`; }
 }
 
