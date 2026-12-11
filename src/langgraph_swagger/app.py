@@ -1299,6 +1299,8 @@ class _Handler(BaseHTTPRequestHandler):
                 page = page.replace(
                     b'<html lang="ko">', f'<html lang="ko" data-mode="{mode}">'.encode(), 1
                 )
+            if os.environ.get("LGS_FPS"):  # frame meter for perf work (see app.html)
+                page = page.replace(b'<html lang="ko"', b'<html lang="ko" data-fps', 1)
             self._send(200, page, "text/html; charset=utf-8")
         elif url.path == "/api/ping":
             self._json({"app": "langgraph-swagger", "pid": os.getpid()})
