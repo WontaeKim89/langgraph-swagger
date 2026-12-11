@@ -899,7 +899,7 @@ function mermaidSource(g) {
           const sc = nodeKinds(sn), sid = `${xid}_${mid(sn.name).slice(2)}`;
           FLOW.nodes[sid] = { name: sn.name, kinds: sc, primary: primaryKind(sc), tag: "agent", jump: { graph: t, node: sn.name } };
           const ch = nodeChips(sc, sn);
-          L.push(`      ${sid}["<span class='nn'>${mlabel(sn.name)}</span>${ch ? `<span class='kcs'>${ch}</span>` : ""}"]`, `      click ${sid} lgsClick`);
+          L.push(`      ${sid}["<span class='nh'><span class='kd kd-${primaryKind(sc)}'></span><span class='nn'>${mlabel(sn.name)}</span></span>${ch ? `<span class='kcs'>${ch}</span>` : ""}"]`, `      click ${sid} lgsClick`);
           cls.push(`  class ${sid} ${primaryKind(sc)}`);
         }
         const seenX = new Set();

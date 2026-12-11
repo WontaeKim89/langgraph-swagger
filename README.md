@@ -95,6 +95,10 @@ Your local folder is often not what the team has merged. Switch the header to **
 
 ![Remote mode: origin/<branch>, the commit, and a dot when the remote has new commits](assets/app-remote.png)
 
+While it fetches and redraws, the old map is dimmed and does not take clicks, and the header buttons that would start something else (원격/로컬, branch, 다시 빌드, 팀에 게시) are off. A card in the middle shows the step (가져오는 중 → 체크아웃 → 분석 → 그리기), the time so far, a progress bar that uses the last build's duration, and the commit range (`c63ce98c → f4811eea`). **취소** really stops git or the build; `Esc` asks first. If it fails, the error is shown in the same card with **다시 시도** and **이전 지도 보기**. A plain rebuild of a map that is already on screen uses a lighter dim.
+
+![Fetching origin/dev: the map is dimmed, the card shows the step, elapsed time and commit range](assets/app-lock.png)
+
 The app never pulls into the folder you opened. That folder may be on a feature branch or have unsaved work, and pulling `dev` into it would merge into your work or stop on a conflict. Instead each project gets a hidden checkout used only for the map, in the app folder (`~/Library/Application Support/langgraph-swagger/checkouts/`):
 
 ```bash
@@ -119,7 +123,9 @@ When git cannot reach the repo, the app reads git's error and shows the fix:
 
 ### Read the code
 
-Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, coverage rows) has a small code button next to it. It opens a read-only code view at that line: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden), tabs, line numbers and Python highlighting. `⌘P` finds a file by name, `⌘F` searches inside the file, and the header links open the file in VS Code at the same line or show it in Finder. **코드 보기** in the header opens it without a line. In remote mode it shows the map checkout's files and says so above the code.
+Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, coverage rows, "built at", prompts and output schemas) has a **코드** button next to it (an icon-only button in dense tables; the tooltip says which file and line). It opens a read-only code view at that line: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden), tabs, line numbers and Python highlighting. `⌘P` finds a file by name, `⌘F` searches inside the file, and the header links open the file in VS Code at the same line or show it in Finder. **코드 보기** in the header opens it without a line. In remote mode it shows the map checkout's files and says so above the code.
+
+![The map inside the app: one header, and a 코드 button next to every file:line](assets/app-map.png)
 
 ![Code view opened from an LLM call in the map, at the exact line](assets/app-code.png)
 
@@ -254,13 +260,19 @@ mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent
 
 ## What the page shows
 
-- **Map**: the flow per graph. Each node carries kind chips (LLM n, EMB n, Tool n, HTTP n, HITL, Graph n) and is tinted with a left accent bar by its main kind: LLM blue, Tool green, HITL magenta (thick border), plain grey; nodes that call a subgraph get a double border, start and end are pills. Edges: always = solid, conditional = dashed with the branch key on the edge, `Command(goto)` = thick magenta, subgraph calls = dotted to a dashed box you can open. The legend above the flow counts each kind (e.g. "LLM 14" nodes) and is a filter: click a chip to highlight only those nodes or edges. Hover a node for a summary, click it for the panel. The flow fits the panel width on open and on resize; zoom with −/+, ⌘ + wheel, or Fit.
-![Legend filter: LLM nodes highlighted, the rest dimmed, with the hover card of one node](assets/map-legend.png)
+- **Map**: the flow per graph. Every node is the same rounded card; a coloured dot before the name gives its main kind (LLM blue, Decision green diamond, Tool teal, HTTP orange, HITL magenta with a tint, sub-agent violet) and chips count its calls (LLM n, EMB n, DEC n, Tool n, HTTP n, HITL, → sub-agents). Edges: always = solid, conditional = dashed with the branch key, `Command(goto)` = thick magenta. The legend above the flow counts each kind and is a filter. Hover a node for a summary with the first paragraph of its docstring (or the comment above the `def`); click it to focus: the node, the nodes right before and after it and the edges between them stay, everything else dims, and the outgoing edges flow toward the next node. Click empty canvas or press `Esc` to go back to the whole graph. Zoom with −/+, ⌘ + wheel, or Fit.
+![Legend filter on Sub-agent: the dispatching node and the sub-agent cluster, with the hover card](assets/map-legend.png)
+
+- **Sub-agents**: graphs a node runs from its own code (`graph.ainvoke` inside a node, e.g. a supervisor dispatching to specialist agents) hang off that node as a cluster of cards joined by a dashed **invokes** edge; nodes that dispatch to the same set share one cluster. Each card shows the sub-agent's node, LLM and tool counts. Click a card for where it is invoked from, then **Expand inline** to draw its nodes inside the cluster, or **Open map** to jump to it. **Expand sub-agents** opens all of them.
+![A sub-agent expanded inline, with its panel: invoked from dispatch, its nodes and counts](assets/map-subagents.png)
 
 - **Node panel**: reads, writes and in-place mutations; every call with model name, `with_structured_output` schema, bound tools and referenced prompts; the call chain down to the line; outgoing routes with the `if` conditions that lead to each one.
 - **State**: every field with type, reducer, default, and the nodes that read and write it.
-- **Tools**: the full description the model sees, arguments, the backend endpoint each tool reaches, and which nodes bind or call it.
-- **LLM calls**: every model and embedding call site in one table.
+- **Tools**: the full description the model sees, every argument with its type, required/optional/default and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section; injected arguments are marked), the backend endpoint each tool reaches, and which nodes bind or call it, grouped per graph.
+![Tools: arguments with descriptions from the docstring, nodes grouped per graph](assets/tools.png)
+- **Model calls**: every call site, in tabs: 전체 / LLM / Embedding / Decision. LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields, the bound tools, or text. Embedding rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/systemone` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
+![Model calls, LLM tab: a prompt expanded with its text and definition](assets/model-calls.png)
+- **Human-in-the-loop** and **HTTP endpoints**: every `interrupt()` site and every backend endpoint, grouped by graph and node. Open them from the left sidebar or the stat cards.
 - **Entry points**: HTTP routes, the graph call they make and the state fields they set.
 - **Coverage**: what is missing from the map (see below).
 
@@ -274,7 +286,19 @@ Long lists end in a `+N` chip that expands in place. Long descriptions expand on
 | Toggle the node panel (right) | `⌥⌘B` | `Ctrl+Alt+B` |
 | Hide or show both, so the map takes the full width | `⌘\` | `Ctrl+\` |
 | Search | `/` | `/` |
-| Close search or the Ask box | `Esc` | `Esc` |
+| Close search or the Ask box, leave focus mode, then go back one screen | `Esc` | `Esc` |
+| Back to the previous screen (also the mouse back button) | `⌘[` | `Ctrl+[` |
+
+### Decision models and other custom model calls
+
+Decision calls are found by name: a project function whose module or class looks like a classifier client (`decision`, `classif`, `systemone`) and whose name is a decision verb (`choose`, `choice`, `noyes`, `score`, `classify`, `decide`, `ask`), or an HTTP call to a `/systemone`, `/decision` or `/classify` URL. When your client is named differently, list it in `pyproject.toml` (patterns match `module.qualname` of a project function, or an HTTP URL):
+
+```toml
+[tool.langgraph-swagger.model_calls]
+decision = ["agent.services.d3_client.*", "*systemone"]
+llm = ["agent.services.gateway.complete"]
+embedding = ["agent.services.vectors.embed_*"]
+```
 
 ## Use it from a coding agent
 

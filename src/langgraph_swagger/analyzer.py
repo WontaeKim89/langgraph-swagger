@@ -554,7 +554,7 @@ class Analyzer:
 
     def note_schema(self, cls: Any) -> str | None:
         name = getattr(cls, "__name__", None)
-        if not name or not inspect.isclass(cls):
+        if not name or not inspect.isclass(cls) or cls.__module__ == "builtins":
             return None
         if name not in self.output_schemas:
             fields = []
