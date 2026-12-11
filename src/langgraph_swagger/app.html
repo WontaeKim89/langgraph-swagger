@@ -441,6 +441,18 @@ body.dragging.in-project .dropmask { display: grid; }
 .authcard p { margin: 0 !important; font-size: 12.5px !important; color: var(--ink-2) !important; }
 .authcard pre { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
 .authcard .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.authcard.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.authcard.ok .h .i { color: var(--ok); }
+.accts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+.accts li { display: grid; grid-template-columns: 16px minmax(0, 1.1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; color: var(--ink-2); }
+.accts li + li { border-top: 1px solid var(--line); }
+.accts li .i { color: var(--bad); }
+.accts li.ok { color: var(--ink); font-weight: 600; }
+.accts li.ok .i { color: var(--ok); }
+.accts .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accts .who { color: var(--ink); }
+.accts .r { color: var(--muted); font-size: 11.5px; }
+.accts li.ok .r { color: var(--ok); }
 .device { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 16px 18px; border-radius: var(--r-lg); background: linear-gradient(180deg in oklch, var(--tint), color-mix(in srgb, var(--tint) 30%, var(--surface))); border: 1px solid var(--tint-2); text-align: center; animation: fade .3s var(--ease) both; }
 .device .lbl2 { font-size: 12px; font-weight: 600; color: var(--muted); }
 .device .code { margin: 0; padding: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 34px; font-weight: 700; letter-spacing: .12em; line-height: 1.1; white-space: nowrap; }
@@ -772,9 +784,16 @@ async function api(route, body) {
   try {
     const r = await fetch(route, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (j.error) toast(j.error, "alert");
+    if (j.error) toast(friendly(j.error, route), "alert");
     return j;
   } catch (e) { toast("앱 서버에 연결하지 못했어요", "alert"); return { error: "offline" }; }
+}
+// never toast a raw internal string ("bad json", a git stderr line): Korean copy only
+function friendly(err, route) {
+  const m = typeof err === "string" ? err : (err && err.message) || "";
+  if (/[가-힣]/.test(m)) return m;
+  logEvent(`api ${route}: ${m}`);
+  return "요청을 처리하지 못했어요. 다시 시도해 주세요.";
 }
 function toast(msg, icon = "check") {
   const t = $("#toast"); t.innerHTML = `${ic(icon)}<span>${esc(msg)}</span>`; t.classList.add("on");
@@ -1737,7 +1756,9 @@ function gitTick(p) {  // a new refresh failure opens the popup once (it carries
 const R = { open: false, url: "", loading: false, err: null, br: null, q: "", sel: null, live: "" };
 async function checkRemote() {
   R.loading = true; R.err = null; R.br = null; renderRemote();
+  const seq = (R.seq = (R.seq || 0) + 1);
   const j = await fetch("/api/remote-branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: R.url }) }).then((r) => r.json()).catch(() => ({ error: { message: "앱 서버에 연결하지 못했어요" } }));
+  if (seq !== R.seq) return;  // a newer check started: drop this answer
   R.loading = false;
   if (j.error) R.err = j.error; else { R.br = j; R.sel = j.default; }
   if (R.open) renderRemote();
@@ -1757,7 +1778,7 @@ function renderRemote() {
   if (R.loading) body = `<div class="runline"><span class="pill run"><span class="dot"></span>git ls-remote 로 접속을 확인하는 중</span></div>`;
   else if (R.err) {
     const e = R.err.kind === "ssh_key" && /github/.test(R.url) ? { ...R.err, kind: "https_auth", message: "SSH 키로 GitHub 에 접속하지 못했어요", detail: (R.err.detail || "") + "\nHTTPS 주소(https://github.com/owner/repo)로 다시 시도하면 GitHub 로그인으로 열 수 있어요." } : R.err;
-    body = R.err.kind === "bad_url" ? `<div class="authcard bad"><span class="h">${ic("alert")}${esc(R.err.message)}</span></div>` : authHTML(e, { gh: S.gh, origin: R.url });
+    body = R.err.kind === "bad_url" ? `<div class="authcard bad"><span class="h">${ic("alert")}${esc(R.err.message)}</span></div>` : authHTML(e, { gh: S.gh, origin: R.url, dialog: true });
   } else if (br) {
     const q = R.q.toLowerCase(), list = (br.branches || []).filter((b) => b.toLowerCase().includes(q)).slice(0, 200);
     body = `<div class="origin-row">${ic("cloud-git")}<span class="t"><b>${esc(br.name)}</b><span title="${esc(br.url)}">${esc(br.url)}</span></span><span class="pill ok"><span class="dot"></span>접속 확인 · 브랜치 ${br.branches.length}</span></div>
@@ -1784,6 +1805,7 @@ function renderRemote() {
     const k = b.dataset.g;
     if (k === "close") return closeModal();
     if (k === "retry") return checkRemote();
+    if (k === "alt") { R.url = b.dataset.url; return checkRemote(); }  // the same repo through another key
     if (k === "login") { await api("/api/gh-login", { path: "" }); return refresh(); }
     if (k === "install") { await api("/api/gh-install", { path: "" }); return refresh(); }
     if (k === "cancel") { await api("/api/cancel", {}); return refresh(); }
@@ -1820,10 +1842,24 @@ function authHTML(e, gi) {
       <a class="url" href="https://github.com/login/device" target="_blank" rel="noopener">github.com/login/device</a>
       <span class="wait"><span class="dot run" style="color:var(--accent)"></span>브라우저에서 승인하면 자동으로 이어서 가져와요 · ${secs(login.elapsed)}</span></div>`;
   }
+  let accts = "";
+  if (e.alts) {  // an ssh URL to GitHub failed: which other keys (or https) can read it
+    const name = (a) => (a.via === "https" ? "HTTPS · gh 로그인" : a.alias);
+    const rows = [{ ...e.tried, via: "ssh", ok: false, first: true }, ...e.alts].map((a) => `<li class="${a.ok ? "ok" : ""}">${ic(a.ok ? "check" : "x", "sm")}<span class="mono">${esc(name(a))}</span><span class="who">${a.account ? esc(a.account) : "계정 확인 못 함"}</span><span class="r">${a.ok ? "열 수 있어요" : a.first ? "입력한 주소 · 권한 없음" : "권한 없음"}</span></li>`).join("");
+    accts = `<ul class="accts">${rows}</ul>`;
+    const ok = e.alts.filter((a) => a.ok);
+    if (ok.length) {
+      const a = ok.find((x) => x.via === "ssh") || ok[0], mine = e.tried.account || e.tried.alias;
+      const head = `이 키(${mine})로는 접근 권한이 없어요. ${a.via === "https" ? `HTTPS(gh 로그인${a.account ? ` · ${a.account}` : ""})로는` : `${a.account || "다른"} 키(${a.alias})로는`} 열 수 있어요`;
+      const acts = gi.dialog ? ok.map((x) => `<button class="btn ${x === a ? "primary" : ""}" data-g="alt" data-url="${esc(x.url)}">${ic(x.via === "https" ? "lock" : "key", "sm")}${x.via === "https" ? "HTTPS 주소로 열기" : `${esc(x.alias)} 로 열기`}</button>`).join("") : "";
+      return `<div class="authcard ok"><span class="h">${ic("key")}${esc(head)}</span>
+        <p>~/.ssh/config 에 github.com 으로 가는 키가 여럿 있어 하나씩 확인했어요. ${gi.dialog ? "버튼을 누르면 주소의 호스트만 바꿔서 열어요." : "origin 주소의 호스트를 이 별칭으로 바꾸면 열려요."} 앱은 <span class="mono">~/.ssh</span> 를 건드리지 않아요.</p>${accts}<div class="acts">${acts}</div></div>`;
+    }
+  }
   if (login && !login.running && login.code) {
     e = { kind: "https_auth", message: "GitHub 로그인을 끝내지 못했어요", detail: lastLine(login.log) };
   }
-  const detail = e.detail ? `<pre>${esc(e.detail)}</pre>` : "";
+  const detail = accts + (e.detail ? `<pre>${esc(e.detail)}</pre>` : "");
   if (e.kind === "ssh_key") {
     return `<div class="authcard bad"><span class="h">${ic("key")}${esc(e.message)}</span>
       <p>이 저장소는 SSH 주소(<span class="mono">${esc(gi.origin || "")}</span>)로 연결돼 있는데, 이 컴퓨터의 SSH 키가 GitHub 에 등록돼 있지 않거나 쓸 수 없어요. 둘 중 하나를 고르세요. 앱은 <span class="mono">~/.ssh</span> 를 건드리지 않아요.</p>${detail}
