@@ -21,7 +21,7 @@ def render_html(model: dict, mermaid_js: str | None = None, bridge: dict | None 
             script = "<script>" + fh.read().replace("</script", "<\\/script") + "</script>"
     else:
         script = f'<script src="{MERMAID_CDN}"></script>'
-    title = f"{model['meta'].get('root', 'agent')} · langgraph-swagger"
+    title = f"{model['meta'].get('root', 'agent')} · LangGraphSwagger"
     return (
         template.replace("/*__LGS_DATA__*/null", data)
         .replace("<!--__MERMAID__-->", script)

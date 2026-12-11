@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LangGraph Swagger</title>
+<title>LangGraphSwagger</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='.3' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E3EBF9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='url(%23b)' stroke='%23C9D6EC' stroke-width='1.5'/%3E%3Cg fill='none' stroke-linecap='round' stroke-width='3.4'%3E%3Cpath d='M12 18C22 18 28 27 36 32' stroke='%232557D6' stroke-opacity='.75'/%3E%3Cpath d='M11 32H36' stroke='%232F80FF' stroke-opacity='.8'/%3E%3Cpath d='M12 46C22 46 28 37 36 32' stroke='%2318B3B0' stroke-opacity='.8'/%3E%3Cpath d='M36 32H53' stroke='%231F9FCB' stroke-width='4.4'/%3E%3C/g%3E%3Ccircle cx='36' cy='32' r='6' fill='%232557D6'/%3E%3Ccircle cx='36' cy='32' r='2.3' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -441,6 +441,18 @@ body.dragging.in-project .dropmask { display: grid; }
 .authcard p { margin: 0 !important; font-size: 12.5px !important; color: var(--ink-2) !important; }
 .authcard pre { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 120px; overflow: auto; }
 .authcard .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.authcard.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 25%, transparent); }
+.authcard.ok .h .i { color: var(--ok); }
+.accts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+.accts li { display: grid; grid-template-columns: 16px minmax(0, 1.1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; color: var(--ink-2); }
+.accts li + li { border-top: 1px solid var(--line); }
+.accts li .i { color: var(--bad); }
+.accts li.ok { color: var(--ink); font-weight: 600; }
+.accts li.ok .i { color: var(--ok); }
+.accts .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accts .who { color: var(--ink); }
+.accts .r { color: var(--muted); font-size: 11.5px; }
+.accts li.ok .r { color: var(--ok); }
 .device { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 16px 18px; border-radius: var(--r-lg); background: linear-gradient(180deg in oklch, var(--tint), color-mix(in srgb, var(--tint) 30%, var(--surface))); border: 1px solid var(--tint-2); text-align: center; animation: fade .3s var(--ease) both; }
 .device .lbl2 { font-size: 12px; font-weight: 600; color: var(--muted); }
 .device .code { margin: 0; padding: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 34px; font-weight: 700; letter-spacing: .12em; line-height: 1.1; white-space: nowrap; }
@@ -647,7 +659,7 @@ body.dragging.in-project .dropmask { display: grid; }
 </svg>
 
 <header class="bar" id="bar" hidden>
-  <button class="brand" id="home-btn" title="처음 화면"><svg class="mark"><use href="#mark"/></svg>LangGraph Swagger</button>
+  <button class="brand" id="home-btn" title="처음 화면"><svg class="mark"><use href="#mark"/></svg>LangGraphSwagger</button>
   <span class="vsep"></span>
   <button class="switcher" id="switcher" aria-haspopup="menu" aria-expanded="false" title="프로젝트 바꾸기">
     <span class="txt"><b id="proj-name"></b><span id="proj-path"></span></span>
@@ -679,7 +691,7 @@ body.dragging.in-project .dropmask { display: grid; }
 
 <footer class="foot" id="foot" hidden>
   <svg class="mark"><use href="#mark"/></svg>
-  <span class="v" id="ver">LangGraph Swagger</span>
+  <span class="v" id="ver">LangGraphSwagger</span>
   <span class="upd" id="upd"><button class="btn ghost" id="b-update"><svg class="i sm"><use href="#i-download"/></svg>업데이트 확인</button></span>
   <span class="grow"></span>
   <span id="theme-foot"></span>
@@ -772,9 +784,16 @@ async function api(route, body) {
   try {
     const r = await fetch(route, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
-    if (j.error) toast(j.error, "alert");
+    if (j.error) toast(friendly(j.error, route), "alert");
     return j;
   } catch (e) { toast("앱 서버에 연결하지 못했어요", "alert"); return { error: "offline" }; }
+}
+// never toast a raw internal string ("bad json", a git stderr line): Korean copy only
+function friendly(err, route) {
+  const m = typeof err === "string" ? err : (err && err.message) || "";
+  if (/[가-힣]/.test(m)) return m;
+  logEvent(`api ${route}: ${m}`);
+  return "요청을 처리하지 못했어요. 다시 시도해 주세요.";
 }
 function toast(msg, icon = "check") {
   const t = $("#toast"); t.innerHTML = `${ic(icon)}<span>${esc(msg)}</span>`; t.classList.add("on");
@@ -849,13 +868,13 @@ const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${es
 const HERO = (() => {
   const el = document.createElement("section");
   el.className = "hero";
-  el.setAttribute("aria-label", "LangGraph Swagger");
+  el.setAttribute("aria-label", "LangGraphSwagger");
   el.innerHTML = `
     <div class="h-lights" aria-hidden="true"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></div>
     <canvas class="h-flow h-field" aria-hidden="true"></canvas><canvas class="h-flow" aria-hidden="true"></canvas>
     <div class="h-core" aria-hidden="true"><span class="halo"></span><span class="ring r1"></span><span class="ring r2"></span><svg class="h-mark"><use href="#mark"/></svg></div>
     <div class="h-copy">
-      <h1>LangGraph Swagger</h1>
+      <h1>LangGraphSwagger</h1>
       <p class="lede">에이전트가 지나가는 길을 한 장의 지도로. 폴더나 원격 레포를 열면 <b>노드 · State · LLM/tool 호출</b>을 그려요.</p>
       <ul class="h-facts">
         <li>${ic("graph", "sm")}분기 · 서브그래프까지</li>
@@ -1461,8 +1480,8 @@ function renderBar() {
   const p = S.current, j = p && curJob(p);
   $("#bar").hidden = !p; $("#foot").hidden = !!p;
   document.body.classList.toggle("in-project", !!p);
-  if (!p) { document.title = "LangGraph Swagger"; return; }
-  document.title = `${p.name} · LangGraph Swagger`;
+  if (!p) { document.title = "LangGraphSwagger"; return; }
+  document.title = `${p.name} · LangGraphSwagger`;
   $("#proj-name").textContent = p.name; $("#proj-path").textContent = p.clone_url ? p.clone_url.replace(/^https:\/\/github\.com\//, "github.com/").replace(/\.git$/, "") : tilde(p.path); $("#switcher").title = p.path;
   const st = state(p);  // remote + up to date: the branch chip already says so
   morph($("#status"), isRemote(p) && st.cls === "ok" ? "" : pill(st));
@@ -1481,7 +1500,7 @@ function renderBar() {
   } else { pr.hidden = true; delete pr.dataset.est; }
 }
 function renderFoot() {
-  $("#ver").textContent = `LangGraph Swagger v${S.version}`;
+  $("#ver").textContent = `LangGraphSwagger v${S.version}`;
   const u = $("#upd"), j = S.job && S.job.kind === "upgrade" ? S.job : null;
   let html;
   if (j && j.running) html = `<span class="pill run"><span class="dot"></span>업데이트 설치 중 · ${secs(j.elapsed)}</span>`;
@@ -1737,7 +1756,9 @@ function gitTick(p) {  // a new refresh failure opens the popup once (it carries
 const R = { open: false, url: "", loading: false, err: null, br: null, q: "", sel: null, live: "" };
 async function checkRemote() {
   R.loading = true; R.err = null; R.br = null; renderRemote();
+  const seq = (R.seq = (R.seq || 0) + 1);
   const j = await fetch("/api/remote-branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: R.url }) }).then((r) => r.json()).catch(() => ({ error: { message: "앱 서버에 연결하지 못했어요" } }));
+  if (seq !== R.seq) return;  // a newer check started: drop this answer
   R.loading = false;
   if (j.error) R.err = j.error; else { R.br = j; R.sel = j.default; }
   if (R.open) renderRemote();
@@ -1757,7 +1778,7 @@ function renderRemote() {
   if (R.loading) body = `<div class="runline"><span class="pill run"><span class="dot"></span>git ls-remote 로 접속을 확인하는 중</span></div>`;
   else if (R.err) {
     const e = R.err.kind === "ssh_key" && /github/.test(R.url) ? { ...R.err, kind: "https_auth", message: "SSH 키로 GitHub 에 접속하지 못했어요", detail: (R.err.detail || "") + "\nHTTPS 주소(https://github.com/owner/repo)로 다시 시도하면 GitHub 로그인으로 열 수 있어요." } : R.err;
-    body = R.err.kind === "bad_url" ? `<div class="authcard bad"><span class="h">${ic("alert")}${esc(R.err.message)}</span></div>` : authHTML(e, { gh: S.gh, origin: R.url });
+    body = R.err.kind === "bad_url" ? `<div class="authcard bad"><span class="h">${ic("alert")}${esc(R.err.message)}</span></div>` : authHTML(e, { gh: S.gh, origin: R.url, dialog: true });
   } else if (br) {
     const q = R.q.toLowerCase(), list = (br.branches || []).filter((b) => b.toLowerCase().includes(q)).slice(0, 200);
     body = `<div class="origin-row">${ic("cloud-git")}<span class="t"><b>${esc(br.name)}</b><span title="${esc(br.url)}">${esc(br.url)}</span></span><span class="pill ok"><span class="dot"></span>접속 확인 · 브랜치 ${br.branches.length}</span></div>
@@ -1784,6 +1805,7 @@ function renderRemote() {
     const k = b.dataset.g;
     if (k === "close") return closeModal();
     if (k === "retry") return checkRemote();
+    if (k === "alt") { R.url = b.dataset.url; return checkRemote(); }  // the same repo through another key
     if (k === "login") { await api("/api/gh-login", { path: "" }); return refresh(); }
     if (k === "install") { await api("/api/gh-install", { path: "" }); return refresh(); }
     if (k === "cancel") { await api("/api/cancel", {}); return refresh(); }
@@ -1820,10 +1842,24 @@ function authHTML(e, gi) {
       <a class="url" href="https://github.com/login/device" target="_blank" rel="noopener">github.com/login/device</a>
       <span class="wait"><span class="dot run" style="color:var(--accent)"></span>브라우저에서 승인하면 자동으로 이어서 가져와요 · ${secs(login.elapsed)}</span></div>`;
   }
+  let accts = "";
+  if (e.alts) {  // an ssh URL to GitHub failed: which other keys (or https) can read it
+    const name = (a) => (a.via === "https" ? "HTTPS · gh 로그인" : a.alias);
+    const rows = [{ ...e.tried, via: "ssh", ok: false, first: true }, ...e.alts].map((a) => `<li class="${a.ok ? "ok" : ""}">${ic(a.ok ? "check" : "x", "sm")}<span class="mono">${esc(name(a))}</span><span class="who">${a.account ? esc(a.account) : "계정 확인 못 함"}</span><span class="r">${a.ok ? "열 수 있어요" : a.first ? "입력한 주소 · 권한 없음" : "권한 없음"}</span></li>`).join("");
+    accts = `<ul class="accts">${rows}</ul>`;
+    const ok = e.alts.filter((a) => a.ok);
+    if (ok.length) {
+      const a = ok.find((x) => x.via === "ssh") || ok[0], mine = e.tried.account || e.tried.alias;
+      const head = `이 키(${mine})로는 접근 권한이 없어요. ${a.via === "https" ? `HTTPS(gh 로그인${a.account ? ` · ${a.account}` : ""})로는` : `${a.account || "다른"} 키(${a.alias})로는`} 열 수 있어요`;
+      const acts = gi.dialog ? ok.map((x) => `<button class="btn ${x === a ? "primary" : ""}" data-g="alt" data-url="${esc(x.url)}">${ic(x.via === "https" ? "lock" : "key", "sm")}${x.via === "https" ? "HTTPS 주소로 열기" : `${esc(x.alias)} 로 열기`}</button>`).join("") : "";
+      return `<div class="authcard ok"><span class="h">${ic("key")}${esc(head)}</span>
+        <p>~/.ssh/config 에 github.com 으로 가는 키가 여럿 있어 하나씩 확인했어요. ${gi.dialog ? "버튼을 누르면 주소의 호스트만 바꿔서 열어요." : "origin 주소의 호스트를 이 별칭으로 바꾸면 열려요."} 앱은 <span class="mono">~/.ssh</span> 를 건드리지 않아요.</p>${accts}<div class="acts">${acts}</div></div>`;
+    }
+  }
   if (login && !login.running && login.code) {
     e = { kind: "https_auth", message: "GitHub 로그인을 끝내지 못했어요", detail: lastLine(login.log) };
   }
-  const detail = e.detail ? `<pre>${esc(e.detail)}</pre>` : "";
+  const detail = accts + (e.detail ? `<pre>${esc(e.detail)}</pre>` : "");
   if (e.kind === "ssh_key") {
     return `<div class="authcard bad"><span class="h">${ic("key")}${esc(e.message)}</span>
       <p>이 저장소는 SSH 주소(<span class="mono">${esc(gi.origin || "")}</span>)로 연결돼 있는데, 이 컴퓨터의 SSH 키가 GitHub 에 등록돼 있지 않거나 쓸 수 없어요. 둘 중 하나를 고르세요. 앱은 <span class="mono">~/.ssh</span> 를 건드리지 않아요.</p>${detail}

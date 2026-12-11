@@ -1,4 +1,4 @@
-"""``lgs make-app [DIR] [--native]``: write "LangGraph Swagger.app" (macOS) into DIR.
+"""``lgs make-app [DIR] [--native]``: write "LangGraphSwagger.app" (macOS) into DIR.
 
 ``--native`` (needs swiftc: Xcode or the Command Line Tools) compiles
 ``macos/Shell.swift``: a real window (WKWebView) with a native folder dialog and
@@ -14,16 +14,23 @@ installs uv and this package on first launch and then starts ``lgs app``.
 from __future__ import annotations
 
 import argparse
+import os
 import plistlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from importlib import resources
 from pathlib import Path
 
-NAME = "LangGraph Swagger"
+NAME = "LangGraphSwagger"
+OLD_NAME = "LangGraph Swagger"  # up to v1.5.4; migrate() replaces it
 BUNDLE_ID = "io.github.wontaekim89.langgraph-swagger"
+APP_DIRS = (Path.home() / "Applications", Path("/Applications"))
+RELEASE = "https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/"
+# ponytail: the old asset name is a one-release fallback (latest may still be v1.5.4)
+ZIPS = (f"{NAME}-macOS.zip", "LangGraph-Swagger-macOS.zip")
 
 
 def _native(tmp: str, version: str) -> Path:
@@ -124,12 +131,113 @@ def make_app(dest: Path, version: str = "1", native: bool = False) -> Path:
     return app
 
 
+# --------------------------------------------------------------------------- rename
+def _ours(app: Path) -> bool:
+    try:
+        info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return False
+    return info.get("CFBundleIdentifier") == BUNDLE_ID
+
+
+def _download(dest: Path) -> Path | None:
+    """The release app, saved as dest/NAME.app (urllib, like curl, sets no quarantine)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ZIPS:
+            try:
+                urllib.request.urlretrieve(RELEASE + name, f"{tmp}/app.zip")
+                subprocess.run(["ditto", "-x", "-k", f"{tmp}/app.zip", f"{tmp}/x"], check=True)
+            except (OSError, subprocess.CalledProcessError):
+                continue
+            for found in Path(tmp, "x").glob("*.app"):
+                if _ours(found):
+                    shutil.move(str(found), dest / f"{NAME}.app")
+                    return dest / f"{NAME}.app"
+    return None
+
+
+def _renamed_copy(old: Path) -> Path:
+    """Offline fallback: the old bundle under the new name (its own menus keep the old
+    name until the next update)."""
+    app = old.with_name(f"{NAME}.app")
+    shutil.copytree(old, app, symlinks=True)
+    plist = str(app / "Contents" / "Info.plist")
+    for key in ("CFBundleName", "CFBundleDisplayName"):
+        subprocess.run(["plutil", "-replace", key, "-string", NAME, plist], check=True)
+    subprocess.run(["codesign", "--force", "--deep", "-s", "-", str(app)], capture_output=True)
+    return app
+
+
+def _fix_dock(old: Path, new: Path) -> None:
+    """Point a Dock item for the old bundle at the new one."""
+    out = subprocess.run(["defaults", "export", "com.apple.dock", "-"], capture_output=True)
+    if out.returncode or old.name.replace(" ", "%20").encode() not in out.stdout:
+        return
+    dock = plistlib.loads(out.stdout)
+    old_url, new_url = old.as_uri() + "/", new.as_uri() + "/"
+    tiles, seen = [], False
+    for tile in dock.get("persistent-apps", []):
+        url = tile.get("tile-data", {}).get("file-data", {}).get("_CFURLString")
+        if url in (old_url, new_url):
+            if seen:  # one tile for the app, where the first one was
+                continue
+            seen = True
+            # a fresh tile: the old one's bookmark still resolves to the old path
+            tile = {"tile-type": "file-tile", "tile-data": {
+                "file-data": {"_CFURLString": new_url, "_CFURLStringType": 15},
+                "file-label": NAME,
+                "bundle-identifier": BUNDLE_ID,
+            }}  # fmt: skip
+        tiles.append(tile)
+    dock["persistent-apps"] = tiles
+    xml = plistlib.dumps(dock)
+    subprocess.run(["defaults", "import", "com.apple.dock", "-"], input=xml, check=True)
+    subprocess.run(["killall", "Dock"], capture_output=True)
+
+
+def migrate(new: Path | None = None) -> Path | None:
+    """Replace "LangGraph Swagger.app" (v1.5.4 and older) by NAME.app: get the new bundle
+    next to the old one (release download, else a renamed copy) unless one is installed,
+    quit the old app if it runs (reopening the new one), delete the old bundle (only if its
+    bundle id is ours) and move its Dock item. App data (recents, settings) is in
+    ~/Library/Application Support/langgraph-swagger, whose name never changed."""
+    olds = [d / f"{OLD_NAME}.app" for d in APP_DIRS if _ours(d / f"{OLD_NAME}.app")]
+    if not olds:
+        return None
+    if new is None:
+        new = next((d / f"{NAME}.app" for d in APP_DIRS if _ours(d / f"{NAME}.app")), None)
+    if new is None:
+        new = _download(olds[0].parent) or _renamed_copy(olds[0])
+    pattern = f"{OLD_NAME}.app/Contents/MacOS/"
+    running = subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
+    if running:
+        # SIGTERM skips the shell's applicationWillTerminate, so the server keeps running
+        # and the new window attaches to it
+        subprocess.run(["pkill", "-f", pattern], capture_output=True)
+    for old in olds:
+        try:
+            shutil.rmtree(old)
+        except OSError:
+            continue
+        subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/"
+                        "LaunchServices.framework/Support/lsregister", "-u", str(old)],
+                       capture_output=True)  # fmt: skip
+        _fix_dock(old, new)
+    if running and not os.environ.get("LGS_NO_LAUNCH"):
+        subprocess.run(["open", str(new)])
+    return new
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="lgs make-app", description=__doc__.split("\n\n")[0])
     p.add_argument("dest", nargs="?", default=str(Path.home() / "Applications"))
     p.add_argument("--version", default="1", help="CFBundleShortVersionString")
     p.add_argument("--native", action="store_true", help="native window (needs swiftc)")
+    p.add_argument("--migrate", metavar="APP", help=argparse.SUPPRESS)  # install.sh
     args = p.parse_args(argv)
+    if args.migrate:
+        migrate(Path(args.migrate))
+        return 0
     app = make_app(Path(args.dest).expanduser(), args.version, args.native)
     print(app)
     return 0

@@ -1,4 +1,4 @@
--- LangGraph Swagger.app: a stay-open applet, so the Dock icon and Quit work.
+-- LangGraphSwagger.app: a stay-open applet, so the Dock icon and Quit work.
 -- All the real work is in bootstrap.sh next to this script (Contents/Resources).
 property boot : ""
 property seenAlive : false
