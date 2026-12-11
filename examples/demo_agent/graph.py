@@ -7,6 +7,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.types import Command, interrupt
 
+from demo_agent.classifier import FOLLOWUP_CRITERIA, choose
 from demo_agent.helpers import build_updates, redact, rewrite_with_llm
 from demo_agent.llm import llm
 from demo_agent.prompts import ROUTER_PROMPT, build_answer_prompt
@@ -29,7 +30,7 @@ safety_graph = _safety_builder.compile()
 
 async def rewrite_node(state: MainState) -> dict:
     """Rewrite follow-ups into standalone questions."""
-    if not state.messages:
+    if not state.messages or choose(state.user_query, FOLLOWUP_CRITERIA) == "standalone":
         return {"rewritten_query": state.user_query}
     return {"rewritten_query": await rewrite_with_llm(state)}
 

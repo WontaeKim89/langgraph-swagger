@@ -1,4 +1,4 @@
-// LangGraphSwagger.app: a native window (WKWebView) around the `lgs app` server.
+// LangGraph Swagger.app: a native window (WKWebView) around the `lgs app` server.
 //
 // Why native: a browser page can neither show a folder dialog nor learn the absolute
 // path of a folder dropped on it. Here NSOpenPanel and AppKit drag-and-drop (onto the
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1440, height: 920),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "LangGraphSwagger"
+        window.title = "LangGraph Swagger"
         window.minSize = NSSize(width: 760, height: 520)
         window.contentView = web
         window.delegate = self
@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
-        web.loadHTMLString(page("LangGraphSwagger 를 시작하는 중", "처음 실행이면 설치 때문에 1분 정도 걸려요."), baseURL: nil)
+        web.loadHTMLString(page("LangGraph Swagger 를 시작하는 중", "처음 실행이면 설치 때문에 1분 정도 걸려요."), baseURL: nil)
         startServer()
     }
 
@@ -169,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window.makeKeyAndOrderFront(nil)
     }
 
-    /// Dock icon drop, Finder "Open With", `open -a "LangGraphSwagger" <folder>`.
+    /// Dock icon drop, Finder "Open With", `open -a "LangGraph Swagger" <folder>`.
     func application(_ app: NSApplication, open urls: [URL]) {
         urls.filter { $0.isFileURL }.forEach { deliver($0.path, via: "drop-dock") }
     }
@@ -333,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             i.keyEquivalentModifierMask = mods
             return i
         }
-        let name = "LangGraphSwagger"
+        let name = "LangGraph Swagger"
         sub(name, [
             item("\(name) 정보", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), ""),
             .separator(),

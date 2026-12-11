@@ -20,6 +20,7 @@ import re
 KIND_LABEL = {
     "llm": "LLM",
     "embedding": "Embedding",
+    "decision": "Decision",
     "tool": "Tool",
     "http": "HTTP",
     "interrupt": "Interrupt (human-in-the-loop)",
@@ -28,7 +29,7 @@ KIND_LABEL = {
     "command": "Command(goto)",
     "send": "Send",
 }
-ORDER = ["llm", "embedding", "tool", "http", "interrupt", "subgraph", "dispatch", "command", "send"]
+ORDER = ["llm", "embedding", "decision", "tool", "http", "interrupt", "subgraph", "dispatch", "command", "send"]
 AUDIT_SECTIONS = [
     "sites",
     "graphs",
@@ -204,7 +205,8 @@ def summary_md(model: dict) -> str:
         graphs_index(model),
         "",
         "## Totals",
-        f"- LLM calls {total['llm']}, embedding calls {total['embedding']}, tool calls "
+        f"- LLM calls {total['llm']}, embedding calls {total['embedding']}, decision calls "
+        f"{total['decision']}, tool calls "
         f"{total['tool']}, HTTP calls {total['http']}, interrupts {total['interrupt']}",
         f"- tools {len(model['tools'])}, backend endpoints {len(endpoints)}, HTTP routes "
         f"{len(model['entrypoints'])}",
@@ -407,7 +409,7 @@ def tool_md(model: dict, name: str) -> str:
 
 def llm_md(model: dict) -> str:
     out = [
-        "# LLM and embedding calls",
+        "# Model calls (LLM, embedding, decision)",
         "",
         "| graph › node | call | shape | site | depth |",
         "|---|---|---|---|---|",
@@ -415,9 +417,11 @@ def llm_md(model: dict) -> str:
     for g in model["graphs"]:
         for n in g["nodes"]:
             for e in n["events"]:
-                if e["kind"] not in ("llm", "embedding"):
+                if e["kind"] not in ("llm", "embedding", "decision"):
                     continue
                 x = e.get("extra") or {}
+                if e["kind"] == "decision":
+                    x = {**x, "structured_output": x.get("method") and f"decision {x['method']}"}
                 shape = (
                     ", ".join(
                         s

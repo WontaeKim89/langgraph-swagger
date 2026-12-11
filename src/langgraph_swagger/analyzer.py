@@ -70,6 +70,14 @@ STATE_WHOLE_READERS = {
     "values",
 }
 HTTP_MODULES = ("httpx", "requests", "aiohttp", "urllib")
+# Decision models (classifiers that score choices instead of writing text, e.g. d3 /v1/systemone).
+# A project function counts as one when its module/class looks like a classifier client AND its
+# name is a decision verb; an HTTP call counts as one when its URL hits a decision endpoint.
+DECISION_OWNER_RE = re.compile(r"decision|classif|systemone", re.I)
+DECISION_FN_RE = re.compile(r"choose|choice|noyes|noul|score|classify|decide|^a?ask", re.I)
+DECISION_URL_RE = re.compile(r"systemone|/decision\b|/classify\b", re.I)
+DECISION_METHODS = (("choose", "choice"), ("choice", "choice"), ("noyes", "noyes"), ("noul", "noyes"),
+                    ("score", "score"), ("ask", "ask"), ("classify", "choice"), ("decide", "choice"))
 SDK_MODULES = ("openai", "anthropic", "google", "cohere", "mistralai", "boto3")
 HTTP_VERBS = {
     "get",
@@ -509,6 +517,62 @@ class Analyzer:
         self._stub_ready: set[int] = set()
         self.global_assigns: dict[tuple[str, str], list] = {}
         self._global_cache: dict[tuple[str, str], tuple] = {}
+        self.model_calls = load_model_calls(self.root)
+        self.prompt_texts: dict[str, dict] = {}  # prompt name -> {text, file, line}
+        self.output_schemas: dict[str, dict] = {}  # structured-output class -> {fields, file, line}
+
+    def where_defined(self, name: str, globs: dict) -> tuple[str, int] | None:
+        """file:line of ``name = ...`` in the module of ``globs`` or the module it was imported from."""
+        path = globs.get("__file__")
+        for _ in range(3):
+            tree = self.module_ast(path) if path else None
+            if tree is None:
+                return None
+            src = None
+            for st in tree.body:
+                tg = st.targets if isinstance(st, ast.Assign) else [st.target] if isinstance(st, ast.AnnAssign) else []
+                if any(isinstance(t, ast.Name) and t.id == name for t in tg):
+                    return (self.rel(path), st.lineno)
+                if isinstance(st, ast.ImportFrom) and any((a.asname or a.name) == name for a in st.names):
+                    src = st
+            if src is None or not src.module:
+                return None
+            mod = __import__("sys").modules.get(src.module)
+            path = getattr(mod, "__file__", None)
+            if not path or not self.is_project_file(path):
+                return None
+        return None
+
+    def note_prompt(self, name: str, value: Any, globs: dict) -> None:
+        if name in self.prompt_texts:
+            return
+        text = value if isinstance(value, str) else prompt_template_text(value)
+        if not text:
+            return
+        where = self.where_defined(name, globs) or (None, None)
+        self.prompt_texts[name] = {"text": text[:8000], "chars": len(text), "file": where[0], "line": where[1]}
+
+    def note_schema(self, cls: Any) -> str | None:
+        name = getattr(cls, "__name__", None)
+        if not name or not inspect.isclass(cls) or cls.__module__ == "builtins":
+            return None
+        if name not in self.output_schemas:
+            fields = []
+            mf = getattr(cls, "model_fields", None)
+            if isinstance(mf, dict):
+                for k, f in mf.items():
+                    ann = getattr(f, "annotation", None)
+                    fields.append({"name": k, "type": _type_text(ann), "description": getattr(f, "description", None) or "",
+                                   "required": bool(getattr(f, "is_required", lambda: False)())})
+            else:
+                for k, ann in getattr(cls, "__annotations__", {}).items():
+                    fields.append({"name": k, "type": _type_text(ann), "description": "", "required": True})
+            try:
+                file, line = self.rel(inspect.getsourcefile(cls)), inspect.getsourcelines(cls)[1]
+            except (TypeError, OSError):
+                file, line = None, None
+            self.output_schemas[name] = {"fields": fields, "doc": short((cls.__doc__ or "").strip(), 300) if cls.__doc__ and "pydantic" not in (cls.__doc__ or "")[:40] else "", "file": file, "line": line}
+        return name
 
     # ---- class stubs (instances we never saw alive)
     def stub(self, cls: Any, init: dict | None = None) -> ClassStub:
@@ -665,7 +729,15 @@ class Analyzer:
     def describe_fn(self, fn: Any) -> dict:
         code = getattr(fn, "__code__", None)
         doc = inspect.getdoc(fn) or ""
+        comment = False
+        if not doc:  # no docstring: the comment block right above the def (decorators skipped)
+            try:
+                doc = inspect.cleandoc(re.sub(r"^\s*# ?", "", inspect.getcomments(fn) or "", flags=re.M))
+                comment = bool(doc)
+            except (TypeError, OSError):
+                doc = ""
         return {
+            "doc_from_comment": comment,
             "qualname": getattr(fn, "__qualname__", repr(fn)),
             "module": getattr(fn, "__module__", ""),
             "file": self.rel(code.co_filename) if code else None,
@@ -1033,6 +1105,7 @@ class _Walker:
         ):
             self.facts.prompts.setdefault(name, self.loc(node))
             self._own_prompts.setdefault(name, self.loc(node))
+            self.an.note_prompt(name, value, self.globals)
         return atom
 
     def ev(self, node: Any) -> list:
@@ -1334,6 +1407,8 @@ class _Walker:
             self._called_nested.add(id(atom.node))
             return self._inline(atom, args, kwargs, node)
         if isinstance(atom, BoundStub):
+            if self._model_call(atom.func, node, args, kwargs):
+                return [UNKNOWN]
             bindings = self._bind_call(atom.func, atom.stub, args, kwargs)
             return self._merge_call(atom.func, atom.stub, bindings, node)
         if isinstance(atom, LibObj):
@@ -1434,6 +1509,9 @@ class _Walker:
                     tools = tools + tuple(_tool_names(elements(args[0])))
                 if name == "with_structured_output" and node.args:
                     schema = ast.unparse(node.args[0])
+                    cls = next((a.value for a in args[0] if isinstance(a, Obj) and inspect.isclass(a.value)), None) if args else None
+                    if cls is not None:
+                        schema = self.an.note_schema(cls) or schema
                 return [LLMRef(recv.origin, recv.ops + (name,), tools, schema)]
             if INVOKE_RE.match(name):
                 label = ".".join(("llm",) + recv.ops + (name,))
@@ -1544,6 +1622,8 @@ class _Walker:
         for fn, slf in pairs:
             if not self.an.is_project_fn(fn):
                 continue
+            if self._model_call(fn, node, args, kwargs):
+                return [UNKNOWN]
             bindings = self._bind_call(fn, slf, args, kwargs)
             out.extend(self._merge_call(fn, slf, bindings, node))
             followed = True
@@ -1599,7 +1679,8 @@ class _Walker:
                 if name not in ("request", "stream", "send")
                 else (_const_str(args[0]) if args else name)
             )
-            self.event("http", f"{method} {url}", node, method=method, url=url, client=dotted)
+            kind = override_kind(self.an.model_calls, url) or ("decision" if DECISION_URL_RE.search(url) else "http")
+            self.event(kind, f"{method} {url}", node, method=method, url=url, client=dotted)
             return [UNKNOWN]
         if top in SDK_MODULES:
             if "embeddings" in obj.path:
@@ -1697,6 +1778,32 @@ class _Walker:
         self.env = saved
         return result
 
+    def _model_call(self, fn: Any, node: Any, args: list, kwargs: dict) -> bool:
+        """A project function that *is* a model call (pyproject override or decision heuristic):
+        record one event and do not follow into it, so its HTTP request is not counted again."""
+        module = getattr(fn, "__module__", "") or ""
+        qn = getattr(fn, "__qualname__", getattr(fn, "__name__", ""))
+        dotted = f"{module}.{qn}"
+        kind = override_kind(self.an.model_calls, dotted)
+        name = qn.rsplit(".", 1)[-1]
+        # owner = module + class, never enclosing functions (<locals>); builders of LLMs are not calls
+        owner = module + "." + ".".join(p for p in qn.split(".")[:-1] if p != "<locals>" and p[:1].isupper())
+        if kind is None and DECISION_FN_RE.search(name) and DECISION_OWNER_RE.search(owner) and "llm" not in name.lower():
+            kind = "decision"
+        if kind is None:
+            return False
+        extra: dict = {"function": dotted}
+        if kind == "decision":
+            extra["method"] = next((m for k, m in DECISION_METHODS if k in name.lower()), name)
+            src = getattr(node, "args", None) or []
+            if len(src) > 1:
+                extra["labels"] = short(ast.unparse(src[1]), 120)
+            elif kwargs.get("criteria") is not None:
+                kw = next((k for k in node.keywords if k.arg == "criteria"), None)
+                extra["labels"] = short(ast.unparse(kw.value), 120) if kw else None
+        self.event(kind, name, node, **extra)
+        return True
+
     def _http_event(self, target: Any, node: Any, args: list, kwargs: dict) -> None:
         verb = getattr(target, "__name__", "request")
         url_val = kwargs.get("url") or (
@@ -1710,8 +1817,11 @@ class _Walker:
             if verb not in ("request", "send", "stream")
             else (_const_str(args[0]) if args else verb)
         )
+        kind = override_kind(self.an.model_calls, url or "") or (
+            "decision" if DECISION_URL_RE.search(url or "") else "http"
+        )
         self.event(
-            "http",
+            kind,
             f"{method} {url}",
             node,
             method=method,
@@ -1721,6 +1831,54 @@ class _Walker:
 
 
 # --------------------------------------------------------------------------- utils
+def _type_text(ann: Any) -> str:
+    if ann is None:
+        return ""
+    if inspect.isclass(ann) and not getattr(ann, "__args__", None):
+        return ann.__name__
+    return re.sub(r"\b(typing|builtins|[\w.]+\.)(?=\w)", lambda m: "" if m.group(0).endswith(".") else m.group(0), str(ann)).replace("NoneType", "None")
+
+
+def prompt_template_text(value: Any) -> str | None:
+    """Template text of a LangChain prompt (PromptTemplate or ChatPromptTemplate messages)."""
+    if isinstance(getattr(value, "template", None), str):
+        return value.template
+    parts = []
+    for m in getattr(value, "messages", None) or []:
+        t = getattr(getattr(m, "prompt", None), "template", None)
+        role = type(m).__name__.replace("MessagePromptTemplate", "").lower() or "message"
+        if isinstance(t, str):
+            parts.append(f"[{role}]\n{t}")
+        elif isinstance(getattr(m, "content", None), str):
+            parts.append(f"[{role}]\n{m.content}")
+    return "\n\n".join(parts) or None
+
+
+def load_model_calls(root: str) -> dict[str, list[str]]:
+    """``[tool.langgraph-swagger.model_calls]`` in the project's pyproject.toml:
+    ``decision = ["agent.services.d3_client.*", "*systemone"]`` (also ``llm``, ``embedding``).
+    Patterns are fnmatch globs over ``module.qualname`` of a project function, or an HTTP URL."""
+    path = os.path.join(root, "pyproject.toml")
+    try:
+        import tomllib
+
+        with open(path, "rb") as fh:
+            cfg = tomllib.load(fh)
+    except (OSError, ImportError, ValueError):
+        return {}
+    mc = cfg.get("tool", {}).get("langgraph-swagger", {}).get("model_calls", {})
+    return {k: [str(p) for p in v] for k, v in mc.items() if k in ("decision", "llm", "embedding") and isinstance(v, list)}
+
+
+def override_kind(rules: dict[str, list[str]], name: str) -> str | None:
+    import fnmatch
+
+    for kind, pats in rules.items():
+        if any(fnmatch.fnmatchcase(name, p) for p in pats):
+            return kind
+    return None
+
+
 def _keep(val: list) -> list:
     return [a for a in val if not isinstance(a, _UnknownType)]
 
