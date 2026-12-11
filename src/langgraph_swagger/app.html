@@ -4,13 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LangGraph Swagger</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='.35' y2='1'%3E%3Cstop offset='0' stop-color='%232A4590'/%3E%3Cstop offset='1' stop-color='%230B1330'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23b)'/%3E%3Cpath d='M29 18Q22 21 20 27M20 37Q22 43 29 46' stroke='%23C9DBFF' stroke-opacity='.45' stroke-width='3.2' fill='none' stroke-linecap='round'/%3E%3Cpath d='M35 18Q42 21 44 27M44 37Q42 43 35 46' stroke='%2350B4F0' stroke-width='3.8' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='16' r='5' fill='%23fff'/%3E%3Ccircle cx='44' cy='32' r='5' fill='%23fff'/%3E%3Ccircle cx='20' cy='32' r='4' fill='none' stroke='%23C9DBFF' stroke-width='2'/%3E%3Ccircle cx='32' cy='48' r='5.4' fill='%2334D3BE'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='.3' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E3EBF9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='url(%23b)' stroke='%23C9D6EC' stroke-width='1.5'/%3E%3Cg fill='none' stroke-linecap='round' stroke-width='3.4'%3E%3Cpath d='M12 18C22 18 28 27 36 32' stroke='%232557D6' stroke-opacity='.75'/%3E%3Cpath d='M11 32H36' stroke='%232F80FF' stroke-opacity='.8'/%3E%3Cpath d='M12 46C22 46 28 37 36 32' stroke='%2318B3B0' stroke-opacity='.8'/%3E%3Cpath d='M36 32H53' stroke='%231F9FCB' stroke-width='4.4'/%3E%3C/g%3E%3Ccircle cx='36' cy='32' r='6' fill='%232557D6'/%3E%3Ccircle cx='36' cy='32' r='2.3' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root {
   color-scheme: light;
   --body: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", system-ui, "Noto Sans KR", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, "Pretendard Variable", monospace;
-  --bg: #F4F6FA; --surface: #FFFFFF; --surface-2: #F1F4F9; --surface-3: #E8EDF5;
+  --bg: #F6F8FB; --surface: #FFFFFF; --surface-2: #F3F5F9; --surface-3: #E9EDF4; --home-bg: #FFFFFF;
+  --lt-1: rgba(79, 139, 255, .20); --lt-2: rgba(52, 211, 190, .17); --lt-3: rgba(125, 178, 255, .16); --lt-4: rgba(255, 255, 255, .9);
+  --halo-1: rgba(47, 128, 255, .22); --halo-2: rgba(52, 211, 190, .08); --ring: rgba(37, 87, 214, .20); --mark-shadow: rgba(27, 42, 85, .16);
   --line: #E0E5EE; --line-2: #CBD3E2;
   --ink: #0E1730; --ink-2: #2B3650; --muted: #586380; --faint: #8891A8;
   --accent: #2557D6; --accent-2: #1D47B3; --on-accent: #FFFFFF; --tint: #EAF0FD; --tint-2: #D7E3FB;
@@ -27,7 +29,9 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #090E1C; --surface: #0F1628; --surface-2: #141C31; --surface-3: #1A243D;
+  --bg: #090E1C; --surface: #0F1628; --surface-2: #141C31; --surface-3: #1A243D; --home-bg: #070B17;
+  --lt-1: rgba(60, 120, 255, .26); --lt-2: rgba(40, 200, 180, .16); --lt-3: rgba(90, 150, 255, .14); --lt-4: rgba(120, 170, 255, .10);
+  --halo-1: rgba(91, 156, 255, .34); --halo-2: rgba(52, 211, 190, .12); --ring: rgba(125, 178, 255, .26); --mark-shadow: rgba(0, 0, 0, .5);
   --line: #212C46; --line-2: #2E3A58;
   --ink: #E7ECF6; --ink-2: #C3CBDC; --muted: #95A0B9; --faint: #6A7690;
   --accent: #5B9CFF; --accent-2: #8AB8FF; --on-accent: #061024; --tint: #132449; --tint-2: #1A305E;
@@ -89,7 +93,7 @@ kbd { font-family: var(--body); font-size: 11.5px; font-weight: 600; min-width: 
 .brand:hover { background: var(--surface-2); }
 .mark { width: 24px; height: 24px; flex: none; display: block; }
 .vsep { width: 1px; height: 22px; background: var(--line); flex: none; }
-.switcher { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 46vw; height: 38px; padding: 0 8px; border: 0; background: none; border-radius: var(--r-md); text-align: left; }
+.switcher { display: flex; align-items: center; gap: 8px; min-width: 96px; max-width: 46vw; height: 38px; padding: 0 8px; border: 0; background: none; border-radius: var(--r-md); text-align: left; }
 .switcher:hover, .switcher[aria-expanded="true"] { background: var(--surface-2); }
 .switcher .txt { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .switcher b { font-size: 13.5px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -116,60 +120,87 @@ kbd { font-family: var(--body); font-size: 11.5px; font-weight: 600; min-width: 
 
 main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 
-/* ---------------- home */
-.home { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(340px, 5fr) 7fr; gap: 16px; padding: 16px; }
-.hero { position: relative; overflow: hidden; border-radius: var(--r-xl); color: #E9EFFC; background: radial-gradient(120% 70% at 50% 0%, rgba(110, 160, 255, .22), transparent 60%), linear-gradient(165deg in oklch, var(--hero-1), var(--hero-2) 55%, var(--hero-3)); display: flex; flex-direction: column; padding: 28px 28px 22px; min-height: 0; box-shadow: var(--e2); }
-.hero::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; }
-.hero .rings { position: absolute; right: -180px; top: -140px; width: 620px; height: 620px; opacity: .5; pointer-events: none; }
-.hero-head { position: relative; display: flex; align-items: center; gap: 14px; }
-.hero-head .mark { width: 52px; height: 52px; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .35)); }
-.hero h1 { margin: 0; font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.03em; color: #fff; }
-.hero h1 small { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 500; letter-spacing: 0; color: #9FB2DA; }
-.hero .lede { position: relative; margin: 18px 0 0; font-size: 14px; line-height: 1.6; color: #C2CFEA; max-width: 46ch; text-wrap: pretty; }
-.hero .lede b { color: #fff; font-weight: 600; }
-.mini { position: relative; flex: 1; min-height: 170px; margin: 14px 0 16px; }
-.mini svg { width: 100%; height: 100%; display: block; }
-.mini .node rect { fill: rgba(255, 255, 255, .07); stroke: rgba(201, 219, 255, .28); stroke-width: 1; }
-.mini .node text { font-family: var(--mono); font-size: 11px; fill: #DCE6FA; }
-.mini .node.term rect { fill: rgba(255, 255, 255, .92); stroke: none; }
-.mini .node.term text { fill: #12204A; font-weight: 700; font-family: var(--body); font-size: 10.5px; letter-spacing: .02em; }
-.mini .node.on rect { stroke: #6FB0FF; stroke-width: 1.4; fill: rgba(91, 156, 255, .16); }
-.mini .tag rect { stroke: none; }
-.mini .tag text { font-family: var(--body); font-size: 9.5px; font-weight: 700; }
-.mini .e { fill: none; stroke: rgba(201, 219, 255, .30); stroke-width: 1.4; }
-.mini .e.cond { stroke-dasharray: 3 4; }
-.mini .flow { fill: none; stroke: url(#flowg); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 7; animation: flow 1.1s linear infinite; }
-@keyframes flow { to { stroke-dashoffset: -18; } }
-.mini .pulse { fill: #fff; filter: drop-shadow(0 0 6px #7DB8FF); }
-.mini .state { font-family: var(--mono); font-size: 10.5px; fill: #8FA3CC; }
-.hero-facts { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.hero-facts div { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--r-lg); background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .07); font-size: 12px; color: #B7C5E3; line-height: 1.4; }
-.hero-facts b { color: #fff; font-size: 12.5px; font-weight: 600; }
-.hero-facts .i { color: #7DB8FF; }
+/* ---------------- home: identity on white (left) + actions (right) */
+.home { position: relative; isolation: isolate; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 1fr) minmax(460px, 1.1fr); gap: 8px; padding: 18px 22px 18px 0; background: var(--home-bg); overflow: hidden; }
+.hero { position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; perspective: 900px; }
+.h-lights { position: absolute; inset: -18% -70% -18% -12%; z-index: -1; pointer-events: none; will-change: transform; }
+.h-lights i { position: absolute; border-radius: 50%; will-change: transform; animation: drift 26s ease-in-out infinite alternate; }
+.h-lights .l1 { left: 8%; top: 4%; width: 58%; height: 62%; background: radial-gradient(closest-side, var(--lt-1), transparent); }
+.h-lights .l2 { left: 18%; top: 40%; width: 52%; height: 56%; background: radial-gradient(closest-side, var(--lt-2), transparent); animation-duration: 31s; animation-delay: -9s; }
+.h-lights .l3 { left: 46%; top: -6%; width: 56%; height: 48%; background: radial-gradient(closest-side, var(--lt-3), transparent); animation-duration: 23s; animation-delay: -5s; }
+.h-lights .l4 { left: 26%; top: 18%; width: 30%; height: 34%; background: radial-gradient(closest-side, var(--lt-4), transparent); animation-duration: 19s; animation-delay: -12s; }
+@keyframes drift { 33% { transform: translate3d(4%, -3%, 0) scale(1.06); } 66% { transform: translate3d(-3%, 4%, 0) scale(.96); } to { transform: translate3d(2%, 2%, 0) scale(1.03); } }
+.h-flow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: transform; }
+.h-core { --g: 0; position: absolute; left: 50%; top: 38%; width: 128px; height: 128px; transform: translate(-50%, -50%); will-change: transform; pointer-events: none; }
+.h-core .h-mark { position: relative; width: 100%; height: 100%; display: block; filter: drop-shadow(0 22px 34px var(--mark-shadow)) drop-shadow(0 2px 4px var(--mark-shadow)); }
+.h-core .halo { position: absolute; inset: -70%; border-radius: 50%; background: radial-gradient(closest-side, var(--halo-1), var(--halo-2) 55%, transparent); opacity: calc(.5 + var(--g) * .5); transform: scale(calc(.92 + var(--g) * .16)); }
+.h-core .ring { position: absolute; inset: -4%; border-radius: 30%; border: 1px solid var(--ring); opacity: 0; animation: ring 5.6s cubic-bezier(.2, .7, .3, 1) infinite; }
+.h-core .ring.r2 { animation-delay: 2.8s; }
+@keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.75); opacity: 0; } }
+.h-copy { position: relative; z-index: 1; padding: 0 12px 8px 30px; }
+.h-copy::before { content: ""; position: absolute; inset: -56px 0 -24px -4px; z-index: -1; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--home-bg) 88%, transparent) 38%); pointer-events: none; }
+.hero h1 { margin: 0; font-size: 34px; line-height: 1.12; font-weight: 750; letter-spacing: -0.035em; color: var(--ink); }
+.hero .lede { margin: 10px 0 0; font-size: 14px; line-height: 1.65; color: var(--muted); max-width: 44ch; text-wrap: pretty; word-break: keep-all; }
+.hero .lede b { color: var(--ink-2); font-weight: 600; }
+.h-facts { list-style: none; margin: 16px 0 0; padding: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px 18px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+.h-facts li { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.h-facts .i { color: var(--accent); }
 
-.side { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
-.drop { position: relative; flex: none; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 20px; padding: 26px 26px 20px; border-radius: var(--r-xl); background: var(--surface); border: 1.5px dashed var(--line-2); cursor: pointer; transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
-.drop:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); background: color-mix(in srgb, var(--tint) 45%, var(--surface)); }
-.drop .glyph { grid-row: span 2; width: 64px; height: 64px; border-radius: 18px; display: grid; place-items: center; background: var(--tint); color: var(--accent); transition: transform var(--t-fast) var(--ease); }
-.drop .glyph .i { width: 30px; height: 30px; stroke-width: 1.6; }
-.drop h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.drop p { margin: 0; color: var(--muted); font-size: 13px; }
-.drop .paste { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); cursor: default; }
+.side { display: flex; flex-direction: column; gap: 14px; min-height: 0; min-width: 0; }
+.drop { position: relative; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e2); }
+.well { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 18px; padding: 20px 20px 20px 18px; border-radius: 14px; border: 1.5px dashed var(--line-2); background: linear-gradient(180deg in oklch, var(--surface), var(--surface-2)); cursor: pointer; transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.well:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line-2)); background: color-mix(in srgb, var(--tint) 55%, var(--surface)); }
+.well .glyph { grid-row: span 2; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--tint); color: var(--accent); transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
+.well .glyph .i { width: 26px; height: 26px; stroke-width: 1.6; }
+.well h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.025em; }
+.well p { margin: 0; color: var(--muted); font-size: 12.5px; grid-column: 2; }
+.well .cta { grid-column: 3; grid-row: 1 / span 2; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.well .cta .btn { justify-content: flex-start; }
+.well .cta kbd { margin-left: auto; background: color-mix(in srgb, #fff 18%, transparent); border-color: color-mix(in srgb, #fff 30%, transparent); color: inherit; }
+.drop .paste { display: flex; flex-wrap: wrap; gap: 8px; }
 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface-2); color: var(--faint); transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
 .field:focus-within { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 12px; }
-.drop .paste { flex-wrap: wrap; }
-.drop .paste-err { flex-basis: 100%; margin: 0 2px; color: var(--bad, #D14343); font-size: 12px; overflow-wrap: anywhere; }
+.drop .paste-err { flex-basis: 100%; margin: 0 2px; color: var(--bad); font-size: 12px; overflow-wrap: anywhere; }
 .drop .paste-err:empty { display: none; }
 .picking { position: fixed; top: 64px; left: 50%; z-index: 55; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e3); font-size: 12.5px; color: var(--ink); }
 .picking.on { display: flex; }
 .picking .i { color: var(--accent); }
 .field input::placeholder { color: var(--faint); font-family: var(--body); font-size: 12.5px; }
-body.dragging .drop { border-color: var(--accent); border-style: solid; background: var(--tint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); transform: scale(1.01); }
-body.dragging .drop .glyph { transform: translateY(-3px) scale(1.06); background: var(--accent); color: var(--on-accent); }
-body.dragging .drop .when-drag { display: inline; }
-body.dragging .drop .when-idle { display: none; }
-.drop .when-drag { display: none; }
+body.dragging .well { border-color: var(--accent); border-style: solid; background: var(--tint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); transform: scale(1.01); }
+body.dragging .well .glyph { transform: translateY(-3px) scale(1.06); background: var(--accent); color: var(--on-accent); }
+body.dragging .well .when-drag { display: inline; }
+body.dragging .well .when-idle { display: none; }
+.well .when-drag { display: none; }
+
+/* home: "LangGraph 를 찾지 못했어요" */
+.gate { position: relative; flex: none; display: grid; grid-template-columns: 148px 1fr; gap: 6px 22px; align-items: center; padding: 22px 22px 18px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e2); animation: fade .36s var(--ease) both; overflow: hidden; }
+.gate::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg in oklch, var(--warn), color-mix(in srgb, var(--warn) 20%, transparent)); }
+.gate.bad::before { background: linear-gradient(90deg in oklch, var(--bad), color-mix(in srgb, var(--bad) 20%, transparent)); }
+.gate .art { grid-row: span 4; align-self: start; width: 148px; height: 128px; }
+.gate .art svg { width: 100%; height: 100%; display: block; }
+.gate .x { position: absolute; top: 10px; right: 10px; }
+.gate h2 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.025em; padding-right: 30px; }
+.gate .who { display: flex; align-items: center; gap: 7px; min-width: 0; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.gate .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gate p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; word-break: keep-all; }
+.gate .checks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.gate .checks div { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--r-lg); background: var(--surface-2); font-size: 12px; color: var(--muted); line-height: 1.45; }
+.gate .checks i { font-style: normal; }
+.gate .checks b { display: block; color: var(--ink-2); font-weight: 600; font-size: 12.5px; }
+.gate .checks .i { color: var(--faint); margin-top: 1px; }
+.gate .acts { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.gate .acts .force { margin-left: auto; font-size: 12px; color: var(--faint); }
+.gate pre { grid-column: 1 / -1; margin: 10px 0 0; padding: 8px 10px; border-radius: var(--r-md); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; word-break: break-all; max-height: 110px; overflow: auto; }
+
+/* theme switch (footer, menu) */
+.theme-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
+.theme-seg button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 12px; font-weight: 600; }
+.theme-seg button:hover { color: var(--ink); }
+.theme-seg button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--e1); }
+.theme-seg button[aria-checked="true"] .i { color: var(--accent); }
+.menu .theme-seg { margin: 2px 6px 4px; display: flex; }
+.menu .theme-seg button { flex: 1; justify-content: center; width: auto; padding: 0 8px; }
 
 .panel { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--e1); }
 .panel-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px 12px 16px; border-bottom: 1px solid var(--line); flex: none; }
@@ -200,7 +231,13 @@ body.dragging .drop .when-idle { display: none; }
 .hover-acts .icon-btn { width: 28px; height: 28px; }
 .hover-acts .icon-btn.open { color: var(--accent); }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.recents:has(.firstrun) { align-content: stretch; }
+.recents:not(:has(.card)):has(.firstrun) { align-content: stretch; }
+.firstrun.after { height: auto; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.firstrun.after .art { display: none; }
+.firstrun.after .step { padding: 14px; background: none; }
+.firstrun .step { justify-content: flex-start !important; }
+.firstrun .art { flex: 1; min-height: 96px; margin-top: 14px !important; }
+.firstrun .art svg { height: 64px; }
 .firstrun { grid-column: 1 / -1; height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .firstrun .step { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 18px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); animation: rise .5s var(--ease) both; }
 .firstrun .step:nth-child(2) { animation-delay: 60ms; } .firstrun .step:nth-child(3) { animation-delay: 120ms; }
@@ -369,7 +406,7 @@ body.dragging.in-project .dropmask { display: grid; }
 .chip-br { position: relative; flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; height: 32px; padding: 0 10px 0 9px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); text-align: left; transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
 .chip-br:hover { border-color: var(--line-2); background: var(--surface-2); }
 .chip-br > .i { color: var(--accent); }
-.chip-br .br { font-family: var(--mono); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.chip-br .br { font-family: var(--mono); font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }
 .chip-br .meta { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--faint); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chip-br .meta .sha { font-family: var(--mono); color: var(--muted); }
 .chip-br .tag { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; background: var(--surface-2); color: var(--muted); }
@@ -493,61 +530,76 @@ body.dragging.in-project .dropmask { display: grid; }
 
 /* narrow windows */
 @media (max-width: 1560px) { .bar .actions .lbl2 { display: none; } }
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
+  .chip-br .br { max-width: 16ch; }
+  .chip-br .meta > :not(.tag) { display: none; }
+}
+@media (max-width: 1280px) {
   .bar .actions .lbl { display: none; }
   .chip-br .meta .ago, .chip-br .meta .dotsep { display: none; }
   .bar .actions .seg .btn { padding: 0 9px; }
 }
 @media (max-width: 980px) {
-  .home, .screen { grid-template-columns: minmax(300px, 4fr) 6fr; }
-  .hero { padding: 22px 22px 18px; }
-  .hero h1 { font-size: 24px; }
-  .hero-head .mark { width: 44px; height: 44px; }
-  .hero-facts div { padding: 8px 10px; }
-  .hero-facts div span { display: none; }
-  .drop { padding: 20px 20px 16px; gap: 4px 16px; }
-  .drop .glyph { width: 52px; height: 52px; border-radius: 15px; }
-  .drop h2 { font-size: 17px; }
+  .screen { grid-template-columns: minmax(300px, 4fr) 6fr; }
+  .home { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.25fr); padding-right: 16px; }
+  .hero h1 { font-size: 28px; }
+  .h-copy { padding-left: 22px; }
+  .h-core { width: 104px; height: 104px; }
+  .well { grid-template-columns: auto 1fr; }
+  .well .cta { grid-column: 1 / -1; grid-row: auto; flex-direction: row; margin-top: 10px; }
+  .well .cta .btn { flex: 1; }
+  .gate { grid-template-columns: 96px 1fr; }
+  .gate .art { width: 96px; height: 84px; }
+  .gate .checks i { display: none; }
   .recents { grid-template-columns: minmax(0, 1fr); }
-  .hero-facts { word-break: keep-all; }
-  .hero-facts b { font-size: 11.5px; white-space: nowrap; }
   .firstrun { grid-template-columns: 1fr; }
   .firstrun .art { display: none; }
   .switcher { max-width: 32vw; }
   .bar .pill .sub { display: none; }
   .chip-br .meta > :not(.tag) { display: none; }
   .src-seg button { padding: 0 7px; }
+  .brand { font-size: 0; gap: 0; }
+  .chip-br .tag { display: none; }
+  .bar #b-publish { font-size: 0; gap: 0; padding: 0 10px; }
 }
 @media (max-width: 760px) {
   body { overflow: auto; }
-  .home, .screen { grid-template-columns: 1fr; overflow: auto; }
-  .mini { min-height: 150px; }
+  .home, .screen { grid-template-columns: 1fr; overflow: auto; padding-left: 16px; }
+  .hero { min-height: 340px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .mini .pulse { display: none; }
 }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="mk-bg" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#2A4590"/><stop offset=".55" stop-color="#16265A"/><stop offset="1" stop-color="#0B1330"/></linearGradient>
-    <linearGradient id="mk-route" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DB2FF"/><stop offset="1" stop-color="#34D3BE"/></linearGradient>
+    <linearGradient id="mk-bg" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9F0FB"/></linearGradient>
+    <radialGradient id="mk-wash" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#5B9CFF" stop-opacity=".22"/><stop offset=".55" stop-color="#34D3BE" stop-opacity=".08"/><stop offset="1" stop-color="#34D3BE" stop-opacity="0"/></radialGradient>
+    <linearGradient id="mk-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#C9D6EC"/></linearGradient>
+    <linearGradient id="mk-out" gradientUnits="userSpaceOnUse" x1="560" y1="0" x2="812" y2="0"><stop offset="0" stop-color="#2557D6"/><stop offset="1" stop-color="#18B3B0"/></linearGradient>
+    <linearGradient id="mk-s1" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#2557D6" stop-opacity="0"/><stop offset=".55" stop-color="#2557D6" stop-opacity=".7"/><stop offset="1" stop-color="#2557D6"/></linearGradient>
+    <linearGradient id="mk-s2" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#2F6BEA" stop-opacity="0"/><stop offset=".55" stop-color="#2F6BEA" stop-opacity=".7"/><stop offset="1" stop-color="#2F6BEA"/></linearGradient>
+    <linearGradient id="mk-s3" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#2F80FF" stop-opacity="0"/><stop offset=".55" stop-color="#2F80FF" stop-opacity=".7"/><stop offset="1" stop-color="#2F80FF"/></linearGradient>
+    <linearGradient id="mk-s4" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#1F9FCB" stop-opacity="0"/><stop offset=".55" stop-color="#1F9FCB" stop-opacity=".7"/><stop offset="1" stop-color="#1F9FCB"/></linearGradient>
+    <linearGradient id="mk-s5" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0"><stop offset="0" stop-color="#18B3B0" stop-opacity="0"/><stop offset=".55" stop-color="#18B3B0" stop-opacity=".7"/><stop offset="1" stop-color="#18B3B0"/></linearGradient>
+    <clipPath id="mk-sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
   </defs>
+  <!-- the app icon (assets/icon/icon.svg): streams converge on one point, one path leaves it -->
   <symbol id="mark" viewBox="100 100 824 824">
     <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#mk-bg)"/>
-    <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="4"/>
-    <g transform="translate(512 515) scale(1.13) translate(-512 -515)">
-      <path d="M470 330 Q 360 380 330 470M330 560 Q 360 650 470 700" fill="none" stroke="#C9DBFF" stroke-opacity=".42" stroke-width="30" stroke-linecap="round"/>
-      <path d="M554 330 Q 664 380 694 470 M694 560 Q 664 650 554 700" fill="none" stroke="url(#mk-route)" stroke-width="36" stroke-linecap="round"/>
-      <path d="M512 430 L548 515 L512 515 Z" fill="#fff" fill-opacity=".9"/>
-      <path d="M512 515 L548 515 L512 600 L476 515 L512 430 Z" fill="#fff" fill-opacity=".14"/>
-      <circle cx="330" cy="515" r="46" fill="#16265A" stroke="#C9DBFF" stroke-opacity=".6" stroke-width="20"/>
-      <circle cx="512" cy="290" r="60" fill="#fff"/><circle cx="512" cy="290" r="22" fill="#2A4590"/>
-      <circle cx="694" cy="515" r="60" fill="#fff"/><circle cx="694" cy="515" r="24" fill="#4FA3FF"/>
-      <circle cx="512" cy="740" r="64" fill="#34D3BE"/><circle cx="512" cy="740" r="26" fill="#fff"/>
+    <circle cx="560" cy="512" r="380" fill="url(#mk-wash)" clip-path="url(#mk-sq)"/>
+    <rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#mk-rim)" stroke-width="5"/>
+    <g fill="none" stroke-linecap="round">
+      <path d="M214 268C380 268 470 420 560 512" stroke="url(#mk-s1)" stroke-width="30"/>
+      <path d="M196 390C360 390 450 470 560 512" stroke="url(#mk-s2)" stroke-width="34"/>
+      <path d="M190 512C360 512 450 512 560 512" stroke="url(#mk-s3)" stroke-width="36"/>
+      <path d="M196 634C360 634 450 554 560 512" stroke="url(#mk-s4)" stroke-width="34"/>
+      <path d="M214 756C380 756 470 604 560 512" stroke="url(#mk-s5)" stroke-width="30"/>
+      <path d="M560 512H812" stroke="url(#mk-out)" stroke-width="44"/>
     </g>
+    <circle cx="560" cy="512" r="92" fill="#2557D6" fill-opacity=".10"/><circle cx="560" cy="512" r="62" fill="#2557D6"/><circle cx="560" cy="512" r="24" fill="#FFFFFF"/>
   </symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
   <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M12 10.5v6M9 13.5h6"/></symbol>
@@ -585,6 +637,9 @@ body.dragging.in-project .dropmask { display: grid; }
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></symbol>
   <symbol id="i-pull" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><circle cx="12" cy="19.5" r="1.2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.2"/><path d="M9 20h6M12 16.5V20"/></symbol>
   <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 9.5 3 2.5-3 2.5M12.5 15h4.5"/></symbol>
 </defs>
 </svg>
@@ -625,6 +680,7 @@ body.dragging.in-project .dropmask { display: grid; }
   <span class="v" id="ver">LangGraph Swagger</span>
   <span class="upd" id="upd"><button class="btn ghost" id="b-update"><svg class="i sm"><use href="#i-download"/></svg>업데이트 확인</button></span>
   <span class="grow"></span>
+  <span id="theme-foot"></span>
   <a href="https://github.com/WontaeKim89/langgraph-swagger" target="_blank" rel="noopener"><svg class="i sm"><use href="#i-git"/></svg>GitHub</a>
   <button class="btn ghost" id="b-quit2"><svg class="i sm"><use href="#i-power"/></svg>종료</button>
 </footer>
@@ -647,10 +703,27 @@ const ic = (id, cls = "") => `<svg class="i ${cls}"><use href="#i-${id}"/></svg>
 const isMac = /Mac/.test(navigator.platform);
 const MOD = isMac ? "⌘" : "Ctrl+";
 
-// theme follows the system, live
+// theme: light by default; 라이트 / 다크 / 시스템 is saved by the server (the port changes every launch, so localStorage would forget)
 const mq = matchMedia("(prefers-color-scheme: dark)");
-const setTheme = () => (document.documentElement.dataset.theme = mq.matches ? "dark" : "light");
-setTheme(); mq.addEventListener("change", setTheme);
+let themeMode = document.documentElement.dataset.mode || "light";
+function applyTheme() {
+  const t = themeMode === "system" ? (mq.matches ? "dark" : "light") : themeMode;
+  document.documentElement.dataset.theme = t;
+  try { if (localStorage.getItem("lgs-theme") !== t) localStorage.setItem("lgs-theme", t); } catch (e) {}  // the map iframe reads this (and hears it live)
+  $$("[data-theme-set]").forEach((b) => b.setAttribute("aria-checked", b.dataset.themeSet === themeMode));
+  heroTheme();
+}
+function setThemeMode(m) {
+  if (m === themeMode) return;
+  themeMode = m; applyTheme();
+  fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: m }) }).catch(() => {});
+}
+mq.addEventListener("change", () => themeMode === "system" && applyTheme());
+addEventListener("storage", (e) => {  // the map's own sun/moon button
+  if (e.key === "lgs-theme" && e.newValue && e.newValue !== document.documentElement.dataset.theme) setThemeMode(e.newValue);
+});
+const THEME_SEG = () => `<div class="theme-seg" role="radiogroup" aria-label="테마">${[["light", "sun", "라이트"], ["dark", "moon", "다크"], ["system", "monitor", "시스템"]].map(([m, i, l]) => `<button role="radio" data-theme-set="${m}" aria-checked="${m === themeMode}" title="${l}">${ic(i, "sm")}<span>${l}</span></button>`).join("")}</div>`;
+document.addEventListener("click", (ev) => { const b = ev.target.closest("[data-theme-set]"); if (b) setThemeMode(b.dataset.themeSet); });
 
 let S = null, key = "", stopped = false;
 let shownPath = null, shownVersion = null;
@@ -681,11 +754,11 @@ const secs = (n) => (n < 60 ? `${Math.round(n)}초` : `${Math.floor(n / 60)}분 
 const PYSRC = { chosen: "직접 고름", "build.json": "지난 빌드 환경", detected: ".venv", "uv run": "uv run", LGS_PYTHON: "LGS_PYTHON", "this app": "앱 내장", none: "없음", missing: "-" };
 const pyLabel = (p) => (/\/\.venv\//.test(p.python_used || "") ? ".venv" : /\/venv\//.test(p.python_used || "") ? "venv" : PYSRC[p.python_source] || p.python_source);
 const curJob = (p) => (S.job && p && S.job.path === p.path ? S.job : null);
-const isWorking = (j) => j && j.running && ["probe", "build", "sync", "fetch"].includes(j.kind);
+const isWorking = (j) => j && j.running && ["probe", "build", "sync", "fetch", "clone"].includes(j.kind);
 const isRemote = (p) => p && p.source === "remote";
 const native = window.lgsNative;  // set by the macOS app (WKWebView); absent in a browser
 const logEvent = (msg) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg }) }).catch(() => {});
-const open = (path, via = "card") => api("/api/open", { path, via }).then((j) => { if (!j.error) { shownPath = null; refresh(); } return j; });
+const open = (path, via = "card") => api("/api/open", { path, via }).then((j) => { if (!j.error) { shownPath = null; key = ""; refresh(); } return j; });
 // a folder dialog: the app's own (NSOpenPanel) or, in a browser, one the server shows
 async function pick(prompt = "LangGraph 프로젝트 폴더를 고르세요") {
   if (native) {
@@ -717,6 +790,7 @@ function state(p) {
   if (j && j.running && j.kind === "sync") return { cls: "run", text: "환경 설치 중", sub: secs(j.elapsed) };
   if (j && j.running && j.kind === "publish") return { cls: "run", text: "게시 중", sub: secs(j.elapsed) };
   if (j && j.running && j.kind === "fetch") return { cls: "run", text: "원격 가져오는 중", sub: secs(j.elapsed) };
+  if (j && j.running && j.kind === "clone") return { cls: "run", text: "저장소 받는 중", sub: secs(j.elapsed) };
   if (j && j.running && j.kind === "login") return { cls: "run", text: "GitHub 로그인 대기", sub: "" };
   if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed) };
   if (isRemote(p) && p.git_error && !p.remote) return { cls: "bad", text: "원격 오류", sub: "" };
@@ -728,34 +802,123 @@ function state(p) {
 }
 const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${esc(st.text)}${st.sub ? `<span class="sub">· ${esc(st.sub)}</span>` : ""}</span>`;
 
-// ------------------------------------------------------------------ mini graph (hero)
-const MINI = `
-<svg viewBox="0 0 400 372" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-  <defs>
-    <linearGradient id="flowg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7DB2FF"/><stop offset="1" stop-color="#34D3BE"/></linearGradient>
-  </defs>
-  <path class="e" d="M200 40V76"/>
-  <path class="e" d="M180 108C180 135 100 130 100 154"/>
-  <path class="e cond" d="M222 108C246 160 226 205 214 234"/>
-  <path class="e" d="M100 186C100 215 180 210 190 234"/>
-  <path class="e" d="M256 250H274"/>
-  <path class="e" d="M350 266C350 310 252 304 236 266"/>
-  <path class="e" d="M196 266C190 292 200 300 200 324"/>
-  <path class="flow" d="M200 40V76M180 108C180 135 100 130 100 154M100 186C100 215 180 210 190 234M256 250H274M350 266C350 310 252 304 236 266M196 266C190 292 200 300 200 324"/>
-  <path id="mp" fill="none" d="M200 40V92C180 135 100 130 100 170C100 215 180 210 200 250H330C350 310 252 304 228 258C200 290 200 300 200 340"/>
-  <g class="node term"><rect x="164" y="8" width="72" height="32" rx="16"/><text x="200" y="28" text-anchor="middle">START</text></g>
-  <g class="node"><rect x="122" y="76" width="156" height="32" rx="9"/><text x="200" y="96" text-anchor="middle">route_question</text></g>
-  <g class="node"><rect x="30" y="154" width="140" height="32" rx="9"/><text x="100" y="174" text-anchor="middle">retrieve_docs</text></g>
-  <g class="node on"><rect x="144" y="234" width="112" height="32" rx="9"/><text x="200" y="254" text-anchor="middle">call_llm</text></g>
-  <g class="tag"><rect x="220" y="220" width="34" height="16" rx="5" fill="#5B9CFF"/><text x="237" y="231.5" text-anchor="middle" fill="#061024">LLM</text></g>
-  <g class="node"><rect x="274" y="234" width="112" height="32" rx="9"/><text x="330" y="254" text-anchor="middle">run_tools</text></g>
-  <g class="tag"><rect x="348" y="220" width="36" height="16" rx="5" fill="#34D3BE"/><text x="366" y="231.5" text-anchor="middle" fill="#04201C">tool</text></g>
-  <g class="node term"><rect x="164" y="324" width="72" height="32" rx="16"/><text x="200" y="344" text-anchor="middle">END</text></g>
-  <text class="state" x="288" y="96">→ question, route</text>
-  <text class="state" x="30" y="206">→ docs</text>
-  <text class="state" x="276" y="326">↺ tool_calls</text>
-  <circle class="pulse" r="4"><animateMotion dur="7s" repeatCount="indefinite"><mpath href="#mp"/></animateMotion></circle>
-</svg>`;
+// ------------------------------------------------------------------ identity (home hero)
+// Abstract, not a diagram: streams of light drift in from the edges, curl and converge into the mark,
+// and each arrival makes the mark breathe. One canvas (paths pre-sampled, faint field cached once per
+// resize), light fields are plain gradient layers moved with transforms, pointer adds parallax depth.
+const HERO = (() => {
+  const el = document.createElement("section");
+  el.className = "hero";
+  el.setAttribute("aria-label", "LangGraph Swagger");
+  el.innerHTML = `
+    <div class="h-lights" aria-hidden="true"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></div>
+    <canvas class="h-flow" aria-hidden="true"></canvas>
+    <div class="h-core" aria-hidden="true"><span class="halo"></span><span class="ring r1"></span><span class="ring r2"></span><svg class="h-mark"><use href="#mark"/></svg></div>
+    <div class="h-copy">
+      <h1>LangGraph Swagger</h1>
+      <p class="lede">에이전트가 지나가는 길을 한 장의 지도로. 폴더나 원격 레포를 열면 <b>노드 · State · LLM/tool 호출</b>을 그려요.</p>
+      <ul class="h-facts">
+        <li>${ic("graph", "sm")}분기 · 서브그래프까지</li>
+        <li>${ic("state", "sm")}State 읽기 · 쓰기</li>
+        <li>${ic("cpu", "sm")}LLM · tool · HTTP 호출</li>
+      </ul>
+    </div>`;
+  const cv = el.querySelector(".h-flow"), ctx = cv.getContext("2d");
+  const lights = el.querySelector(".h-lights"), core = el.querySelector(".h-core");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, streams = [], field = null, raf = 0, last = 0, glow = 0;
+  let px = 0, py = 0, tx = 0, ty = 0, dark = false;
+  const PAL = { light: [[37, 87, 214], [47, 128, 255], [24, 168, 190], [52, 211, 190]], dark: [[91, 156, 255], [125, 178, 255], [52, 211, 190], [120, 230, 214]] };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function bez(p0, p1, p2, p3, t) { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; }
+  function build() {
+    const r = el.getBoundingClientRect();
+    W = Math.max(1, r.width); H = Math.max(1, r.height); dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cx = W * 0.5; cy = Math.min(H * 0.38, H - 300);
+    cy = Math.max(cy, 150);
+    core.style.left = cx + "px"; core.style.top = cy + "px";
+    const R = Math.hypot(W, H) * 0.6, n = W < 420 ? 12 : 17;
+    streams = [];
+    for (let k = 0; k < n; k++) {
+      // starts on a wide arc around the core, mostly from the left/top/bottom; a curl gives each a vortex feel
+      const a = Math.PI * (0.58 + (k / (n - 1)) * 0.84) + rnd(-0.04, 0.04);  // bottom-left -> left -> top-left, like the icon
+      const sx = cx + Math.cos(a) * R, sy = cy + Math.sin(a) * R * 0.86;
+      const curl = (a - Math.PI) * -0.35 + rnd(-0.08, 0.08);
+      const m1 = a + curl, d1 = R * rnd(0.55, 0.7), m2 = a + curl * 1.9, d2 = R * rnd(0.16, 0.26);
+      const c1x = cx + Math.cos(m1) * d1, c1y = cy + Math.sin(m1) * d1 * 0.8, c2x = cx + Math.cos(m2) * d2, c2y = cy + Math.sin(m2) * d2;
+      const pts = [];
+      for (let i = 0; i <= 160; i++) { const t = i / 160; pts.push([bez(sx, c1x, c2x, cx, t), bez(sy, c1y, c2y, cy, t)]); }
+      const col = k % 4, sp = rnd(0.05, 0.085);
+      streams.push({ pts, col, w: rnd(0.9, 1.7), parts: Array.from({ length: 3 }, (_, j) => ({ t: (j / 3 + rnd(0, 0.3)) % 1, sp: sp * rnd(0.85, 1.15), len: rnd(0.08, 0.16) })) });
+    }
+    // one stream leaves the core toward the action (the open button side)
+    const out = [];
+    for (let i = 0; i <= 160; i++) { const t = i / 160; out.push([bez(cx, cx + W * 0.25, cx + W * 0.45, W + 40, t), bez(cy, cy + H * 0.04, cy - H * 0.06, cy + H * 0.02, t)]); }
+    streams.push({ pts: out, col: 2, w: 1.6, out: true, parts: [{ t: 0.2, sp: 0.07, len: 0.18 }, { t: 0.7, sp: 0.07, len: 0.14 }] });
+    drawField();
+  }
+  function rgba(c, a) { const p = PAL[dark ? "dark" : "light"][c]; return `rgba(${p[0]},${p[1]},${p[2]},${a})`; }
+  function drawField() {  // faint hairlines: the "field" the light travels along; cached
+    field = document.createElement("canvas"); field.width = cv.width; field.height = cv.height;
+    const f = field.getContext("2d"); f.scale(dpr, dpr); f.lineCap = "round";
+    for (const s of streams) {
+      const g = f.createLinearGradient(s.pts[0][0], s.pts[0][1], cx, cy);
+      g.addColorStop(0, rgba(s.col, 0)); g.addColorStop(0.55, rgba(s.col, dark ? 0.16 : 0.13)); g.addColorStop(1, rgba(s.col, dark ? 0.32 : 0.24));
+      if (s.out) { g.addColorStop(0, rgba(s.col, 0.26)); g.addColorStop(1, rgba(s.col, 0)); }
+      f.strokeStyle = g; f.lineWidth = s.w * 0.75; f.beginPath();
+      s.pts.forEach(([x, y], i) => (i ? f.lineTo(x, y) : f.moveTo(x, y))); f.stroke();
+    }
+  }
+  function comet(s, p) {
+    const N = s.pts.length - 1, head = Math.floor(p.t * N), tail = Math.max(0, Math.floor((p.t - p.len) * N));
+    if (head - tail < 2) return;
+    const fade = s.out ? Math.min(1, (1 - p.t) * 4) : Math.min(1, p.t * 3);
+    for (let i = tail; i < head; i++) {
+      const k = (i - tail) / (head - tail);
+      ctx.strokeStyle = rgba(s.col, k * k * (dark ? 0.95 : 0.85) * fade);
+      ctx.lineWidth = s.w * (0.6 + k * 1.9);
+      ctx.beginPath(); ctx.moveTo(s.pts[i][0], s.pts[i][1]); ctx.lineTo(s.pts[i + 1][0], s.pts[i + 1][1]); ctx.stroke();
+    }
+    const [hx, hy] = s.pts[head];
+    ctx.fillStyle = dark ? `rgba(255,255,255,${0.9 * fade})` : rgba(s.col, 0.95 * fade);
+    ctx.beginPath(); ctx.arc(hx, hy, s.w * 1.25, 0, 6.283); ctx.fill();
+  }
+  function frame(now) {
+    raf = 0;
+    if (!el.isConnected || document.hidden) return;
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016); last = now;
+    const moving = !still.matches;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    if (field) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(field, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    ctx.lineCap = "round";
+    for (const s of streams) for (const p of s.parts) {
+      if (moving) { p.t += p.sp * dt; if (p.t >= 1) { p.t -= 1; if (!s.out) glow = Math.min(1, glow + 0.22); } }
+      comet(s, p);
+    }
+    glow *= Math.pow(0.18, dt);
+    // parallax: lights move most, flow less, the mark least: reads as depth
+    px += (tx - px) * Math.min(1, dt * 4); py += (ty - py) * Math.min(1, dt * 4);
+    lights.style.transform = `translate3d(${px * -22}px, ${py * -16}px, 0)`;
+    cv.style.transform = `translate3d(${px * -8}px, ${py * -6}px, 0)`;
+    core.style.setProperty("--g", glow.toFixed(3));
+    core.style.transform = `translate(-50%, -50%) translate3d(${px * 6}px, ${py * 5}px, 0) rotateX(${py * -6}deg) rotateY(${px * 8}deg)`;
+    if (moving) raf = requestAnimationFrame(frame);
+  }
+  function start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+  new ResizeObserver(() => { if (el.isConnected) { build(); start(); } }).observe(el);
+  addEventListener("pointermove", (ev) => {
+    if (!el.isConnected || still.matches) return;
+    tx = Math.max(-1, Math.min(1, (ev.clientX / innerWidth) * 2 - 1)); ty = Math.max(-1, Math.min(1, (ev.clientY / innerHeight) * 2 - 1));
+  }, { passive: true });
+  document.addEventListener("visibilitychange", start);
+  still.addEventListener("change", start);
+  return {
+    el, start,
+    theme(isDark) { dark = isDark; if (W > 1) { drawField(); start(); } },
+  };
+})();
+function heroTheme() { HERO.theme(document.documentElement.dataset.theme === "dark"); }
 
 // ------------------------------------------------------------------ home
 function cardHTML(p, i) {
@@ -767,6 +930,7 @@ function cardHTML(p, i) {
   if (p.graphs != null) facts.push(`<span class="fact">${ic("graph")}그래프 <b>${p.graphs}</b></span>`);
   if (p.python_source === "none") facts.push(`<span class="fact" style="background:var(--warn-bg);color:var(--warn)">${ic("py")}Python 환경 없음</span>`);
   else if (p.python_source && p.python_source !== "missing") facts.push(`<span class="fact" title="${esc(p.python_used)}">${ic("py")}${p.py_version ? `<b>${esc(p.py_version)}</b>` : ""}${esc(pyLabel(p))}</span>`);
+  if (p.clone_url) facts.unshift(`<span class="fact" style="color:var(--accent-2);background:var(--tint)" title="${esc(p.clone_url)}">${ic("cloud-git")}원격 · <b>${esc(p.branch || "")}</b></span>`);
   if (p.last_build) facts.push(`<span class="fact">${ic("clock")}${esc(ago(p.last_build.at))}${p.last_build.seconds ? ` · ${Math.round(p.last_build.seconds)}초` : ""}</span>`);
   if (p.publish_url) facts.push(`<span class="fact link" title="${esc(p.publish_url)}">${ic("link")}게시됨</span>`);
   if (p.stuck) facts.push(`<span class="fact" style="background:var(--warn-bg);color:var(--warn)">${ic("cloud")}파일 응답 없음</span>`);
@@ -774,13 +938,13 @@ function cardHTML(p, i) {
   return `<div class="card ${p.exists === false ? "missing" : ""}" role="button" tabindex="0" data-open="${esc(p.path)}" style="animation-delay:${Math.min(i, 8) * 40}ms">
     <div class="card-top">
       <span class="avatar">${initial}</span>
-      <span class="name"><b><span class="sdot ${dot}" title="${esc(st.text)}"></span>${esc(p.name)}</b><span title="${esc(p.path)}">${esc(tilde(p.path))}</span></span>
+      <span class="name"><b><span class="sdot ${dot}" title="${esc(st.text)}"></span>${esc(p.name)}</b><span title="${esc(p.clone_url || p.path)}">${esc(p.clone_url ? p.clone_url.replace(/^https:\/\/github\.com\//, "github.com/").replace(/\.git$/, "") : tilde(p.path))}</span></span>
     </div>
     <div class="facts">${facts.join("")}</div>
     <div class="hover-acts">
       <button class="icon-btn open" data-act="open" title="열기">${ic("right")}</button>
       <button class="icon-btn" data-act="rebuild" title="다시 빌드">${ic("refresh")}</button>
-      <button class="icon-btn" data-act="reveal" title="Finder 에서 보기">${ic("finder")}</button>
+      ${p.clone_url ? `<button class="icon-btn" data-act="clone-local" title="로컬 폴더로 클론">${ic("download")}</button>` : `<button class="icon-btn" data-act="reveal" title="Finder 에서 보기">${ic("finder")}</button>`}
       <button class="icon-btn" data-act="forget" title="목록에서 빼기">${ic("minus")}</button>
     </div>
   </div>`;
@@ -795,48 +959,86 @@ const FIRST = `
       <div class="art"><svg viewBox="0 0 120 44"><rect x="14" y="9" width="92" height="26" rx="13" fill="currentColor" opacity=".12"/><circle cx="28" cy="22" r="5" fill="currentColor" opacity=".7"/><rect x="40" y="18.5" width="52" height="7" rx="3.5" fill="currentColor" opacity=".35"/></svg></div></div>
   </div>`;
 
+const looksRemote = (v) => !/^(~|\/|\.)/.test(v) && (/^(https?|ssh|git):\/\//.test(v) || /^[\w.-]+@[\w.-]+:/.test(v) || /^[\w.-]+\/[\w.-]+$/.test(v));
+// streams that drift in but never meet: the identity, with nothing to converge on
+const GATE_ART = `<svg viewBox="0 0 148 128" aria-hidden="true"><defs>
+  <radialGradient id="ga-w" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="var(--accent)" stop-opacity=".14"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></radialGradient>
+  <linearGradient id="ga-1" x1="0" x2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity="0"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".7"/></linearGradient>
+  <linearGradient id="ga-2" x1="0" x2="1"><stop offset="0" stop-color="var(--teal)" stop-opacity="0"/><stop offset="1" stop-color="var(--teal)" stop-opacity=".7"/></linearGradient></defs>
+  <circle cx="92" cy="64" r="60" fill="url(#ga-w)"/>
+  <g fill="none" stroke-linecap="round" stroke-width="4">
+    <path d="M4 22C34 22 52 36 66 48" stroke="url(#ga-1)"/><path d="M2 64H64" stroke="url(#ga-1)"/><path d="M4 106C34 106 52 92 66 80" stroke="url(#ga-2)"/></g>
+  <g fill="var(--accent)"><circle cx="66" cy="48" r="2.6" opacity=".7"/><circle cx="64" cy="64" r="2.6" opacity=".7"/><circle cx="66" cy="80" r="2.6" fill="var(--teal)" opacity=".8"/></g>
+  <circle cx="98" cy="64" r="20" fill="var(--surface)" stroke="var(--line-2)" stroke-width="2" stroke-dasharray="4 5"/>
+  <path d="M91 64h14" stroke="var(--faint)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+function gateHTML(b) {
+  if (b.kind === "clone_failed") {
+    return `<div class="gate bad" role="alert"><div class="art">${GATE_ART}</div><button class="icon-btn x" data-gate="dismiss" title="닫기">${ic("x", "sm")}</button>
+      <h2>${esc(b.message || "저장소를 받지 못했어요")}</h2>
+      <div class="who">${ic("cloud-git", "sm")}<span>${esc(b.url || b.name || "")}</span></div>
+      <p>주소와 브랜치, 네트워크(VPN)를 확인한 뒤 다시 시도해 주세요. 받다 만 파일은 지웠어요.</p>
+      ${b.detail ? `<pre>${esc(b.detail)}</pre>` : ""}
+      <div class="acts"><button class="btn primary" data-gate="remote">${ic("refresh", "sm")}다시 시도</button><button class="btn" data-gate="pick">${ic("folder-plus", "sm")}폴더 열기</button></div></div>`;
+  }
+  const c = b.checked || {};
+  return `<div class="gate" role="alert"><div class="art">${GATE_ART}</div><button class="icon-btn x" data-gate="dismiss" title="닫기">${ic("x", "sm")}</button>
+    <h2>LangGraph 그래프를 찾지 못했어요</h2>
+    <div class="who">${ic(b.url ? "cloud-git" : "folder", "sm")}<span title="${esc(b.url || b.path)}">${esc(b.url || tilde(b.path))}</span></div>
+    <p>이 ${b.url ? "저장소" : "폴더"}에는 LangGraph 가 쓰인 흔적이 없어 지도를 그릴 수 없어요. 아무것도 설치하지 않았어요.${b.url ? " 받은 파일도 지웠어요." : ""}</p>
+    <div class="checks">
+      <div>${ic("box")}<span><b>의존성 파일 ${c.deps || 0}개</b><i>pyproject · requirements · lock 에 langgraph 없음</i></span></div>
+      <div>${ic("py")}<span><b>Python 파일 ${c.py || 0}개</b><i>langgraph import · StateGraph 없음</i></span></div>
+      <div>${ic("file")}<span><b>langgraph.json</b><i>없음</i></span></div>
+    </div>
+    <div class="acts"><button class="btn primary" data-gate="pick">${ic("folder-plus", "sm")}다른 폴더 열기</button><button class="btn" data-gate="remote">${ic("cloud-git", "sm")}원격 레포 열기</button><a class="btn ghost" href="https://github.com/WontaeKim89/langgraph-swagger#readme" target="_blank" rel="noopener">${ic("external", "sm")}문서 보기</a>
+      ${b.path ? `<button class="btn ghost force" data-gate="force" title="정적 검사가 놓친 경우(동적 import 등)">그래도 열어보기</button>` : ""}</div></div>`;
+}
 function renderHome() {
-  const n = S.recent.length;
+  const n = S.recent.length, b = S.blocked;
   $("#main").innerHTML = `
     <div class="home">
-      <section class="hero">
-        <svg class="rings" viewBox="0 0 600 600" aria-hidden="true"><g fill="none" stroke="#BFD6FF" stroke-opacity=".10"><circle cx="300" cy="300" r="120"/><circle cx="300" cy="300" r="190"/><circle cx="300" cy="300" r="260"/></g></svg>
-        <div class="hero-head"><svg class="mark"><use href="#mark"/></svg><h1>LangGraph Swagger<small>에이전트 지도</small></h1></div>
-        <p class="lede">프로젝트 폴더를 열면 <b>노드·엣지·State·LLM/tool 호출</b>을 한 장의 지도로 그려요. 코드를 고치면 지도도 저절로 다시 그려져요.</p>
-        <div class="mini">${MINI}</div>
-        <div class="hero-facts">
-          <div>${ic("graph")}<b>노드·엣지</b><span>조건 분기·서브그래프</span></div>
-          <div>${ic("state")}<b>State 읽기·쓰기</b><span>노드마다 어떤 필드를</span></div>
-          <div>${ic("cpu")}<b>LLM·tool 호출</b><span>프롬프트·도구·HTTP</span></div>
-        </div>
-      </section>
+      <div id="hero-slot"></div>
       <div class="side">
-        <div class="drop" id="drop" role="button" tabindex="0" aria-label="프로젝트 폴더 열기">
-          <span class="glyph">${ic("folder-plus")}</span>
-          <h2><span class="when-idle">프로젝트 폴더를 끌어다 놓거나 클릭</span><span class="when-drag">놓으면 바로 열어요</span><kbd>${MOD}O</kbd></h2>
-          <p>langgraph.json 이나 <span class="mono">StateGraph</span> 가 있는 폴더면 돼요. 하위 폴더를 골라도 프로젝트 루트를 찾아요.</p>
+        ${b ? gateHTML(b) : ""}
+        <div class="drop" ${b ? "hidden" : ""}>
+          <div class="well" id="drop" role="button" tabindex="0" aria-label="프로젝트 폴더 열기">
+            <span class="glyph">${ic("folder-plus")}</span>
+            <h2><span class="when-idle">프로젝트 폴더를 끌어다 놓으세요</span><span class="when-drag">놓으면 바로 열어요</span></h2>
+            <p>langgraph.json 이나 <span class="mono">StateGraph</span> 가 있는 폴더. 하위 폴더를 골라도 루트를 찾아요.</p>
+            <div class="cta"><button class="btn primary lg" data-home="pick">${ic("folder", "sm")}폴더 고르기<kbd>${MOD}O</kbd></button><button class="btn lg" data-home="remote">${ic("cloud-git", "sm")}원격 레포 열기</button></div>
+          </div>
           <form class="paste" id="typed">
-            <label class="field">${ic("terminal", "sm")}<input id="typed-path" placeholder="또는 경로 붙여넣기  예: ~/code/my-agent" spellcheck="false" autocomplete="off"></label>
+            <label class="field">${ic("terminal", "sm")}<input id="typed-path" placeholder="또는 경로 · Git 주소 붙여넣기  예: ~/code/my-agent, owner/repo" spellcheck="false" autocomplete="off"></label>
             <button class="btn">열기</button>
             <p class="paste-err" id="typed-err" role="alert"></p>
           </form>
         </div>
         <section class="panel" style="flex:1">
           <div class="panel-h"><h3>최근 프로젝트</h3>${n ? `<span class="count">${n}</span>` : ""}<span class="hint">${n ? `카드를 누르면 열려요` : `처음이라면 이렇게 시작해요`}</span></div>
-          <div class="recents" id="recents">${n ? S.recent.map(cardHTML).join("") : FIRST}</div>
+          <div class="recents" id="recents">${n ? S.recent.map(cardHTML).join("") + (n <= 2 ? FIRST.replace('class="firstrun"', 'class="firstrun after"') : "") : FIRST}</div>
         </section>
       </div>
     </div>`;
+  $("#hero-slot").replaceWith(HERO.el); HERO.start();
   if (typedKeep) $("#typed-path").value = typedKeep;
   const drop = $("#drop");
-  drop.onclick = (ev) => { if (!ev.target.closest(".paste")) pick(); };
+  drop.onclick = (ev) => { if (!ev.target.closest("[data-home]")) pick(); };
   drop.onkeydown = (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === drop) { ev.preventDefault(); pick(); } };
+  $$("[data-home]").forEach((x) => (x.onclick = (ev) => { ev.stopPropagation(); x.dataset.home === "pick" ? pick() : openModal("remote"); }));
+  $$("[data-gate]").forEach((x) => (x.onclick = async () => {
+    const g = x.dataset.gate;
+    if (g === "pick") return pick();
+    if (g === "remote") return openModal("remote", b.url || "");
+    if (g === "force") return api("/api/open", { path: b.path, via: "force", force: true }).then(refresh);
+    await api("/api/dismiss", {}); key = ""; refresh();
+  }));
   $("#typed-path").oninput = (ev) => { typedKeep = ev.target.value; $("#typed-err").textContent = ""; };
   $("#typed").onsubmit = async (ev) => {
     ev.preventDefault();
     const v = $("#typed-path").value.trim(), err = $("#typed-err");
-    if (!v) { err.textContent = "폴더 경로를 입력하세요. 예: ~/code/my-agent (또는 위 영역을 눌러 폴더를 고르세요)"; $("#typed-path").focus(); return; }
+    if (!v) { err.textContent = "폴더 경로나 Git 주소를 입력하세요. 예: ~/code/my-agent, owner/repo"; $("#typed-path").focus(); return; }
     err.textContent = "";
+    if (looksRemote(v)) { typedKeep = ""; return openModal("remote", v); }
     const j = await open(v, "typed");
     if (j.error) err.textContent = j.error; else typedKeep = "";
   };
@@ -847,10 +1049,18 @@ function renderHome() {
       if (act === "open") open(path);
       else if (act === "rebuild") api("/api/build", { path }).then(refresh);
       else if (act === "reveal") api("/api/reveal", { path });
+      else if (act === "clone-local") cloneLocal(path);
       else if (act === "forget") api("/api/forget", { path }).then(() => { toast("목록에서 뺐어요"); refresh(); });
     };
     c.onkeydown = (ev) => { if (ev.key === "Enter" && ev.target === c) open(c.dataset.open); };
   });
+}
+async function cloneLocal(path) {
+  let dest = "";
+  if (native) { dest = await native.pickFolder("클론할 위치(상위 폴더)를 고르세요"); if (!dest) return; }
+  const j = await api("/api/clone-local", { path, dest });
+  if (j.ok) toast(`${tilde(j.path)} 로 클론하는 중이에요. 끝나면 열려요`, "download");
+  refresh();
 }
 function patchCards() {  // live facts without re-rendering the whole home (keeps hover, typing)
   const box = $("#recents"); if (!box || !S.recent.length) return false;
@@ -874,6 +1084,15 @@ const STEPS = [
   { id: "build", name: "지도 그리기", hint: "그래프를 import 해서 분석해요" },
 ];
 const FETCH_STEP = { id: "fetch", name: "원격 브랜치 가져오기", hint: "git fetch → 지도용 체크아웃 이동" };
+// a repo opened by URL, the first time: clone -> check -> install -> checkout -> map
+const CLONE_STEPS = [
+  { id: "clone", name: "저장소 받기", hint: "git clone --depth 1 (앱 폴더에)" },
+  { id: "gate", name: "LangGraph 확인", hint: "의존성 · 코드에서 langgraph 찾기" },
+  { id: "sync", name: "환경 설치", hint: "uv sync (LangGraph 가 있을 때만)" },
+  { id: "fetch", name: "지도용 체크아웃", hint: "origin 브랜치 → 체크아웃" },
+  { id: "build", name: "지도 그리기", hint: "그래프를 import 해서 분석해요" },
+];
+const clonePct = (log) => { const m = [...(log || "").matchAll(/(Receiving objects|Resolving deltas|Updating files):\s+(\d+)%/g)].pop(); return m ? (m[1] === "Receiving objects" ? +m[2] * 0.8 : m[1] === "Resolving deltas" ? 80 + +m[2] * 0.1 : 90 + +m[2] * 0.1) : 0; };
 function stepIndex(j) {
   if (!j) return 0;
   if (j.kind === "fetch") return 0;
@@ -925,12 +1144,16 @@ function seen(j, p) {  // files the probe has reported, newest last
   return seenFiles.slice(-60);
 }
 function renderPrep(p, j) {
-  const remote = isRemote(p), steps0 = remote ? [FETCH_STEP, ...STEPS] : STEPS;
-  const idx = stepIndex(j) + (remote && j && j.kind !== "fetch" ? 1 : 0);
+  const remote = isRemote(p), first = p.clone_url && !p.remote;
+  const steps0 = first ? CLONE_STEPS : remote ? [FETCH_STEP, ...STEPS] : STEPS;
+  const idx = first ? (!j ? 0 : { clone: 0, sync: 2, fetch: 3 }[j.kind] ?? 4) : stepIndex(j) + (remote && j && j.kind !== "fetch" ? 1 : 0);
   const stalled = j && j.stalled && waitDismissed !== j.stalled.file + j.kind;
   const est = p.last_build && p.last_build.seconds;
   let meter;
-  if (j && j.kind === "build" && est) {
+  if (j && j.kind === "clone") {
+    const pct = clonePct(j.log);
+    meter = `<div class="meter"><div class="row"><span><b>${Math.round(pct)}%</b></span><span>${secs(j.elapsed)} 경과 · 최신 커밋 하나만 받아요</span></div><div class="bar-track ${pct ? "" : "indet"}"><i style="width:${pct || ""}%"></i></div></div>`;
+  } else if (j && j.kind === "build" && est) {
     const pct = Math.min(95, (j.elapsed / est) * 100), left = Math.max(0, est - j.elapsed);
     meter = `<div class="meter"><div class="row"><span><b>${Math.round(pct)}%</b></span><span>${secs(j.elapsed)} 경과 · ${left > 1 ? `약 ${secs(left)} 남음` : "곧 끝나요"}</span></div><div class="bar-track ${stalled ? "warn" : ""}"><i style="width:${pct}%"></i></div></div>`;
   } else {
@@ -938,19 +1161,19 @@ function renderPrep(p, j) {
   }
   const steps = steps0.map((s, i) => {
     const cls = i < idx ? "done" : i === idx ? (stalled ? "stall" : "now") : "";
-    const sub = i === idx ? stepDetail(j, i) : i < idx ? "완료" : s.hint;
+    const sub = i === idx ? (first ? lastLine(j && j.log) || s.hint : stepDetail(j, i)) : i < idx ? "완료" : s.hint;
     return `<div class="st ${cls}"><span class="ic">${i < idx ? ic("check") : ""}</span><span class="tx"><b>${s.name}</b><span title="${esc(sub)}">${esc(sub)}</span></span></div>`;
   }).join("");
-  const title = j && j.kind === "sync" ? "Python 환경을 설치하는 중" : j && j.kind === "fetch" ? `origin/${esc(p.branch)} 가져오는 중` : `${esc(p.name)} 분석 중`;
+  const title = j && j.kind === "clone" ? `${esc(p.name)} 받는 중` : j && j.kind === "sync" ? "Python 환경을 설치하는 중" : j && j.kind === "fetch" ? `origin/${esc(p.branch)} 가져오는 중` : `${esc(p.name)} 분석 중`;
   const right = j && j.kind === "probe"
     ? `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>읽는 중</b><span class="grow"></span><span>${j.step.total ? `${j.step.n}/${j.step.total}` : ""}</span></div>
        <pre class="term" id="live-log"><span class="cmd">$ 프로젝트 확인 ${esc(tilde(p.path))}</span>\n${seen(j, p).map((f, i, a) => (i === a.length - 1 && stalled ? `<span class="hl">${esc(f)}  ← 응답 없음</span>` : esc(f))).join("\n")}</pre>`
-    : `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>${j && j.kind === "sync" ? "uv sync" : j && j.kind === "fetch" ? "git" : "빌드 로그"}</b><span class="grow"></span></div>
+    : `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>${j && j.kind === "sync" ? "uv sync" : j && ["fetch", "clone"].includes(j.kind) ? "git" : "빌드 로그"}</b><span class="grow"></span></div>
        <pre class="term" id="live-log">${termHTML(j ? j.log : "")}</pre>`;
   $("#main").innerHTML = `<div class="screen" style="animation:none">
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${stalled ? "warn" : ""}">${ic(stalled ? "cloud" : "graph")}</span>
-        <div class="grow"><h2>${title}</h2><div class="proj-line">${ic(remote ? "cloud-git" : "folder", "sm")}<span>${remote ? `원격 origin/${esc(p.branch)} · 내 폴더는 그대로` : esc(tilde(p.path))}</span></div></div></div>
+        <div class="grow"><h2>${title}</h2><div class="proj-line">${ic(remote ? "cloud-git" : "folder", "sm")}<span>${p.clone_url ? `${esc(p.clone_url)} · ${esc(p.branch)}` : remote ? `원격 origin/${esc(p.branch)} · 내 폴더는 그대로` : esc(tilde(p.path))}</span></div></div></div>
       ${stalled ? stallNotice(j, p) : ""}
       <div class="steps">${steps}</div>
       ${meter}
@@ -1088,7 +1311,7 @@ function renderBar() {
   document.body.classList.toggle("in-project", !!p);
   if (!p) { document.title = "LangGraph Swagger"; return; }
   document.title = `${p.name} · LangGraph Swagger`;
-  $("#proj-name").textContent = p.name; $("#proj-path").textContent = tilde(p.path); $("#switcher").title = p.path;
+  $("#proj-name").textContent = p.name; $("#proj-path").textContent = p.clone_url ? p.clone_url.replace(/^https:\/\/github\.com\//, "github.com/").replace(/\.git$/, "") : tilde(p.path); $("#switcher").title = p.path;
   const st = state(p);  // remote + up to date: the branch chip already says so
   $("#status").innerHTML = isRemote(p) && st.cls === "ok" ? "" : pill(st);
   const busy = S.job && S.job.running;
@@ -1137,9 +1360,9 @@ function openMenu() {
   m.innerHTML = `<div class="lbl">최근 프로젝트</div>` + S.recent.slice(0, 8).map((p) => {
     const st = state(p);
     return `<button role="menuitem" data-path="${esc(p.path)}" class="${S.current && p.path === S.current.path ? "cur" : ""}"><span class="sdot ${st.cls}"></span><span class="t"><b>${esc(p.name)}</b><span>${esc(tilde(p.path))}</span></span></button>`;
-  }).join("") + `<hr><button role="menuitem" data-m="pick">${ic("folder-plus")}<span class="t"><b>다른 폴더 열기</b></span><kbd>${MOD}O</kbd></button><button role="menuitem" data-m="home">${ic("home")}<span class="t"><b>처음 화면</b></span></button>`;
+  }).join("") + `<hr><button role="menuitem" data-m="pick">${ic("folder-plus")}<span class="t"><b>다른 폴더 열기</b></span><kbd>${MOD}O</kbd></button><button role="menuitem" data-m="home">${ic("home")}<span class="t"><b>처음 화면</b></span></button><hr><div class="lbl">테마</div>${THEME_SEG()}`;
   m.classList.add("open"); b.setAttribute("aria-expanded", "true");
-  $$("button", m).forEach((x) => (x.onclick = () => {
+  $$("button[role=menuitem]", m).forEach((x) => (x.onclick = () => {
     closeMenu();
     if (x.dataset.path) { if (x.dataset.path !== S.current?.path) open(x.dataset.path); }
     else if (x.dataset.m === "pick") pick();
@@ -1209,6 +1432,14 @@ function openModal(kind, extra) {
       <div class="mf"><button class="btn" data-m="close">취소</button><button class="btn primary" id="o-save">저장하고 다시 빌드</button></div>`;
     $("#o-pick").onclick = async () => { const j = await pickPython(p.path); if (!j.cancelled && !j.error) { closeModal(); key = ""; refresh(); } };
     $("#o-save").onclick = async () => { const j = await api("/api/options", { path: p.path, target: $("#o-target").value, python: $("#o-py").value.trim() }); if (!j.error) { closeModal(); key = ""; refresh(); } };
+  } else if (kind === "remote") {
+    m.classList.add("wide");
+    R.open = true; R.url = extra || R.url || ""; R.err = null; R.br = null; R.q = ""; R.sel = null;
+    renderRemote();
+    if (looksRemote(R.url)) checkRemote();
+    else setTimeout(() => $("#r-url")?.focus(), 60);
+    m.classList.add("open");
+    return;
   } else if (kind === "git") {
     m.classList.add("wide");
     G.open = true; G.q = ""; G.err = null; G.msg = null;
@@ -1221,7 +1452,7 @@ function openModal(kind, extra) {
   $$("[data-where]", m).forEach((b) => (b.onclick = () => { closeModal(); open(b.dataset.where); }));
   setTimeout(() => $("button.primary, button", m)?.focus(), 50);
 }
-function closeModal() { modalKind = null; G.open = false; $("#modal").classList.remove("open", "wide"); if (!sheetOpen) $("#scrim").classList.remove("open"); }
+function closeModal() { modalKind = null; G.open = false; R.open = false; $("#modal").classList.remove("open", "wide"); if (!sheetOpen) $("#scrim").classList.remove("open"); }
 $("#scrim").onclick = () => { if (modalKind) closeModal(); else closeSheet(); };
 
 async function quit() { if (S.job && S.job.running) openModal("quit"); else doQuit(); }
@@ -1276,6 +1507,7 @@ addEventListener("paste", (ev) => {
   if (S && !S.current && !ev.target.closest("input")) {
     const t = (ev.clipboardData.getData("text") || "").trim();
     if (/^(~|\/)/.test(t)) { ev.preventDefault(); open(t); }
+    else if (looksRemote(t) && !modalKind) { ev.preventDefault(); openModal("remote", t); }
   }
 });
 addEventListener("keydown", (ev) => {
@@ -1347,6 +1579,64 @@ function gitTick(p) {  // a new refresh failure opens the popup once (it carries
   gitErrKey = k;
   if (G.open) renderGitLive();
 }
+// ------------------------------------------------------------------ 원격 레포 열기 (URL -> branch -> shallow clone)
+const R = { open: false, url: "", loading: false, err: null, br: null, q: "", sel: null, live: "" };
+async function checkRemote() {
+  R.loading = true; R.err = null; R.br = null; renderRemote();
+  const j = await fetch("/api/remote-branches", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: R.url }) }).then((r) => r.json()).catch(() => ({ error: { message: "앱 서버에 연결하지 못했어요" } }));
+  R.loading = false;
+  if (j.error) R.err = j.error; else { R.br = j; R.sel = j.default; }
+  if (R.open) renderRemote();
+}
+function remoteLive() { const j = S.job; return JSON.stringify(j && !j.path && ["login", "install"].includes(j.kind) ? [j.kind, j.running, j.code, j.device_code, Math.floor(j.elapsed / 5)] : null); }
+function renderRemoteLive() {
+  if (!R.open || R.live === remoteLive()) return;
+  const j = S.job, ok = j && !j.path && j.kind === "login" && !j.running && j.code === 0;
+  renderRemote();
+  if (ok && R.err) checkRemote();  // logged in: try the address again
+}
+function renderRemote() {
+  const m = $("#modal"), br = R.br;
+  let body, go = "";
+  const urlRow = `<form class="form" id="r-form"><label>원격 저장소 주소<span class="line"><span class="field">${ic("link", "sm")}<input id="r-url" value="${esc(R.url)}" placeholder="owner/repo · https://github.com/owner/repo · git@github-work:owner/repo.git" spellcheck="false" autocomplete="off"></span><button class="btn ${br ? "" : "primary"}" ${R.loading ? "disabled" : ""}>${R.loading ? "확인 중" : br ? "다시 확인" : "확인"}</button></span>
+    <span class="help">https · ssh(호스트 별칭 포함) · GitHub 의 owner/repo 모두 돼요. 내 폴더가 아니라 앱 폴더에 최신 커밋 하나만 받아요.</span></label></form>`;
+  if (R.loading) body = `<div class="runline"><span class="pill run"><span class="dot"></span>git ls-remote 로 접속을 확인하는 중</span></div>`;
+  else if (R.err) {
+    const e = R.err.kind === "ssh_key" && /github/.test(R.url) ? { ...R.err, kind: "https_auth", message: "SSH 키로 GitHub 에 접속하지 못했어요", detail: (R.err.detail || "") + "\nHTTPS 주소(https://github.com/owner/repo)로 다시 시도하면 GitHub 로그인으로 열 수 있어요." } : R.err;
+    body = R.err.kind === "bad_url" ? `<div class="authcard bad"><span class="h">${ic("alert")}${esc(R.err.message)}</span></div>` : authHTML(e, { gh: S.gh, origin: R.url });
+  } else if (br) {
+    const q = R.q.toLowerCase(), list = (br.branches || []).filter((b) => b.toLowerCase().includes(q)).slice(0, 200);
+    body = `<div class="origin-row">${ic("cloud-git")}<span class="t"><b>${esc(br.name)}</b><span title="${esc(br.url)}">${esc(br.url)}</span></span><span class="pill ok"><span class="dot"></span>접속 확인 · 브랜치 ${br.branches.length}</span></div>
+      <label class="field">${ic("search", "sm")}<input id="r-q" placeholder="브랜치 검색" value="${esc(R.q)}" spellcheck="false" autocomplete="off"></label>
+      <div class="brlist" id="r-list">${list.length ? list.map((b) => `<button data-rb="${esc(b)}" class="${b === R.sel ? "sel" : ""}">${ic("branch", "sm")}${esc(b)}${b === br.default ? `<span class="b-tag">기본</span>` : ""}</button>`).join("") : `<div class="none">브랜치가 없어요</div>`}</div>`;
+    go = `<button class="btn primary" id="r-go" ${R.sel ? "" : "disabled"}>${ic("download", "sm")}${R.sel ? `${esc(R.sel)} 받아서 열기` : "브랜치를 고르세요"}</button>`;
+  } else body = "";
+  const focus = document.activeElement && document.activeElement.id;
+  m.innerHTML = `<div class="mh"><span class="badge">${ic("cloud-git")}</span><div class="grow"><h3>원격 레포 열기</h3><p style="margin:2px 0 0;font-size:12px;color:var(--muted)">주소 확인 → 브랜치 선택 → 받기 → LangGraph 확인 → 환경 설치 → 지도</p></div></div>
+    <div class="mb"><div class="gitbox">${urlRow}${body}</div></div><div class="mf" style="align-items:center"><span class="grow"></span><button class="btn" data-g="close">취소</button>${go}</div>`;
+  R.live = remoteLive();
+  if (focus === "r-url" || focus === "r-q") { const el = $("#" + focus); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  $("#r-form").onsubmit = (ev) => { ev.preventDefault(); R.url = $("#r-url").value.trim(); if (R.url) checkRemote(); };
+  $("#r-url").oninput = (ev) => (R.url = ev.target.value);
+  const q = $("#r-q"); if (q) q.oninput = () => { R.q = q.value; renderRemote(); };
+  $$("[data-rb]", m).forEach((b) => (b.onclick = () => { R.sel = b.dataset.rb; renderRemote(); }));
+  $$("[data-rb]", m).forEach((b) => (b.ondblclick = () => { R.sel = b.dataset.rb; $("#r-go").click(); }));
+  const g = $("#r-go"); if (g) g.onclick = async () => {
+    g.disabled = true;
+    const j = await api("/api/clone", { url: R.br.url, branch: R.sel });
+    if (!j.error) { closeModal(); shownPath = null; key = ""; refresh(); } else g.disabled = false;
+  };
+  $$("[data-g]", m).forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.g;
+    if (k === "close") return closeModal();
+    if (k === "retry") return checkRemote();
+    if (k === "login") { await api("/api/gh-login", { path: "" }); return refresh(); }
+    if (k === "install") { await api("/api/gh-install", { path: "" }); return refresh(); }
+    if (k === "cancel") { await api("/api/cancel", {}); return refresh(); }
+    if (k === "copyopen") { const c = S.job && S.job.device_code; if (c) { navigator.clipboard.writeText(c); toast(`코드 ${c} 를 복사했어요`); window.open("https://github.com/login/device", "_blank", "noopener"); } return; }
+    if (k === "https") { const m2 = R.url.match(/[:/]([\w.-]+)\/([\w.-]+?)(\.git)?$/); if (m2) { R.url = `https://github.com/${m2[1]}/${m2[2]}.git`; checkRemote(); } }
+  }));
+}
 
 // ------------------------------------------------------------------ git popup
 const G = { open: false, q: "", br: null, brFor: "", loading: false, err: null, msg: null, kb: -1 };
@@ -1366,9 +1656,9 @@ async function loadBranches() {
 }
 const SSH_HELP = "https://docs.github.com/ko/authentication/connecting-to-github-with-ssh/adding-a-new-ssh-key-to-your-github-account";
 function authHTML(e, gi) {
-  const j = S.job, p = S.current;
-  const login = j && j.path === p.path && j.kind === "login" ? j : null;
-  const inst = j && j.path === p.path && j.kind === "install" ? j : null;
+  const j = S.job, jp = S.current ? S.current.path : "";  // "" = the 원격 레포 열기 dialog
+  const login = j && j.path === jp && j.kind === "login" ? j : null;
+  const inst = j && j.path === jp && j.kind === "install" ? j : null;
   if (login && login.running) {
     return `<div class="device"><span class="lbl2">GitHub 에서 이 코드를 입력하세요</span>
       ${login.device_code ? `<pre class="code" id="dev-code">${esc(login.device_code)}</pre>` : `<span class="wait"><span class="dot run" style="color:var(--accent)"></span>코드를 받는 중</span>`}
@@ -1702,16 +1992,19 @@ async function refresh() {
   renderBar(); renderFoot();
   const k = JSON.stringify(p
     ? [p.path, p.error, p.map, p.map_version, S.candidates.length, p.source, p.git_error, p.remote && p.remote.sha, j && [j.kind, j.running, j.code, j.stalled && waitDismissed !== j.stalled.file + j.kind]]
-    : ["home", S.recent.map((r) => r.path)]);
+    : ["home", S.recent.map((r) => r.path), S.blocked]);
   if (!p) { if (k !== key || !$(".home")) renderHome(); else patchCards(); }
   else if (k !== key || (j && j.running)) renderProject();
   key = k;
   if (p) gitTick(p);
+  renderRemoteLive();
   if (!p && CV.open) closeCode();
   // a publish in progress always shows its log (also after reopening the window)
   if (p && !sheetOpen && S.job && S.job.kind === "publish" && S.job.running && S.job.path === p.path) openSheet();
   renderSheet(false);
 }
+$("#theme-foot").innerHTML = THEME_SEG();
+applyTheme();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 1000);
 </script>

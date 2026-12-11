@@ -57,17 +57,24 @@ On macOS 14 and earlier, right-click the app → Open → Open also works.
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-![The app: drop a project folder, recent projects with their build state](assets/app-home.png)
+![The app: drop a project folder or open a remote repo, recent projects with their build state](assets/app-home.png)
 
 What the app does:
 
-- **Opens a project the way you have it at hand.** Drop the folder on the window or on the Dock icon, pick it with **파일 ▸ 폴더 열기** (`⌘O`) or **파일 ▸ 최근 프로젝트**, or type or paste a path (`~` works) and press Enter. A wrong path is explained under the field. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
+- **Opens a project the way you have it at hand.** Drop the folder on the window or on the Dock icon, pick it with **폴더 고르기** (`⌘O`) or **파일 ▸ 최근 프로젝트**, or type or paste a path (`~` works) and press Enter. A wrong path is explained under the field. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
+- **Opens a remote repo by its address**, without cloning it yourself. Click **원격 레포 열기**, or paste a git address into the path field: `owner/repo` (GitHub), `https://github.com/owner/repo`, or ssh including host aliases (`git@github-work:owner/repo.git`). The app checks it with `git ls-remote` (if that needs a login, the GitHub login below runs right there), lists the branches with the default one selected, and makes a shallow clone (`--depth 1`, one branch) into the app folder, never into your folders. Then it checks for LangGraph, installs the dependencies with `uv` only if LangGraph is there, and builds the map. The project works like [remote mode](#map-the-remote-branch-새로고침) from then on (새로고침 fetches the branch). Its card shows the address and the branch; **로컬 폴더로 클론** on the card makes a full clone where you choose and opens it.
+- **Stops at the door when there is no LangGraph.** Before the project screen opens (a folder, a drop, a recent project, `lgs app <path>`, or a fresh clone), a quick static look, no imports and no installs, checks for `langgraph.json`, a dependency file naming `langgraph` (pyproject.toml, requirements*.txt, setup.cfg/py, Pipfile, uv.lock, poetry.lock), or Python code that imports `langgraph` or builds a `StateGraph`. Comments, READMEs and JavaScript do not count. If none is found the home screen says so, with what was checked, and nothing is installed (a clone is deleted again). **그래도 열어보기** opens a local folder anyway, for graphs the static look cannot see.
+
+![No LangGraph found: the home screen says what was checked and installs nothing](assets/app-no-langgraph.png)
+
+![Open a remote repo: the address is checked with git ls-remote, then pick the branch](assets/app-remote-open.png)
 - **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv 로 환경 만들기** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the traceback with the failing line in red.
 - **Tells you when reading files stops.** All file work runs in a separate process. If a step makes no progress for 10 seconds (typically a project in an iCloud-synced Desktop or Documents folder whose files are not downloaded yet), it says so, names the file it is stuck on, and offers retry or cancel. Cancel stops that process.
 - **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
 - **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)) in a side panel with the live log and ends with the Pages URL to copy. It needs `gh` logged in.
 - **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it.
 - **Checks for updates** from the footer (the app also upgrades itself once a day).
+- **Light by default**, with **라이트 / 다크 / 시스템** in the footer and in the project menu. The choice is remembered (in the app folder) and the map page follows it.
 - **종료 / Quit** in the window, `⌘Q` or Quit from the Dock stops the local server. The window remembers its size and place.
 
 ### Map the remote branch (새로고침)

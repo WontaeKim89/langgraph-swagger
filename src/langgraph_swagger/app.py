@@ -36,7 +36,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from langgraph_swagger import codeview, gitsync
+from langgraph_swagger import codeview, gitsync, presence
 from langgraph_swagger.cli import STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
@@ -51,6 +51,8 @@ from langgraph_swagger.lgs import (
 )
 
 MAX_BODY = 64 * 1024
+THEMES = ("light", "dark", "system")
+PROGRESS = re.compile(r"^(?:remote: )?([A-Z][\w ]+):\s+\d+%")
 LOG_LINES = 3000
 POLL_SECONDS = 2.0
 DEBOUNCE_SECONDS = 1.5
@@ -240,6 +242,7 @@ class Job:
         self.last_out = time.monotonic()
         self.cpu: tuple[float, float] | None = None  # (cpu seconds, when) while silent
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "NO_COLOR": "1", **(env or {})}
+        env.pop("VIRTUAL_ENV", None)  # the app's own venv must not steer the project's uv sync
         try:
             self.proc = subprocess.Popen(
                 cmd,
@@ -278,7 +281,12 @@ class Job:
                     self.result = obj
                 continue
             # publish redraws one status line with \r; keep the last state of it
-            self.log.append(line.split("\r")[-1].replace("\x1b[K", ""))
+            line = line.split("\r")[-1].replace("\x1b[K", "")
+            m = PROGRESS.match(line)  # git clone: "Receiving objects:  45% (..)" redraws
+            if m and self.log and self.log[-1].startswith(m.group(1) + ":"):
+                self.log[-1] = line
+                continue
+            self.log.append(line)
             del self.log[:-LOG_LINES]
         self.code = self.proc.wait()
         self.seconds = round(time.time() - self.started, 1)
@@ -425,6 +433,10 @@ class App:
         self.home = home
         self.lock = threading.RLock()
         self.recent: list[dict] = _read_json(home / "recent.json", [])
+        self.prefs: dict = _read_json(home / "prefs.json", {})
+        self.blocked: dict | None = (
+            None  # the home screen's "LangGraph 를 찾지 못했어요" (or a failed clone)
+        )
         self.current: str | None = None
         self.job: Job | None = None
         self.cands: dict[str, list[dict]] = {}
@@ -501,7 +513,7 @@ class App:
         return {
             **info,
             **e,
-            "name": Path(path).name or path,
+            "name": e.get("repo_name") or Path(path).name or path,
             "target": e.get("target") or info.get("spec_target"),
             "graphs": int(m.group(1)) if m else None,
             "stuck": stuck,
@@ -518,6 +530,8 @@ class App:
                 "recent": [self.view(e) for e in self.recent],
                 "job": self.job.view() if self.job else None,
                 "candidates": self.cands.get(self.current or "", []),
+                "blocked": self.blocked,
+                "gh": bool(gitsync.gh_path()),
             }
 
     # ---- actions
@@ -536,16 +550,19 @@ class App:
             "publish": "팀에 게시하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
             "upgrade": "업데이트하는 중이에요. 끝난 뒤 다시 시도해 주세요.",
             "fetch": "원격 브랜치를 가져오는 중이에요.",
+            "clone": "원격 저장소를 받는 중이에요.",
             "login": "GitHub 로그인을 기다리는 중이에요. 끝내거나 취소한 뒤 다시 시도해 주세요.",
             "install": "GitHub CLI 를 설치하는 중이에요.",
         }.get(j.kind, "다른 작업이 진행 중이에요.")
 
-    def open(self, raw: str, via: str = "") -> dict:
-        r = self._open(raw)
-        applog(f"open via {via or 'api'}: {raw!r} -> {r.get('error') or r.get('path')}")
+    def open(self, raw: str, via: str = "", force: bool = False) -> dict:
+        r = self._open(raw, force)
+        applog(
+            f"open via {via or 'api'}: {raw!r} -> {r.get('error') or r.get('path') or 'blocked'}"
+        )
         return r
 
-    def _open(self, raw: str) -> dict:
+    def _open(self, raw: str, force: bool = False) -> dict:
         raw = (raw or "").strip().strip("'\"")  # a path pasted from a terminal may be quoted
         if not raw:
             return {"error": "폴더 경로가 비어 있어요."}
@@ -561,6 +578,17 @@ class App:
             return {"error": f"폴더가 없어요: {path}"}
         if kind == "file":
             return {"error": f"파일이 아니라 폴더를 골라 주세요: {path}"}
+        # no LangGraph, no map: stop at the door (a slow folder is let through, --probe watches it)
+        hit = None if force else _with_timeout(lambda: presence.find_langgraph(path), 3, None)
+        self.blocked = None
+        if hit and hit["found"] is False:
+            self.blocked = {
+                "kind": "no_langgraph",
+                "name": Path(path).name,
+                "path": path,
+                "checked": hit["checked"],
+            }
+            return {"blocked": self.blocked}
         with self.lock:
             busy = self._free_for(path)
             if busy:
@@ -701,8 +729,115 @@ class App:
     def _synced(self, job: Job) -> None:
         if job.code == 0:
             with self.lock:
-                self.entry(job.path).pop("error", None)
-            threading.Timer(0.2, self.build, args=(job.path,)).start()
+                e = self.entry(job.path)
+                e.pop("error", None)
+                first = e.get("source") == "remote" and not e.get("remote")  # a fresh clone
+            threading.Timer(0.2, self.refresh if first else self.build, args=(job.path,)).start()
+
+    # ---- open a repo by URL: ls-remote -> branch -> shallow clone -> check -> sync -> map
+    def clone(self, url: str, branch: str) -> dict:
+        url = repo_url(url) or ""
+        if not url:
+            return {"error": "원격 저장소 주소가 올바르지 않아요."}
+        if not gitsync.BRANCH_OK.match(branch or ""):
+            return {"error": f"브랜치 이름이 올바르지 않아요: {branch}"}
+        dest = clone_dir(self.home, url)
+        path = str(dest)
+        with self.lock:
+            busy = self._free_for(path)
+            if busy:
+                return {"error": busy}
+            self.blocked = None
+            e = self.entry(path)
+            self.recent.remove(e)
+            self.recent.insert(0, e)
+            if branch != e.get("branch"):
+                e.pop("remote", None)
+            e.update(
+                source="remote",
+                branch=branch,
+                clone_url=url,
+                repo_name=repo_name(url),
+                opened_at=_now(),
+            )
+            e.pop("git_error", None)
+            e.pop("error", None)
+            self.current = path
+            self.sig = self.built_sig = None
+            self.save()
+            if (dest / ".git").exists():  # opened before: the remote mode's 새로고침 does the rest
+                self._fetch(path)
+                return {"ok": True, "path": path}
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shallow = ["--depth", "1", "--single-branch", "--no-tags"]
+            cmd = ["git", "clone", *shallow, "--branch", branch, "--progress", url, path]
+            title = f"git clone --depth 1 --branch {branch} {url}"
+            self.job = Job(
+                "clone", path, cmd, str(self.home), self._cloned, title=title, env=gitsync.ENV
+            )
+        return {"ok": True, "path": path}
+
+    def _drop_clone(self, path: str, blocked: dict) -> None:
+        self.recent = [x for x in self.recent if x["path"] != path]
+        if self.current == path:
+            self.current = None
+        self.blocked = blocked
+        self.save()
+        shutil.rmtree(path, ignore_errors=True)
+
+    def _cloned(self, job: Job) -> None:
+        with self.lock:
+            e = self.entry(job.path)
+            name, url = e.get("repo_name"), e.get("clone_url")
+            if job.code != 0:
+                err = gitsync.classify("\n".join(job.log[1:]))
+                self._drop_clone(
+                    job.path, {"kind": "clone_failed", "name": name, "url": url, **err}
+                )
+                return
+            hit = presence.find_langgraph(job.path)  # before any install
+            if hit["found"] is False:
+                blocked = {
+                    "kind": "no_langgraph",
+                    "name": name,
+                    "url": url,
+                    "checked": hit["checked"],
+                }
+                self._drop_clone(job.path, blocked)
+                return
+            root, uv = Path(job.path), _uv()
+            cmd = None
+            if uv and (root / "pyproject.toml").exists():
+                cmd = [uv, "sync"]
+            elif uv and (root / "requirements.txt").exists():
+                cmd = [
+                    "/bin/sh",
+                    "-c",
+                    f'"{uv}" venv .venv && "{uv}" pip install -p .venv -r requirements.txt',
+                ]
+            if cmd:
+                self.job = Job("sync", job.path, cmd, job.path, on_done=self._synced)
+            else:
+                self._fetch(job.path)
+
+    def clone_local(self, path: str, dest_parent: str) -> dict:
+        """A URL-opened project, cloned (full) into a folder the user chose, then opened."""
+        e = next((x for x in self.recent if x["path"] == path), None)
+        if not e or not e.get("clone_url"):
+            return {"error": "원격 주소로 연 프로젝트가 아니에요."}
+        dest = Path(dest_parent, e.get("repo_name") or "repo")
+        if dest.exists():
+            return {"error": f"이미 있는 폴더예요: {dest}"}
+        with self.lock:
+            if self._busy():
+                return {"error": "다른 작업이 진행 중이에요."}
+            cmd = ["git", "clone", "--progress", "--branch", e["branch"], e["clone_url"], str(dest)]
+            title = f"git clone --branch {e['branch']} {e['clone_url']}"
+            done = lambda j: j.code == 0 and self.open(str(dest), "clone-local")  # noqa: E731
+            self.job = Job(
+                "clone", str(dest), cmd, str(self.home), done, title=title, env=gitsync.ENV
+            )
+        return {"ok": True, "path": str(dest)}
 
     def publish(self, path: str) -> dict:
         cmd = [sys.executable, "-m", "langgraph_swagger.lgs", "publish", "-y", "--no-open", path]
@@ -740,6 +875,8 @@ class App:
             self.save()
         co = gitsync.checkout_dir(self.home, path)
         threading.Thread(target=gitsync.remove_checkout, args=(path, co), daemon=True).start()
+        if Path(path).parent == self.home / "repos":  # the app's own clone (opened by URL)
+            threading.Thread(target=shutil.rmtree, args=(path, True), daemon=True).start()
         return {"ok": True}
 
     def upgrade(self) -> dict:
@@ -868,6 +1005,8 @@ class App:
             subprocess.run(
                 [gh, "auth", "setup-git", "-h", "github.com"], capture_output=True, timeout=30
             )
+        if not job.path:  # from the "원격 레포 열기" dialog: it retries ls-remote itself
+            return
         with self.lock:
             e = self.entry(job.path)
             e.pop("git_error", None)
@@ -936,6 +1075,34 @@ class App:
         if sig != self.built_sig and time.time() - self.changed_at >= DEBOUNCE_SECONDS:
             print(f"lgs app: change in {path}, rebuilding", file=sys.stderr)
             self.build(path)
+
+
+def repo_url(raw: str) -> str | None:
+    """A git URL to clone from what was pasted: ``owner/repo`` (GitHub), https, ssh, or an
+    ssh host alias (``git@github-work:owner/repo.git``). Anything else (a path, ``ext::``,
+    an option) is not one."""
+    raw = (raw or "").strip().strip("'\"")
+    if re.fullmatch(r"[\w.-]+/[\w.-]+", raw) and not raw.startswith((".", "-")):
+        return f"https://github.com/{raw.removesuffix('.git')}.git"
+    m = re.fullmatch(r"https?://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/.*)?", raw)
+    if m:  # a browser address (…/tree/main) works too
+        return f"https://github.com/{m.group(1)}/{m.group(2)}.git"
+    if re.fullmatch(r"(https?|ssh|git)://[\w.@:%-]+/[\w./~%-]+", raw):
+        return raw
+    if re.fullmatch(r"[\w.-]+@[\w.-]+:[\w./~-]+", raw):  # scp-like ssh, aliases included
+        return raw
+    return None
+
+
+def repo_name(url: str) -> str:
+    return re.sub(r"\.git$", "", url.rstrip("/").replace(":", "/").split("/")[-1]) or "repo"
+
+
+def clone_dir(home: Path, url: str) -> Path:
+    """Where a URL-opened repo lives: the app's folder, never the user's."""
+    import hashlib
+
+    return home / "repos" / f"{repo_name(url)}-{hashlib.sha1(url.encode()).hexdigest()[:8]}"
 
 
 def code_root(e: dict) -> str:
@@ -1034,6 +1201,13 @@ class _Handler(BaseHTTPRequestHandler):
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         if url.path in ("/", "/index.html"):
             page = resources.files("langgraph_swagger").joinpath("app.html").read_bytes()
+            mode = self.app.prefs.get(
+                "theme"
+            )  # set before first paint: no flash of the wrong theme
+            if mode in THEMES:
+                page = page.replace(
+                    b'<html lang="ko">', f'<html lang="ko" data-mode="{mode}">'.encode(), 1
+                )
             self._send(200, page, "text/html; charset=utf-8")
         elif url.path == "/api/ping":
             self._json({"app": "langgraph-swagger", "pid": os.getpid()})
@@ -1089,6 +1263,15 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json({"error": err})
             else:
                 self._json(app.open(chosen, "picker-server") if chosen else {"cancelled": True})
+        elif route == "/api/prefs":
+            theme = body.get("theme")
+            if theme not in THEMES:
+                self._json({"error": "bad theme"}, 400)
+                return
+            with app.lock:
+                app.prefs["theme"] = theme
+                _write_json(app.home / "prefs.json", app.prefs)
+            self._json({"ok": True})
         elif route == "/api/pick-cancel":
             self._json({"ok": cancel_pick()})
         elif route == "/api/log":  # what only the page sees (a drop with no path, a cancel)
@@ -1109,7 +1292,43 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 self._json({"error": "unknown project"}, 400)
         elif route == "/api/open":
-            self._json(app.open(path, str(body.get("via") or "")[:40]))
+            self._json(app.open(path, str(body.get("via") or "")[:40], bool(body.get("force"))))
+        elif route == "/api/dismiss":
+            app.blocked = None
+            self._json({"ok": True})
+        elif route == "/api/remote-branches":  # validate a URL and list its branches (ls-remote)
+            url = repo_url(str(body.get("url") or ""))
+            if not url:
+                self._json(
+                    {
+                        "error": {
+                            "kind": "bad_url",
+                            "message": "원격 저장소 주소가 아니에요. 예: owner/repo, https://github.com/owner/repo",
+                        }
+                    }
+                )
+            else:
+                self._json(
+                    {
+                        "url": url,
+                        "name": repo_name(url),
+                        "gh": bool(gitsync.gh_path()),
+                        **gitsync.branches(url, None),
+                    }
+                )
+        elif route == "/api/clone":
+            self._json(app.clone(str(body.get("url") or ""), str(body.get("branch") or "")))
+        elif route == "/api/clone-local":
+            dest = str(body.get("dest") or "")
+            if not dest:  # a browser: the server shows the folder dialog
+                dest, err = pick_folder("클론할 위치(상위 폴더)를 고르세요")
+                if not dest:
+                    self._json({"error": err} if err else {"cancelled": True})
+                    return
+            if self._known(path):
+                self._json(app.clone_local(path, dest))
+            else:
+                self._json({"error": "unknown project"}, 400)
         elif route == "/api/locate":
             children = [str(c) for c in body.get("children") or [] if "/" not in str(c)]
             name = str(body.get("name") or "")
