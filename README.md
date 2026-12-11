@@ -57,7 +57,7 @@ On macOS 14 and earlier, right-click the app → Open → Open also works.
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-In v1.5.5 and v1.5.6 the app was called "LangGraph Swagger.app" (no space). `install.sh` and the app's own update replace it with `LangGraph Swagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
+In v1.5.5 and v1.5.6 the app was called "LangGraphSwagger.app" (no space). `install.sh` and the app's own update replace it with `LangGraph Swagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
 
 ![The app: drop a project folder or open a remote repo, recent projects with their build state](assets/app-home.png)
 
@@ -95,7 +95,7 @@ Your local folder is often not what the team has merged. Switch the header to **
 
 ![Remote mode: origin/<branch>, the commit, and a dot when the remote has new commits](assets/app-remote.png)
 
-While it fetches and redraws, the old map is dimmed and does not take clicks, and the header buttons that would start something else (원격/로컬, branch, 다시 빌드, 팀에 게시) are off. A card in the middle shows the step (가져오는 중 → 체크아웃 → 분석 → 그리기), the time so far, a progress bar that uses the last build's duration, and the commit range (`c63ce98c → f4811eea`). **취소** really stops git or the build; `Esc` asks first. If it fails, the error is shown in the same card with **다시 시도** and **이전 지도 보기**. A plain rebuild of a map that is already on screen uses a lighter dim.
+While it fetches and redraws, the old map is dimmed and does not take clicks, and the header buttons that would start something else (원격/로컬, branch, 다시 빌드, 팀에 게시) are off. A card in the middle shows the step (가져오는 중 → 체크아웃 → 분석 → 그리기), the time so far, a progress bar that uses the last build's duration, and the commit range (`c63ce98c → f4811eea`). **취소** really stops git or the build; `Esc` asks first. If it fails, the error is shown in the same card with **다시 시도** and **이전 지도 보기**. If you cancel after the fetch, the map stays on the commit it was drawn from and the header says so (`지도는 c63ce98`) instead of `원격과 같음`; the next 새로고침 redraws it even when the remote has nothing new. A plain rebuild of a map that is already on screen uses a lighter dim.
 
 ![Fetching origin/dev: the map is dimmed, the card shows the step, elapsed time and commit range](assets/app-lock.png)
 

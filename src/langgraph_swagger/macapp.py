@@ -29,7 +29,7 @@ OLD_NAME = "LangGraphSwagger"  # the name in v1.5.5-v1.5.6; migrate() replaces i
 BUNDLE_ID = "io.github.wontaekim89.langgraph-swagger"
 APP_DIRS = (Path.home() / "Applications", Path("/Applications"))
 RELEASE = "https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/"
-# ponytail: the second asset name is a one-release fallback (v1.5.7 ships both)
+# the second asset name is the v1.5.5-v1.5.6 one; every release ships both
 ZIPS = ("LangGraph-Swagger-macOS.zip", "LangGraphSwagger-macOS.zip")
 
 
