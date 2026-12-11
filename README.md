@@ -37,16 +37,16 @@ The package itself has no dependencies. It runs inside your project's environmen
 
 No terminal needed. The app is a native macOS window (since v1.4.0): a real folder dialog (`⌘O`), and you can drop a project folder on the window or on its Dock icon. It installs what it needs on first launch.
 
-1. Download [LangGraph-Swagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip), unzip it and move `LangGraph Swagger.app` to Applications.
+1. Download [LangGraphSwagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraphSwagger-macOS.zip), unzip it and move `LangGraphSwagger.app` to Applications.
 2. Open it. The app is not signed with an Apple Developer ID, so macOS blocks the first launch once (see below).
 3. Click **폴더 열기 / Open folder**, pick your LangGraph project, and the map appears.
 
 On the first launch it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` if it is missing and installs langgraph-swagger with `uv tool install` (a notification shows while it works, about a minute). After that it checks for an update at most once a day.
 
-**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraph Swagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
+**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraphSwagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
 
 1. Click **완료 / Done**.
-2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraph Swagger’을(를) 차단했습니다".
+2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraphSwagger’을(를) 차단했습니다".
 3. Confirm with your password or Touch ID, then **열기 / Open**.
 
 On macOS 14 and earlier, right-click the app → Open → Open also works.
@@ -56,6 +56,8 @@ On macOS 14 and earlier, right-click the app → Open → Open also works.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
+
+Up to v1.5.4 the app was called "LangGraph Swagger.app" (with a space). `install.sh` and the app's own update replace it with `LangGraphSwagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
 
 ![The app: drop a project folder or open a remote repo, recent projects with their build state](assets/app-home.png)
 
@@ -375,9 +377,9 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | `lgs publish` says `origin is not a GitHub repo` | `origin` points at a host lgs could not map to github.com (for example an SSH alias missing from `~/.ssh/config`). Check `ssh -G <alias> \| grep ^hostname`, or run `lgs publish --repo owner/name` (or `LGS_REPO=owner/name lgs publish`) |
 | The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. `lgs publish` stops with the same message instead of hanging |
 | The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
-| "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
+| "LangGraphSwagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
 | Clicking 열기 / dropping a folder does nothing (v1.3.0 and earlier) | Those versions opened the folder dialog behind the window, and each try held a connection until the page stopped answering. Update with the `install.sh` one-liner: the native app (v1.4.0) has a real dialog and drop |
-| macOS asks "LangGraph Swagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
+| macOS asks "LangGraphSwagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
 | The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
 | A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |
