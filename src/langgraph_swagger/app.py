@@ -21,6 +21,7 @@ import importlib.metadata
 import importlib.util
 import json
 import os
+import plistlib
 import re
 import shutil
 import signal
@@ -33,7 +34,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from langgraph_swagger import codeview, gitsync
 from langgraph_swagger.cli import STATE_DIR, build_command
@@ -89,18 +90,74 @@ def _write_json(path: Path, obj) -> None:
     os.replace(tmp, path)
 
 
+def applog(msg: str) -> None:
+    """One line in app.log (the per-user app folder), where the shell and bootstrap log too."""
+    try:
+        with open(support_dir() / "app.log", "a", encoding="utf-8") as f:
+            f.write(f"[{_dt.datetime.now():%Y-%m-%d %H:%M:%S}] app: {msg}\n")
+    except OSError:
+        pass
+
+
 # --------------------------------------------------------------------------- native dialogs
-def _osascript(script: str) -> str | None:
-    # `activate` first, or the dialog opens behind the browser window.
-    r = subprocess.run(
-        ["osascript", "-e", "activate", "-e", script], capture_output=True, text=True
-    )
-    return r.stdout.strip() or None  # cancel exits 1 with nothing on stdout
+PICK_TIMEOUT = 300.0
+_picker: list = []  # the open folder dialog's process (one at a time)
+
+# AppleScript `choose folder` from a background server opens its dialog behind the
+# browser window, or not at all (macOS 14+ will not let a background process take
+# focus), and the request then hangs. An NSOpenPanel ordered front regardless of
+# focus shows on top of every window.
+_PANEL_JXA = """
+ObjC.import("AppKit");
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyRegular);
+  app.activateIgnoringOtherApps(true);
+  const p = $.NSOpenPanel.openPanel;
+  p.canChooseDirectories = true; p.canChooseFiles = false; p.allowsMultipleSelection = false;
+  p.message = argv[0]; p.prompt = "열기"; p.level = $.NSModalPanelWindowLevel;
+  p.center; p.makeKeyAndOrderFront(null); p.orderFrontRegardless;
+  return p.runModal == $.NSModalResponseOK ? p.URL.path.js : "";
+}
+"""
 
 
-def pick_folder(prompt: str) -> str | None:
+def pick_folder_mac(prompt: str) -> tuple[str | None, str | None]:
+    """(path, None), (None, None) when cancelled, or (None, error)."""
+    if _picker and _picker[0].poll() is None:
+        return None, "폴더 선택 창이 이미 열려 있어요. 화면이나 Dock 을 확인하세요."
+    cmd = ["osascript", "-l", "JavaScript", "-e", _PANEL_JXA, prompt]
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except OSError as e:
+        return None, f"폴더 선택 창을 열지 못했어요: {e}"
+    _picker[:] = [proc]
+    try:
+        out, err = proc.communicate(timeout=PICK_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return None, "폴더 선택 창이 응답하지 않아 닫았어요. 경로를 직접 붙여넣어 주세요."
+    finally:
+        _picker[:] = []
+    if proc.returncode < 0:  # /api/pick-cancel
+        return None, None
+    if proc.returncode != 0 and "-128" not in err:  # -128: the user pressed Cancel
+        return None, f"폴더 선택 창 오류: {err.strip()[-200:]}"
+    return out.strip() or None, None
+
+
+def cancel_pick() -> bool:
+    if _picker and _picker[0].poll() is None:
+        _picker[0].kill()
+        return True
+    return False
+
+
+def pick_folder(prompt: str) -> tuple[str | None, str | None]:
+    """A folder dialog shown by the server: (path, error); both None when cancelled."""
     if sys.platform == "darwin":
-        return _osascript(f'POSIX path of (choose folder with prompt "{prompt}")')
+        return pick_folder_mac(prompt)
     if os.name == "nt":
         ps = (
             "Add-Type -AssemblyName System.Windows.Forms;"
@@ -118,10 +175,10 @@ def pick_folder(prompt: str) -> str | None:
         )
         cmd = [sys.executable, "-c", code]
     try:
-        r = subprocess.run(cmd, capture_output=True, text=True)
-    except OSError:
-        return None
-    return r.stdout.strip() or None
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=PICK_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return None, f"폴더 선택 창을 열지 못했어요: {e}"
+    return r.stdout.strip() or None, None
 
 
 def venv_python(folder: Path) -> str | None:
@@ -483,12 +540,27 @@ class App:
             "install": "GitHub CLI 를 설치하는 중이에요.",
         }.get(j.kind, "다른 작업이 진행 중이에요.")
 
-    def open(self, raw: str) -> dict:
-        raw = (raw or "").strip()
+    def open(self, raw: str, via: str = "") -> dict:
+        r = self._open(raw)
+        applog(f"open via {via or 'api'}: {raw!r} -> {r.get('error') or r.get('path')}")
+        return r
+
+    def _open(self, raw: str) -> dict:
+        raw = (raw or "").strip().strip("'\"")  # a path pasted from a terminal may be quoted
         if not raw:
             return {"error": "폴더 경로가 비어 있어요."}
-        # no filesystem access here: the folder may hang (iCloud); --probe checks it
+        if raw.startswith("file://"):
+            raw = unquote(urlparse(raw).path)
         path = os.path.abspath(os.path.expanduser(raw))
+        # only a short look: an iCloud folder may hang, and --probe checks it properly
+        kind = _with_timeout(
+            lambda: "dir" if os.path.isdir(path) else "file" if os.path.exists(path) else "none",
+            2, "slow",
+        )  # fmt: skip
+        if kind == "none":
+            return {"error": f"폴더가 없어요: {path}"}
+        if kind == "file":
+            return {"error": f"파일이 아니라 폴더를 골라 주세요: {path}"}
         with self.lock:
             busy = self._free_for(path)
             if busy:
@@ -1009,18 +1081,35 @@ class _Handler(BaseHTTPRequestHandler):
             return
         app, route, path = self.app, urlparse(self.path).path, str(body.get("path") or "")
         if route == "/api/pick":
-            chosen = pick_folder("LangGraph 프로젝트 폴더를 고르세요")
-            self._json(app.open(chosen) if chosen else {"cancelled": True})
+            prompt = str(body.get("prompt") or "LangGraph 프로젝트 폴더를 고르세요")[:200]
+            applog("picker (server): open")
+            chosen, err = pick_folder(prompt)
+            applog(f"picker (server): {err or chosen or 'cancelled'}")
+            if err:
+                self._json({"error": err})
+            else:
+                self._json(app.open(chosen, "picker-server") if chosen else {"cancelled": True})
+        elif route == "/api/pick-cancel":
+            self._json({"ok": cancel_pick()})
+        elif route == "/api/log":  # what only the page sees (a drop with no path, a cancel)
+            applog(f"page: {str(body.get('msg') or '')[:500]}")
+            self._json({"ok": True})
         elif route == "/api/pick-python":
-            chosen = pick_folder("Python 환경 폴더(.venv) 또는 그 .venv 가 있는 프로젝트 폴더")
-            if not chosen:
+            chosen, err = (
+                (str(body["chosen"]), None)
+                if body.get("chosen")
+                else pick_folder("Python 환경 폴더(.venv) 또는 그 .venv 가 있는 프로젝트 폴더")
+            )
+            if err:
+                self._json({"error": err})
+            elif not chosen:
                 self._json({"cancelled": True})
             elif self._known(path):
                 self._json(app.set_options(path, chosen, None))
             else:
                 self._json({"error": "unknown project"}, 400)
         elif route == "/api/open":
-            self._json(app.open(path))
+            self._json(app.open(path, str(body.get("via") or "")[:40]))
         elif route == "/api/locate":
             children = [str(c) for c in body.get("children") or [] if "/" not in str(c)]
             name = str(body.get("name") or "")
@@ -1213,10 +1302,32 @@ def probe_main(argv: list[str]) -> int:
 
 
 # --------------------------------------------------------------------------- window
+def native_app() -> Path | None:
+    """The installed native "LangGraph Swagger.app" (``lgs make-app --native``), if any."""
+    for d in (Path.home() / "Applications", Path("/Applications")):
+        app = d / "LangGraph Swagger.app"
+        info = _read_plist(app / "Contents" / "Info.plist")
+        if info.get("LGSNativeShell"):
+            return app
+    return None
+
+
+def _read_plist(path: Path) -> dict:
+    try:
+        return plistlib.loads(path.read_bytes())
+    except (OSError, ValueError, plistlib.InvalidFileException):
+        return {}
+
+
 def open_window(url: str) -> None:
-    """A standalone app window (Chrome/Edge ``--app``) when one is installed."""
+    """The native app window when it is installed (it finds this server), else a standalone
+    Chrome/Edge ``--app`` window, else the default browser."""
     args = [f"--app={url}", "--window-size=1440,920"]
     if sys.platform == "darwin":
+        app = native_app()
+        if app:
+            subprocess.run(["open", "-a", str(app)])
+            return
         for name in ("Google Chrome", "Microsoft Edge"):
             dirs = ("/Applications", Path.home() / "Applications")
             if any(Path(d, f"{name}.app").exists() for d in dirs):
