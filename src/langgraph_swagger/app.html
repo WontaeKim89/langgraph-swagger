@@ -795,7 +795,7 @@ function state(p) {
   if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed) };
   if (isRemote(p) && p.git_error && !p.remote) return { cls: "bad", text: "원격 오류", sub: "" };
   if (p.stuck) return { cls: "warn", text: "응답 없음", sub: "" };
-  if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", bad_python: "Python 오류" }[p.error.kind] || "오류", sub: "" };
+  if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", bad_python: "Python 오류", sync_failed: "설치 실패" }[p.error.kind] || "오류", sub: "" };
   if (p.map) return { cls: "ok", text: "최신", sub: p.last_build ? ago(p.last_build.at) + " 빌드" : "" };
   if (p.exists === false) return { cls: "bad", text: "폴더 없음", sub: "" };
   return { cls: "", text: "지도 없음", sub: "" };
@@ -929,7 +929,8 @@ function cardHTML(p, i) {
   else if (j && j.running) facts.push(`<span class="fact" style="color:var(--accent-2);background:var(--tint)">${ic("refresh")}${esc(st.text)}${st.sub ? " · " + esc(st.sub) : ""}</span>`);
   if (p.graphs != null) facts.push(`<span class="fact">${ic("graph")}그래프 <b>${p.graphs}</b></span>`);
   if (p.python_source === "none") facts.push(`<span class="fact" style="background:var(--warn-bg);color:var(--warn)">${ic("py")}Python 환경 없음</span>`);
-  else if (p.python_source && p.python_source !== "missing") facts.push(`<span class="fact" title="${esc(p.python_used)}">${ic("py")}${p.py_version ? `<b>${esc(p.py_version)}</b>` : ""}${esc(pyLabel(p))}</span>`);
+  else if (p.python_source && p.python_source !== "missing") facts.push(`<span class="fact" title="${esc(p.py_choice ? `앱이 고른 Python — ${p.py_choice.why}\n` : "")}${esc(p.python_used)}">${ic("py")}${p.py_version ? `<b>${esc(p.py_version)}</b>` : ""}${esc(pyLabel(p))}${p.py_choice ? " · 자동 선택" : ""}</span>`);
+  if (p.py_choice && p.python_source === "none") facts.push(`<span class="fact" title="${esc(p.py_choice.why)}">${ic("py")}<b>${esc(p.py_choice.version)}</b>로 설치</span>`);
   if (p.clone_url) facts.unshift(`<span class="fact" style="color:var(--accent-2);background:var(--tint)" title="${esc(p.clone_url)}">${ic("cloud-git")}원격 · <b>${esc(p.branch || "")}</b></span>`);
   if (p.last_build) facts.push(`<span class="fact">${ic("clock")}${esc(ago(p.last_build.at))}${p.last_build.seconds ? ` · ${Math.round(p.last_build.seconds)}초` : ""}</span>`);
   if (p.publish_url) facts.push(`<span class="fact link" title="${esc(p.publish_url)}">${ic("link")}게시됨</span>`);
@@ -1135,6 +1136,18 @@ function stallNotice(j, p) {
     <div class="file">${ic("alert", "sm")} 멈춘 파일: ${esc(rel(st.file || "", p.path))}</div>
     <div class="acts"><button class="btn primary" data-do="retry">${ic("refresh")}다시 시도</button><button class="btn" data-do="cancel">취소</button><button class="btn ghost" data-do="wait">계속 기다리기</button></div></div></div>`;
 }
+function pyChoiceHTML(c, label = "Python") {
+  return c ? `<dt>${label}</dt><dd><b>${esc(c.version)}</b> — ${esc(c.why)}</dd>` : "";
+}
+const altBtns = (alts, cls = "") => (alts || []).map((v, i) => `<button class="btn ${i ? cls.replace("primary", "") : cls}" data-do="sync-py" data-py="${esc(v)}">${ic("refresh")}Python ${esc(v)} 로 다시</button>`).join("");
+function syncNotice(j, p) {  // which Python, and a loud note when uv starts compiling
+  const c = p.py_choice;
+  const line = c ? `<dl class="kv"><dt>Python</dt><dd><b>${esc(c.version)}</b> — ${esc(c.why)}</dd></dl>` : "";
+  if (!(j.building || []).length) return line;
+  return `${line}<div class="notice">${ic("alert")}<div><b class="nt">${esc(j.building.join(", "))} 을(를) 소스에서 빌드하는 중이에요</b>
+    <p>Python ${esc(c ? c.version : "")} 용으로 미리 빌드된 파일(wheel)이 없어 컴파일하고 있어요. 수 분 걸릴 수 있고, ${(S.sync_timeout || 600) >= 120 ? Math.round((S.sync_timeout || 600) / 60) + "분" : secs(S.sync_timeout)}이 넘으면 멈춰요. 다른 Python 버전이면 바로 설치될 수 있어요.</p>
+    <div class="acts">${altBtns(c && c.alts, "primary")}<button class="btn ghost" data-do="cancel">취소</button></div></div></div>`;
+}
 let waitDismissed = null, seenKey = "", seenFiles = [];
 function seen(j, p) {  // files the probe has reported, newest last
   const k = j.path + j.mode + j.started;
@@ -1174,7 +1187,7 @@ function renderPrep(p, j) {
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${stalled ? "warn" : ""}">${ic(stalled ? "cloud" : "graph")}</span>
         <div class="grow"><h2>${title}</h2><div class="proj-line">${ic(remote ? "cloud-git" : "folder", "sm")}<span>${p.clone_url ? `${esc(p.clone_url)} · ${esc(p.branch)}` : remote ? `원격 origin/${esc(p.branch)} · 내 폴더는 그대로` : esc(tilde(p.path))}</span></div></div></div>
-      ${stalled ? stallNotice(j, p) : ""}
+      ${stalled ? stallNotice(j, p) : j && j.kind === "sync" ? syncNotice(j, p) : ""}
       <div class="steps">${steps}</div>
       ${meter}
       ${stalled ? "" : `<div class="acts"><button class="btn" data-do="cancel">${ic("x", "sm")}취소</button></div>`}
@@ -1196,6 +1209,7 @@ function wireDo(p, j) {
     else if (d === "wait") { waitDismissed = j.stalled.file + j.kind; key = ""; }
     else if (d === "rebuild") await api("/api/build", { path: p.path });
     else if (d === "sync") await api("/api/sync", { path: p.path });
+    else if (d === "sync-py") { if (j && j.running) await api("/api/cancel", {}); await api("/api/sync", { path: p.path, python: b.dataset.py }); }
     else if (d === "pickpy") await pickPython(p.path);
     else if (d === "opts") return openModal("opts");
     else if (d === "forget") { await api("/api/forget", { path: p.path }); }
@@ -1239,8 +1253,8 @@ function renderError(p, j) {
     acts = `${can ? `<button class="btn primary lg" data-do="sync">${ic("download")}uv 로 환경 만들기</button>` : ""}<button class="btn ${can ? "" : "primary"} lg" data-do="pickpy">${ic("folder")}Python 환경 폴더 고르기</button>`;
     howto = `<li>uv 가 이 폴더에 <span class="mono">.venv</span> 를 만들고 의존성을 설치해요</li><li>끝나면 저절로 지도를 다시 그려요</li><li>다른 체크아웃의 .venv 를 써도 돼요 — 그 폴더를 골라 주세요</li>`;
     right = `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>찾은 환경</b></div>
-      <dl class="kv"><dt>프로젝트</dt><dd>${esc(tilde(p.path))}</dd><dt>Python</dt><dd>${p.python_source === "none" ? "찾지 못함 — .venv · venv · uv.lock 모두 없음" : `${esc(PYSRC[p.python_source] || "")} ${esc(tilde(p.python_used))}`}</dd><dt>설치 파일</dt><dd>${p.has_pyproject ? "pyproject.toml" : p.has_requirements ? "requirements.txt" : "없음"}</dd></dl>
-      <pre class="code"><span class="c"># 버튼이 대신 실행하는 명령</span>\n${p.has_pyproject ? "uv sync" : "uv venv .venv\nuv pip install -p .venv -r requirements.txt"}</pre>
+      <dl class="kv"><dt>프로젝트</dt><dd>${esc(tilde(p.path))}</dd><dt>Python</dt><dd>${p.python_source === "none" ? "찾지 못함 — .venv · venv · uv.lock 모두 없음" : `${esc(PYSRC[p.python_source] || "")} ${esc(tilde(p.python_used))}`}</dd><dt>설치 파일</dt><dd>${p.has_pyproject ? "pyproject.toml" : p.has_requirements ? "requirements.txt" : "없음"}</dd>${pyChoiceHTML(p.py_plan, "설치할 Python")}</dl>
+      <pre class="code"><span class="c"># 버튼이 대신 실행하는 명령 (wheel 만 먼저, 안 되면 소스 빌드 허용)</span>\n${(() => { const v = p.py_plan ? ` --python ${esc(p.py_plan.version)}` : ""; return p.has_pyproject ? `uv sync${v}` : `uv venv .venv${v}\nuv pip install -p .venv -r requirements.txt`; })()}</pre>
       ${lastLog ? `<pre class="term">${termHTML(lastLog, true)}</pre>` : ""}`;
   } else if (e.kind === "no_graph") {
     icon = "graph"; badge = "warn";
@@ -1253,6 +1267,15 @@ function renderError(p, j) {
     lead = `<p>이 폴더를 찾을 수 없어요. 옮기거나 이름을 바꿨다면 새 위치를 다시 열어 주세요.</p>`;
     acts = `<button class="btn primary lg" data-do="pick">${ic("folder")}다른 폴더 열기</button><button class="btn lg" data-do="forget">${ic("minus")}목록에서 빼기</button>`;
     right = `<dl class="kv"><dt>찾던 경로</dt><dd>${esc(p.path)}</dd></dl>`;
+  } else if (e.kind === "sync_failed") {
+    icon = "py";
+    const b = e.builds || [];
+    lead = e.timeout
+      ? `<p>${b.length ? `<b>${esc(b.join(", "))}</b> 을(를) 소스에서 컴파일하느라` : "설치가"} 너무 오래 걸려 멈췄어요. Python ${esc(e.python || "")} 용 wheel 이 없는 패키지가 있을 때 생겨요 — 다른 Python 버전으로 다시 해 보세요.</p>`
+      : `<p>uv 가 환경을 만들다 실패했어요.${b.length ? ` Python ${esc(e.python || "")} 용 wheel 이 없어 소스 빌드가 필요한 패키지: <b>${esc(b.join(", "))}</b>.` : ""} 오른쪽 로그의 빨간 마지막 줄이 원인이에요.</p>`;
+    acts = `${altBtns(e.alts, "primary lg")}<button class="btn lg" data-do="sync-py" data-py="${esc(e.python || "")}">${ic("refresh")}같은 버전으로 다시</button><button class="btn ghost lg" data-do="pickpy">${ic("folder")}Python 환경 폴더 고르기</button>`;
+    howto = `<li>앱은 wheel 이 가장 잘 갖춰진 Python(기본 3.12)을 골라요 — 너무 새 버전은 컴파일이 필요해요</li><li>프로젝트에 <span class="mono">.python-version</span> 을 두면 그 버전을 써요</li>`;
+    right = `<dl class="kv">${pyChoiceHTML(p.py_choice)}<dt>프로젝트</dt><dd>${esc(tilde(p.path))}</dd></dl><div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>uv 로그</b><span class="grow"></span><button class="icon-btn" data-do="copy" title="복사">${ic("copy")}</button></div><pre class="term" id="tb">${termHTML(e.traceback || lastLog, true)}</pre>`;
   } else if (e.kind === "bad_python") {
     icon = "py";
     lead = `<p>고른 폴더에서 Python 실행 파일을 찾지 못했어요. <span class="mono">.venv</span> 폴더나, .venv 를 가진 프로젝트 폴더를 골라 주세요.</p>`;
@@ -1264,7 +1287,7 @@ function renderError(p, j) {
     howto = `<li>ModuleNotFoundError 면 환경이 다를 수 있어요 — <b>그래프·Python 바꾸기</b></li><li>환경 변수가 필요한 코드면 프로젝트의 <span class="mono">.env</span> 를 확인해요</li>${cands.length > 1 ? `<li>다른 그래프(${cands.length}개 후보)로 바꿔 볼 수도 있어요</li>` : ""}`;
     right = `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>Traceback</b><span class="grow"></span><button class="icon-btn" data-do="copy" title="복사">${ic("copy")}</button></div><pre class="term" id="tb">${termHTML(e.traceback || lastLog, true)}</pre>`;
   }
-  const fit = ["no_env", "missing", "bad_python"].includes(e.kind) ? "fit" : "";
+  const fit = ["no_env", "missing", "bad_python", "sync_failed"].includes(e.kind) ? "fit" : "";
   $("#main").innerHTML = `<div class="screen ${fit}">
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${badge}">${ic(icon)}</span>
