@@ -1622,12 +1622,13 @@ UNKNOWN = "이 프로젝트를 찾지 못했어요. 처음 화면에서 다시 �
 
 # --------------------------------------------------------------------------- window
 def native_app() -> Path | None:
-    """The installed native "LangGraphSwagger.app" (``lgs make-app --native``), if any."""
+    """The installed native "LangGraph Swagger.app" (``lgs make-app --native``), if any."""
     for d in (Path.home() / "Applications", Path("/Applications")):
-        app = d / "LangGraphSwagger.app"
-        info = _read_plist(app / "Contents" / "Info.plist")
-        if info.get("LGSNativeShell"):
-            return app
+        for name in ("LangGraph Swagger", "LangGraphSwagger"):  # the second: v1.5.5-v1.5.6, until migrated
+            app = d / f"{name}.app"
+            info = _read_plist(app / "Contents" / "Info.plist")
+            if info.get("LGSNativeShell"):
+                return app
     return None
 
 
@@ -1705,7 +1706,7 @@ def main(argv: list[str]) -> int:
     _write_json(home / "server.json", {"url": url, "pid": os.getpid(), "started": _now()})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=app.watch_forever, daemon=True).start()
-    if sys.platform == "darwin":  # an update replaces "LangGraph Swagger.app" (<= v1.5.4)
+    if sys.platform == "darwin":  # an update replaces "LangGraphSwagger.app" (v1.5.5-v1.5.6)
         from langgraph_swagger import macapp
 
         threading.Thread(target=macapp.migrate, daemon=True).start()

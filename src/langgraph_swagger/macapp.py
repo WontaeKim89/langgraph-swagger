@@ -1,4 +1,4 @@
-"""``lgs make-app [DIR] [--native]``: write "LangGraphSwagger.app" (macOS) into DIR.
+"""``lgs make-app [DIR] [--native]``: write "LangGraph Swagger.app" (macOS) into DIR.
 
 ``--native`` (needs swiftc: Xcode or the Command Line Tools) compiles
 ``macos/Shell.swift``: a real window (WKWebView) with a native folder dialog and
@@ -24,13 +24,13 @@ import urllib.request
 from importlib import resources
 from pathlib import Path
 
-NAME = "LangGraphSwagger"
-OLD_NAME = "LangGraph Swagger"  # up to v1.5.4; migrate() replaces it
+NAME = "LangGraph Swagger"
+OLD_NAME = "LangGraphSwagger"  # the name in v1.5.5-v1.5.6; migrate() replaces it
 BUNDLE_ID = "io.github.wontaekim89.langgraph-swagger"
 APP_DIRS = (Path.home() / "Applications", Path("/Applications"))
 RELEASE = "https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/"
-# ponytail: the old asset name is a one-release fallback (latest may still be v1.5.4)
-ZIPS = (f"{NAME}-macOS.zip",)
+# ponytail: the second asset name is a one-release fallback (v1.5.7 ships both)
+ZIPS = ("LangGraph-Swagger-macOS.zip", "LangGraphSwagger-macOS.zip")
 
 
 def _native(tmp: str, version: str) -> Path:
@@ -196,7 +196,7 @@ def _fix_dock(old: Path, new: Path) -> None:
 
 
 def migrate(new: Path | None = None) -> Path | None:
-    """Replace "LangGraph Swagger.app" (v1.5.4 and older) by NAME.app: get the new bundle
+    """Replace "LangGraphSwagger.app" (v1.5.5-v1.5.6) by NAME.app: get the new bundle
     next to the old one (release download, else a renamed copy) unless one is installed,
     quit the old app if it runs (reopening the new one), delete the old bundle (only if its
     bundle id is ours) and move its Dock item. App data (recents, settings) is in

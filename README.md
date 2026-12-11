@@ -37,16 +37,16 @@ The package itself has no dependencies. It runs inside your project's environmen
 
 No terminal needed. The app is a native macOS window (since v1.4.0): a real folder dialog (`⌘O`), and you can drop a project folder on the window or on its Dock icon. It installs what it needs on first launch.
 
-1. Download [LangGraphSwagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraphSwagger-macOS.zip), unzip it and move `LangGraphSwagger.app` to Applications.
+1. Download [LangGraph-Swagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip), unzip it and move `LangGraph Swagger.app` to Applications.
 2. Open it. The app is not signed with an Apple Developer ID, so macOS blocks the first launch once (see below).
 3. Click **폴더 열기 / Open folder**, pick your LangGraph project, and the map appears.
 
 On the first launch it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` if it is missing and installs langgraph-swagger with `uv tool install` (a notification shows while it works, about a minute). After that it checks for an update at most once a day.
 
-**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraphSwagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
+**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraph Swagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
 
 1. Click **완료 / Done**.
-2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraphSwagger’을(를) 차단했습니다".
+2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraph Swagger’을(를) 차단했습니다".
 3. Confirm with your password or Touch ID, then **열기 / Open**.
 
 On macOS 14 and earlier, right-click the app → Open → Open also works.
@@ -57,7 +57,7 @@ On macOS 14 and earlier, right-click the app → Open → Open also works.
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-Up to v1.5.4 the app was called "LangGraph Swagger.app" (with a space). `install.sh` and the app's own update replace it with `LangGraphSwagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
+In v1.5.5 and v1.5.6 the app was called "LangGraph Swagger.app" (no space). `install.sh` and the app's own update replace it with `LangGraph Swagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
 
 ![The app: drop a project folder or open a remote repo, recent projects with their build state](assets/app-home.png)
 
@@ -95,6 +95,10 @@ Your local folder is often not what the team has merged. Switch the header to **
 
 ![Remote mode: origin/<branch>, the commit, and a dot when the remote has new commits](assets/app-remote.png)
 
+While it fetches and redraws, the old map is dimmed and does not take clicks, and the header buttons that would start something else (원격/로컬, branch, 다시 빌드, 팀에 게시) are off. A card in the middle shows the step (가져오는 중 → 체크아웃 → 분석 → 그리기), the time so far, a progress bar that uses the last build's duration, and the commit range (`c63ce98c → f4811eea`). **취소** really stops git or the build; `Esc` asks first. If it fails, the error is shown in the same card with **다시 시도** and **이전 지도 보기**. A plain rebuild of a map that is already on screen uses a lighter dim.
+
+![Fetching origin/dev: the map is dimmed, the card shows the step, elapsed time and commit range](assets/app-lock.png)
+
 The app never pulls into the folder you opened. That folder may be on a feature branch or have unsaved work, and pulling `dev` into it would merge into your work or stop on a conflict. Instead each project gets a hidden checkout used only for the map, in the app folder (`~/Library/Application Support/langgraph-swagger/checkouts/`):
 
 ```bash
@@ -119,7 +123,9 @@ When git cannot reach the repo, the app reads git's error and shows the fix:
 
 ### Read the code
 
-Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, coverage rows) has a small code button next to it. It opens a read-only code view at that line: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden), tabs, line numbers and Python highlighting. `⌘P` finds a file by name, `⌘F` searches inside the file, and the header links open the file in VS Code at the same line or show it in Finder. **코드 보기** in the header opens it without a line. In remote mode it shows the map checkout's files and says so above the code.
+Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, coverage rows, "built at", prompts and output schemas) has a **코드** button next to it (an icon-only button in dense tables; the tooltip says which file and line). It opens a read-only code view at that line: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden), tabs, line numbers and Python highlighting. `⌘P` finds a file by name, `⌘F` searches inside the file, and the header links open the file in VS Code at the same line or show it in Finder. **코드 보기** in the header opens it without a line. In remote mode it shows the map checkout's files and says so above the code.
+
+![The map inside the app: one header, and a 코드 button next to every file:line](assets/app-map.png)
 
 ![Code view opened from an LLM call in the map, at the exact line](assets/app-code.png)
 
@@ -254,13 +260,20 @@ mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent
 
 ## What the page shows
 
-- **Map**: the flow per graph. Each node carries kind chips (LLM n, EMB n, Tool n, HTTP n, HITL, Graph n) and is tinted with a left accent bar by its main kind: LLM blue, Tool green, HITL magenta (thick border), plain grey; nodes that call a subgraph get a double border, start and end are pills. Edges: always = solid, conditional = dashed with the branch key on the edge, `Command(goto)` = thick magenta, subgraph calls = dotted to a dashed box you can open. The legend above the flow counts each kind (e.g. "LLM 14" nodes) and is a filter: click a chip to highlight only those nodes or edges. Hover a node for a summary, click it for the panel. The flow fits the panel width on open and on resize; zoom with −/+, ⌘ + wheel, or Fit.
-![Legend filter: LLM nodes highlighted, the rest dimmed, with the hover card of one node](assets/map-legend.png)
+- **Map**: the flow per graph. Every node is the same rounded card; a coloured dot before the name gives its main kind (LLM blue, Decision green diamond, Tool teal, HTTP orange, HITL magenta with a tint, sub-agent violet) and chips count its calls (LLM n, EMB n, DEC n, Tool n, HTTP n, HITL, → sub-agents). Edges: always = solid, conditional = dashed with the branch key, `Command(goto)` = thick magenta. The legend above the flow counts each kind and is a filter. Hover a node for a summary with the first paragraph of its docstring (or the comment above the `def`); click it to focus: the node, the nodes right before and after it and the edges between them stay, everything else dims, and the outgoing edges flow toward the next node. Click empty canvas or press `Esc` to go back to the whole graph. Zoom with −/+, ⌘ + wheel, or Fit.
+![Legend filter on Sub-agent: the dispatching node and the sub-agent cluster, with the hover card](assets/map-legend.png)
+
+- **Sub-agents**: graphs a node runs from its own code (`graph.ainvoke` inside a node, e.g. a supervisor dispatching to specialist agents) hang off that node as a cluster of cards joined by a dashed **invokes** edge; nodes that dispatch to the same set share one cluster. Each card shows the sub-agent's node, LLM and tool counts. Click a card for where it is invoked from, then **Expand inline** to draw its nodes inside the cluster, or **Open map** to jump to it. **Expand sub-agents** opens all of them.
+![A sub-agent expanded inline, with its panel: invoked from dispatch, its nodes and counts](assets/map-subagents.png)
 
 - **Node panel**: reads, writes and in-place mutations; every call with model name, `with_structured_output` schema, bound tools and referenced prompts; the call chain down to the line; outgoing routes with the `if` conditions that lead to each one.
 - **State**: every field with type, reducer, default, and the nodes that read and write it.
-- **Tools**: the full description the model sees, arguments, the backend endpoint each tool reaches, and which nodes bind or call it.
-- **LLM calls**: every model and embedding call site in one table.
+- **Tools**: the full description the model sees, every argument with its type, required/optional/default and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section; injected arguments are marked), the backend endpoint each tool reaches, and which nodes bind or call it, grouped per graph.
+![Tools: arguments with descriptions from the docstring, nodes grouped per graph](assets/tools.png)
+- **Model calls**: every call site, in tabs: 전체 / LLM / Embedding / Decision. LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields, the bound tools, or text. Embedding rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/systemone` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
+![Model calls, LLM tab: a prompt expanded with its text and definition](assets/model-calls.png)
+![Model calls, Decision tab: the classifier call with its method and labels](assets/model-calls-decision.png)
+- **Human-in-the-loop** and **HTTP endpoints**: every `interrupt()` site and every backend endpoint, grouped by graph and node. Open them from the left sidebar or the stat cards.
 - **Entry points**: HTTP routes, the graph call they make and the state fields they set.
 - **Coverage**: what is missing from the map (see below).
 
@@ -274,7 +287,19 @@ Long lists end in a `+N` chip that expands in place. Long descriptions expand on
 | Toggle the node panel (right) | `⌥⌘B` | `Ctrl+Alt+B` |
 | Hide or show both, so the map takes the full width | `⌘\` | `Ctrl+\` |
 | Search | `/` | `/` |
-| Close search or the Ask box | `Esc` | `Esc` |
+| Close search or the Ask box, leave focus mode, then go back one screen | `Esc` | `Esc` |
+| Back to the previous screen (also the mouse back button) | `⌘[` | `Ctrl+[` |
+
+### Decision models and other custom model calls
+
+Decision calls are found by name: a project function whose module or class looks like a classifier client (`decision`, `classif`, `systemone`) and whose name is a decision verb (`choose`, `choice`, `noyes`, `score`, `classify`, `decide`, `ask`), or an HTTP call to a `/systemone`, `/decision` or `/classify` URL. When your client is named differently, list it in `pyproject.toml` (patterns match `module.qualname` of a project function, or an HTTP URL):
+
+```toml
+[tool.langgraph-swagger.model_calls]
+decision = ["agent.services.d3_client.*", "*systemone"]
+llm = ["agent.services.gateway.complete"]
+embedding = ["agent.services.vectors.embed_*"]
+```
 
 ## Use it from a coding agent
 
@@ -381,9 +406,9 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. `lgs publish` stops with the same message instead of hanging |
 | The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
 | 원격 레포 열기 says "저장소를 찾지 못했어요" for a repo you can read | With several GitHub accounts, `git@github.com:` may use the key of an account without access. The dialog tries every `Host` in `~/.ssh/config` whose `HostName` is github.com (and https), shows which account each key is, and offers to open the repo through the one that works. `~/.ssh` is never changed |
-| "LangGraphSwagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
+| "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
 | Clicking 열기 / dropping a folder does nothing (v1.3.0 and earlier) | Those versions opened the folder dialog behind the window, and each try held a connection until the page stopped answering. Update with the `install.sh` one-liner: the native app (v1.4.0) has a real dialog and drop |
-| macOS asks "LangGraphSwagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
+| macOS asks "LangGraph Swagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
 | The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
 | A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |

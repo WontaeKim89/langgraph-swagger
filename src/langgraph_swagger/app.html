@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LangGraphSwagger</title>
+<title>LangGraph Swagger</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='b' x2='.3' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23E3EBF9'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='url(%23b)' stroke='%23C9D6EC' stroke-width='1.5'/%3E%3Cg fill='none' stroke-linecap='round' stroke-width='3.4'%3E%3Cpath d='M12 18C22 18 28 27 36 32' stroke='%232557D6' stroke-opacity='.75'/%3E%3Cpath d='M11 32H36' stroke='%232F80FF' stroke-opacity='.8'/%3E%3Cpath d='M12 46C22 46 28 37 36 32' stroke='%2318B3B0' stroke-opacity='.8'/%3E%3Cpath d='M36 32H53' stroke='%231F9FCB' stroke-width='4.4'/%3E%3C/g%3E%3Ccircle cx='36' cy='32' r='6' fill='%232557D6'/%3E%3Ccircle cx='36' cy='32' r='2.3' fill='%23fff'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -260,6 +260,40 @@ body.dragging .well .when-idle { display: none; }
 /* ---------------- project: map */
 .stage { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 iframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
+/* lock: scrim over the map while it is fetched / rebuilt, the header stays readable */
+.lock { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 55%, rgba(9, 14, 30, .38)); backdrop-filter: saturate(.7); animation: lock-in .24s var(--ease) both; }
+.lock.light { background: color-mix(in srgb, var(--bg) 62%, transparent); }
+.lock.out { animation: lock-out .26s var(--ease) both; pointer-events: none; }
+@keyframes lock-in { from { opacity: 0; } } @keyframes lock-out { to { opacity: 0; } }
+.lock-card { width: min(520px, 100%); display: flex; flex-direction: column; gap: 16px; padding: 22px 22px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e3); animation: drop-in .3s var(--ease) both; }
+.lock.out .lock-card { animation: none; }
+.lock-card.bad .badge { background: var(--bad-bg); color: var(--bad); }
+.lock-h { display: flex; gap: 14px; align-items: center; }
+.lock-h b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+.lock-h .range { display: flex; gap: 6px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.lock-h .sha { padding: 1px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); }
+.lock-h .arr { color: var(--faint); }
+.lsteps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }
+.lsteps li { flex: 1; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--faint); padding-top: 10px; border-top: 3px solid var(--line); transition: color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
+.lsteps li .ic { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); border: 1.5px solid var(--line-2); flex: none; }
+.lsteps li .ic .i { width: 11px; height: 11px; stroke-width: 2.6; }
+.lsteps li.done { color: var(--ink); border-top-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.lsteps li.done .ic { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.lsteps li.now { color: var(--accent-2); border-top-color: var(--accent); }
+.lsteps li.now .ic { border-color: var(--accent); background: var(--tint); }
+.lsteps li.now .ic::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s infinite; }
+.lsteps li.bad { color: var(--bad); border-top-color: var(--bad); }
+.lock-log { margin: 0; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lock-err { margin: 0; max-height: 140px; overflow: auto; padding: 10px 12px; border-radius: var(--r-md); background: var(--bad-bg); color: var(--bad); font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; }
+.lock-card .acts { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lock-card .acts .ask { margin-right: auto; font-size: 12.5px; color: var(--ink); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+.btn.danger:hover { filter: brightness(.94); }
+body.locked #src, body.locked #b-rebuild, body.locked #b-publish, body.locked #switcher, body.locked #b-opts { opacity: .45; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .lock, .lock.out, .lock-card { animation: none; } }
+/* header 코드 보기: stands out a little */
+#b-code { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); color: var(--accent-2); }
+#b-code:hover { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .rebuild { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100% - 32px)); padding: 6px 8px 6px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e3); font-size: 12.5px; animation: drop-in .3s var(--ease) both; }
 .rebuild .log1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
 @keyframes drop-in { from { opacity: 0; transform: translate(-50%, 8px); } }
@@ -659,7 +693,7 @@ body.dragging.in-project .dropmask { display: grid; }
 </svg>
 
 <header class="bar" id="bar" hidden>
-  <button class="brand" id="home-btn" title="처음 화면"><svg class="mark"><use href="#mark"/></svg>LangGraphSwagger</button>
+  <button class="brand" id="home-btn" title="처음 화면"><svg class="mark"><use href="#mark"/></svg>LangGraph Swagger</button>
   <span class="vsep"></span>
   <button class="switcher" id="switcher" aria-haspopup="menu" aria-expanded="false" title="프로젝트 바꾸기">
     <span class="txt"><b id="proj-name"></b><span id="proj-path"></span></span>
@@ -691,7 +725,7 @@ body.dragging.in-project .dropmask { display: grid; }
 
 <footer class="foot" id="foot" hidden>
   <svg class="mark"><use href="#mark"/></svg>
-  <span class="v" id="ver">LangGraphSwagger</span>
+  <span class="v" id="ver">LangGraph Swagger</span>
   <span class="upd" id="upd"><button class="btn ghost" id="b-update"><svg class="i sm"><use href="#i-download"/></svg>업데이트 확인</button></span>
   <span class="grow"></span>
   <span id="theme-foot"></span>
@@ -868,13 +902,13 @@ const pill = (st) => `<span class="pill ${st.cls}"><span class="dot"></span>${es
 const HERO = (() => {
   const el = document.createElement("section");
   el.className = "hero";
-  el.setAttribute("aria-label", "LangGraphSwagger");
+  el.setAttribute("aria-label", "LangGraph Swagger");
   el.innerHTML = `
     <div class="h-lights" aria-hidden="true"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></div>
     <canvas class="h-flow h-field" aria-hidden="true"></canvas><canvas class="h-flow" aria-hidden="true"></canvas>
     <div class="h-core" aria-hidden="true"><span class="halo"></span><span class="ring r1"></span><span class="ring r2"></span><svg class="h-mark"><use href="#mark"/></svg></div>
     <div class="h-copy">
-      <h1>LangGraphSwagger</h1>
+      <h1>LangGraph Swagger</h1>
       <p class="lede">에이전트가 지나가는 길을 한 장의 지도로. 폴더나 원격 레포를 열면 <b>노드 · State · LLM/tool 호출</b>을 그려요.</p>
       <ul class="h-facts">
         <li>${ic("graph", "sm")}분기 · 서브그래프까지</li>
@@ -1454,13 +1488,14 @@ function renderProject() {
   const p = S.current, j = curJob(p);
   const working = isWorking(j);
   if (isRemote(p) && p.git_error && !working && !p.remote) { shownPath = null; return renderGitError(p); }  // never fetched: no remote map to show
-  if (p.error && !working) { shownPath = null; return renderError(p, j); }
+  if (p.error && !working && !(p.map && lockFailed(p, j))) { shownPath = null; return renderError(p, j); }  // with a map: the error shows in the lock card
   const opening = j && j.running && j.kind === "probe" && j.mode === "open";
   const keepMap = p.map && !opening && !(j && j.stalled);
+  document.body.classList.toggle("locked", !!working);
   if ((working && !keepMap) || !p.map) { shownPath = null; return renderPrep(p, j); }
   // the map
   if (shownPath !== p.path || !$("#map")) {
-    $("#main").innerHTML = `<div class="stage"><div id="rebuild-slot"></div><iframe id="map" title="에이전트 지도"></iframe></div>`;
+    $("#main").innerHTML = `<div class="stage"><div id="lock-slot"></div><iframe id="map" title="에이전트 지도"></iframe></div>`;
     $("#map").src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}`;
     shownPath = p.path; shownVersion = p.map_version;
   } else if (shownVersion !== p.map_version) {
@@ -1469,19 +1504,88 @@ function renderProject() {
     f.src = `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${hash}`;
     toast(isRemote(p) ? `origin/${p.branch} ${p.remote?.short || ""} 로 지도를 다시 그렸어요` : "코드가 바뀌어 지도를 다시 그렸어요", "refresh");
   }
-  morph($("#rebuild-slot"), working
-    ? `<div class="rebuild">${pill(state(p))}<span class="log1">${esc(j.kind === "probe" ? (isRemote(p) ? "새 커밋의 그래프를 확인하는 중" : "바뀐 파일을 확인하는 중") : lastLine(j.log) || "다시 그리는 중")}</span><button class="icon-btn" data-do="cancel" title="멈추기">${ic("x", "sm")}</button></div>`
-    : "");
+  renderLock(p, j, working);
   wireDo(p, j);
 }
+
+// ------------------------------------------------------------------ lock: the map is dimmed and inert while it is being replaced
+let lockConfirm = false, lockErrSeen = null, lockOutT = 0;
+const lockFailed = (p, j) => j && !j.running && j.code && !j.cancelled && ["fetch", "build", "probe"].includes(j.kind) && p.map && lockErrSeen !== j.started;
+function lockSteps(p, j) {
+  const remote = isRemote(p);
+  const names = remote ? ["가져오는 중", "체크아웃", "분석", "그리기"] : ["분석", "그리기"];
+  let idx = j.kind === "build" ? names.length - 1 : j.kind === "probe" ? names.length - 2 : /HEAD is now|checkout|Switched|worktree/i.test(j.log || "") ? 1 : 0;
+  return names.map((n, i) => `<li class="${i < idx ? "done" : i === idx ? (j.running ? "now" : "bad") : ""}"><span class="ic">${i < idx ? ic("check") : ""}</span>${n}</li>`).join("");
+}
+function lockRange(p, j) {
+  const m = (j.log || "").match(/\b([0-9a-f]{7,40})\.\.\.?([0-9a-f]{7,40})\b/);
+  if (m) return `<span class="sha">${esc(m[1].slice(0, 8))}</span><span class="arr">→</span><span class="sha">${esc(m[2].slice(0, 8))}</span>`;
+  return p.remote && p.remote.short ? `<span class="sha">${esc(p.remote.short)}</span><span class="arr">→</span><span class="muted">새 커밋</span>` : "";
+}
+function renderLock(p, j, working) {
+  const slot = $("#lock-slot");
+  if (!slot) return;
+  const failed = !working && lockFailed(p, j);
+  document.body.classList.toggle("locked", !!working);
+  if (!working && !failed) {
+    lockConfirm = false;
+    const el = $("#lock", slot);
+    if (el && !el.classList.contains("out")) { el.classList.add("out"); clearTimeout(lockOutT); lockOutT = setTimeout(() => morph(slot, ""), 280); }
+    return;
+  }
+  clearTimeout(lockOutT);
+  const remote = isRemote(p), fetching = j.kind === "fetch";
+  const title = failed ? (fetching ? `origin/${esc(p.branch)} 가져오기에 실패했어요` : "지도를 다시 그리지 못했어요")
+    : fetching ? `origin/${esc(p.branch)} 가져오는 중` : remote ? `origin/${esc(p.branch)} 새 커밋으로 다시 그리는 중` : "바뀐 코드로 다시 그리는 중";
+  const est = p.last_build && p.last_build.seconds, live = j.running && j.kind === "build" && est;
+  const pct = live ? Math.min(95, (j.elapsed / est) * 100) : 0;
+  const meter = failed ? "" : `<div class="meter" ${live ? `data-t0="${j.started}" data-est="${est}"` : ""} style="--p:${pct / 100}"><div class="row"><span>${live ? `<b data-pct>${Math.round(pct)}%</b>` : `<b>${fetching ? "git fetch" : "분석"}</b>`}</span><span><span data-since="${j.started}">${secs(j.elapsed)}</span> 경과${live ? ` · <span data-left>${est - j.elapsed > 1 ? `약 ${secs(est - j.elapsed)} 남음` : "곧 끝나요"}</span>` : ""}</span></div><div class="bar-track ${live ? "" : "indet"}"><i></i></div></div>`;
+  const log = failed ? `<pre class="lock-err">${esc((j.log || "").split("\n").filter((x) => x.trim()).slice(-6).join("\n"))}</pre>` : `<p class="lock-log" title="${esc(lastLine(j.log))}">${esc(j.kind === "probe" ? (remote ? "새 커밋의 그래프를 확인하는 중" : "바뀐 파일을 확인하는 중") : lastLine(j.log) || "준비 중")}</p>`;
+  const acts = failed
+    ? `<button class="btn primary" data-lock="retry">${ic("refresh")}다시 시도</button><button class="btn" data-lock="close">이전 지도 보기</button>`
+    : lockConfirm
+      ? `<span class="ask">작업을 취소할까요? 지금 지도는 그대로 남아요.</span><button class="btn danger" data-do="cancel">예, 취소</button><button class="btn" data-lock="keep">계속 진행</button>`
+      : `<button class="btn" data-lock="ask">${ic("x", "sm")}취소</button>`;
+  const html = `<div class="lock ${fetching || failed ? "" : "light"}" id="lock" role="dialog" aria-modal="true" aria-labelledby="lock-t" aria-describedby="lock-d">
+    <div class="lock-card ${failed ? "bad" : ""}">
+      <div class="lock-h"><span class="badge">${ic(failed ? "alert" : fetching || remote ? "cloud-git" : "refresh")}</span><div><b id="lock-t">${title}</b><span class="range" id="lock-d">${lockRange(p, j) || (remote ? "" : esc(tilde(p.path)))}</span></div></div>
+      <ol class="lsteps">${lockSteps(p, j)}</ol>${meter}${log}
+      <div class="acts">${acts}</div></div></div>`;
+  const first = !$("#lock", slot);
+  morph(slot, html);
+  $$("[data-lock]", slot).forEach((b) => (b.onclick = () => {
+    const k = b.dataset.lock;
+    if (k === "retry") { lockErrSeen = j.started; return api(isRemote(p) ? "/api/refresh" : "/api/build", { path: p.path }); }
+    if (k === "ask") lockConfirm = true; else if (k === "keep") lockConfirm = false; else if (k === "close") lockErrSeen = j.started;
+    renderProject();
+    if (k === "ask") $("#lock [data-lock=keep]")?.focus(); else $("#lock .acts .btn")?.focus();
+  }));
+  if (first || !slot.contains(document.activeElement)) $("#lock .acts .btn")?.focus({ preventScroll: true });
+}
+// focus stays in the card; Esc asks before cancelling
+addEventListener("keydown", (ev) => {
+  const lock = $("#lock:not(.out)");
+  if (!lock) return;
+  if (ev.key === "Tab") {
+    const f = $$("button:not([disabled])", lock);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    ev.preventDefault();
+    f[(i + (ev.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+  } else if (ev.key === "Escape" && !modalKind && !sheetOpen && !(CV.open && !$("#cv").hidden)) {
+    ev.stopImmediatePropagation();
+    const close = $("[data-lock=close]", lock), keep = $("[data-lock=keep]", lock), ask = $("[data-lock=ask]", lock);
+    (close || keep || ask)?.click();
+  }
+}, true);
 
 // ------------------------------------------------------------------ chrome
 function renderBar() {
   const p = S.current, j = p && curJob(p);
   $("#bar").hidden = !p; $("#foot").hidden = !!p;
   document.body.classList.toggle("in-project", !!p);
-  if (!p) { document.title = "LangGraphSwagger"; return; }
-  document.title = `${p.name} · LangGraphSwagger`;
+  if (!p) { document.title = "LangGraph Swagger"; return; }
+  document.title = `${p.name} · LangGraph Swagger`;
   $("#proj-name").textContent = p.name; $("#proj-path").textContent = p.clone_url ? p.clone_url.replace(/^https:\/\/github\.com\//, "github.com/").replace(/\.git$/, "") : tilde(p.path); $("#switcher").title = p.path;
   const st = state(p);  // remote + up to date: the branch chip already says so
   morph($("#status"), isRemote(p) && st.cls === "ok" ? "" : pill(st));
@@ -1500,7 +1604,7 @@ function renderBar() {
   } else { pr.hidden = true; delete pr.dataset.est; }
 }
 function renderFoot() {
-  $("#ver").textContent = `LangGraphSwagger v${S.version}`;
+  $("#ver").textContent = `LangGraph Swagger v${S.version}`;
   const u = $("#upd"), j = S.job && S.job.kind === "upgrade" ? S.job : null;
   let html;
   if (j && j.running) html = `<span class="pill run"><span class="dot"></span>업데이트 설치 중 · ${secs(j.elapsed)}</span>`;
@@ -2204,7 +2308,7 @@ if ("fps" in document.documentElement.dataset || /[?&]fps\b/.test(location.searc
   try { new PerformanceObserver((l) => { lt += l.getEntries().filter((e) => e.duration > 50).length; }).observe({ type: "longtask" }); } catch (e) {}
   let added = 0;  // elements re-created: each one restarts its CSS animations (a pulsing dot, a sliding bar)
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n !== box) added += 1 + n.getElementsByTagName("*").length; }).observe(document.body, { childList: true, subtree: true });
-  const where = () => window.lgsScreen || (CV.open ? "code" : sheetOpen ? "publish" : modalKind ? "modal-" + modalKind : $(".home") ? "home" : $(".rebuild") ? "map-rebuild" : $("#map") ? "map" : $(".steps") ? "prep-" + ((S && S.job && S.job.kind) || "") : $(".screen") ? "error" : "other");
+  const where = () => window.lgsScreen || (CV.open ? "code" : sheetOpen ? "publish" : modalKind ? "modal-" + modalKind : $(".home") ? "home" : $("#lock:not(.out)") ? "map-lock" : $(".rebuild") ? "map-rebuild" : $("#map") ? "map" : $(".steps") ? "prep-" + ((S && S.job && S.job.kind) || "") : $(".screen") ? "error" : "other");
   window.__lgsFps = [];
   function flush(now) {
     if (gaps.length > 10) {

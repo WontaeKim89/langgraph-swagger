@@ -1,5 +1,7 @@
 """Tools."""
 
+from typing import Annotated
+
 from langchain_core.tools import tool
 
 from demo_agent.backend import QUOTE_PATH, call_backend
@@ -7,7 +9,12 @@ from demo_agent.backend import QUOTE_PATH, call_backend
 
 @tool
 def get_quote(product: str, age: int) -> dict:
-    """Return a premium quote for a product."""
+    """Return a premium quote for a product.
+
+    Args:
+        product: Product code as shown on the screen, e.g. "CANCER-01".
+        age: Insured person's age in years.
+    """
     return call_backend(QUOTE_PATH, {"product": product, "age": age})
 
 
@@ -18,7 +25,7 @@ def get_coverage(product: str) -> dict:
 
 
 @tool
-def ask_user(question: str) -> str:
+def ask_user(question: Annotated[str, "One short question for the user, in plain words"]) -> str:
     """Ask the user a clarifying question (schema-only; intercepted by the graph)."""
     return question
 

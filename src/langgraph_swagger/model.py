@@ -7,6 +7,7 @@ import datetime as _dt
 import importlib
 import inspect
 import os
+import re
 import subprocess
 import sys
 import traceback
@@ -425,6 +426,8 @@ class Builder:
             "schemas": self.schemas,
             "tools": tools,
             "entrypoints": entrypoints,
+            "prompts": self.an.prompt_texts,
+            "output_schemas": self.an.output_schemas,
         }
         from langgraph_swagger.audit import audit
 
@@ -923,17 +926,10 @@ class Builder:
                 for e in res.facts.events:
                     if e.kind == "http":
                         endpoints.append(e.label)
-                    elif e.kind in ("llm", "embedding"):
+                    elif e.kind in ("llm", "embedding", "decision"):
                         llm_calls.append(f"{e.label} ({e.file}:{e.line})")
             try:
-                args = {
-                    k: {
-                        kk: vv
-                        for kk, vv in v.items()
-                        if kk in ("type", "description", "default", "enum")
-                    }
-                    for k, v in (tool.args or {}).items()
-                }
+                args = tool_args(tool, fn_pairs[0][0] if fn_pairs else None)
             except Exception:
                 args = {}
             out.append(
@@ -1039,3 +1035,108 @@ class Builder:
                     }
                 )
         return sorted(out, key=lambda e: (not e["invokes_graph"], e["file"], e["line"]))
+
+
+# ---- tool arguments: type, required/default, description from schema, Annotated or docstring
+_DOC_HEAD = re.compile(r"^\s*(Args|Arguments|Parameters|Params|Keyword Args)\s*:?\s*$", re.I)
+
+
+def doc_args(doc: str | None) -> dict[str, str]:
+    """Per-argument text from a docstring: Google (``Args:``), NumPy (``Parameters`` + dashes)
+    and reST (``:param x:``) styles."""
+    if not doc:
+        return {}
+    import inspect as _inspect
+
+    lines = _inspect.cleandoc(doc).splitlines()
+    out: dict[str, str] = {}
+    for ln in lines:  # reST
+        m = re.match(r"\s*:param\s+(?:[\w\[\], |.]+\s+)?(\w+)\s*:\s*(.*)", ln)
+        if m:
+            out[m.group(1)] = m.group(2).strip()
+    i = 0
+    while i < len(lines):
+        if not _DOC_HEAD.match(lines[i]):
+            i += 1
+            continue
+        i += 1
+        numpy = i < len(lines) and re.match(r"^\s*-{3,}\s*$", lines[i])
+        if numpy:
+            i += 1
+        base = None
+        cur = None
+        while i < len(lines):
+            ln = lines[i]
+            if not ln.strip():
+                i += 1
+                if numpy:
+                    continue
+                cur = None
+                continue
+            ind = len(ln) - len(ln.lstrip())
+            if base is None:
+                base = ind
+            if ind < base or (ind == base and re.match(r"^\s*\w[\w ]*:?\s*$", ln) and i + 1 < len(lines) and re.match(r"^\s*-{3,}", lines[i + 1])):
+                break
+            if ind == base:
+                m = re.match(r"\s*\*{0,2}(\w+)\s*(?:\(([^)]*)\))?\s*:\s*(.*)$", ln)
+                if not m:
+                    break
+                cur = m.group(1)
+                out.setdefault(cur, "")
+                if m.group(3) and not numpy:
+                    out[cur] = m.group(3).strip()
+            elif cur:
+                out[cur] = (out[cur] + " " + ln.strip()).strip()
+            i += 1
+    return {k: v for k, v in out.items() if v}
+
+
+def tool_args(tool: Any, fn: Any = None) -> dict:
+    schema = {}
+    try:
+        schema = tool.args_schema.model_json_schema() if hasattr(tool.args_schema, "model_json_schema") else {}
+    except Exception:
+        schema = {}
+    required = set(schema.get("required") or [])
+    visible = None
+    try:
+        visible = set((tool.tool_call_schema.model_json_schema().get("properties") or {}).keys())
+    except Exception:
+        pass
+    docs = doc_args(getattr(fn, "__doc__", None) or getattr(getattr(tool, "func", None) or getattr(tool, "coroutine", None), "__doc__", None))
+    hints = {}
+    try:
+        import typing
+
+        hints = typing.get_type_hints(fn, include_extras=True) if fn else {}
+    except Exception:
+        hints = {}
+    out = {}
+    for k, v in (tool.args or {}).items():
+        a = {kk: vv for kk, vv in v.items() if kk in ("type", "description", "default", "enum")}
+        if "type" not in a and v.get("anyOf"):
+            a["type"] = " | ".join(str(x.get("type", "?")) for x in v["anyOf"])
+            if isinstance(v.get("anyOf")[0].get("items"), dict):
+                a["type"] = a["type"].replace("array", f"array[{v['anyOf'][0]['items'].get('type', '?')}]", 1)
+        a["required"] = k in required
+        meta = getattr(hints.get(k), "__metadata__", ())
+        ann = next((m for m in meta if isinstance(m, str)), None)
+        if not a.get("description"):
+            desc = ann or docs.get(k)
+            if desc:
+                a["description"] = desc
+                a["description_from"] = "Annotated" if ann else "docstring"
+        if visible is not None and k not in visible or any("Injected" in type(m).__name__ or "Injected" in str(m) for m in meta):
+            a["injected"] = True
+        out[k] = a
+    return out
+
+
+
+if __name__ == "__main__":  # self-check: python -m langgraph_swagger.model
+    g = doc_args("X.\n\n    Args:\n        q: the question.\n        opts: up to five\n            choices.\n\n    Returns:\n        str\n")
+    assert g == {"q": "the question.", "opts": "up to five choices."}, g
+    assert doc_args("X\n\nParameters\n----------\na : int\n    first\n") == {"a": "first"}
+    assert doc_args(":param a: alpha\n:param str b: beta") == {"a": "alpha", "b": "beta"}
+    print("ok")
