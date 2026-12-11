@@ -158,6 +158,11 @@ main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: 
 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface-2); color: var(--faint); transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease); }
 .field:focus-within { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.drop .paste-err { grid-column: 1 / -1; margin: 6px 2px 0; color: var(--bad, #D14343); font-size: 12px; }
+.drop .paste-err:empty { display: none; }
+.picking { position: fixed; top: 64px; left: 50%; z-index: 55; transform: translateX(-50%); display: none; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e3); font-size: 12.5px; color: var(--ink); }
+.picking.on { display: flex; }
+.picking .i { color: var(--accent); }
 .field input::placeholder { color: var(--faint); font-family: var(--body); font-size: 12.5px; }
 body.dragging .drop { border-color: var(--accent); border-style: solid; background: var(--tint); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); transform: scale(1.01); }
 body.dragging .drop .glyph { transform: translateY(-3px) scale(1.06); background: var(--accent); color: var(--on-accent); }
@@ -629,6 +634,7 @@ body.dragging.in-project .dropmask { display: grid; }
 <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
 <div class="dropmask"><div><svg class="i"><use href="#i-folder-plus"/></svg>놓으면 이 폴더를 열어요</div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="picking" id="picking" role="status" aria-live="polite"><svg class="i sm"><use href="#i-folder"/></svg><span>폴더 선택 창이 열렸어요. 보이지 않으면 Dock 을 확인하세요.</span><button class="btn ghost" id="b-pick-cancel">취소</button></div>
 <section class="cv" id="cv" hidden aria-label="코드 보기"></section>
 
 <script>
@@ -647,7 +653,7 @@ setTheme(); mq.addEventListener("change", setTheme);
 
 let S = null, key = "", stopped = false;
 let shownPath = null, shownVersion = null;
-let sheetOpen = false, modalKind = null, update = null;
+let sheetOpen = false, modalKind = null, update = null, typedKeep = "";
 
 async function api(route, body) {
   try {
@@ -676,8 +682,31 @@ const pyLabel = (p) => (/\/\.venv\//.test(p.python_used || "") ? ".venv" : /\/ve
 const curJob = (p) => (S.job && p && S.job.path === p.path ? S.job : null);
 const isWorking = (j) => j && j.running && ["probe", "build", "sync", "fetch"].includes(j.kind);
 const isRemote = (p) => p && p.source === "remote";
-const open = (path) => api("/api/open", { path }).then((j) => { if (!j.error) { shownPath = null; refresh(); } });
-const pick = () => api("/api/pick", {}).then((j) => { if (!j.cancelled && !j.error) { shownPath = null; refresh(); } });
+const native = window.lgsNative;  // set by the macOS app (WKWebView); absent in a browser
+const logEvent = (msg) => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ msg }) }).catch(() => {});
+const open = (path, via = "card") => api("/api/open", { path, via }).then((j) => { if (!j.error) { shownPath = null; refresh(); } return j; });
+// a folder dialog: the app's own (NSOpenPanel) or, in a browser, one the server shows
+async function pick(prompt = "LangGraph 프로젝트 폴더를 고르세요") {
+  if (native) {
+    const path = await native.pickFolder(prompt);
+    if (!path) return logEvent("picker-native: cancelled");
+    return open(path, "picker-native");
+  }
+  $("#picking").classList.add("on");
+  try {
+    const j = await api("/api/pick", { prompt });
+    if (!j.cancelled && !j.error) { shownPath = null; refresh(); }
+  } finally { $("#picking").classList.remove("on"); }
+}
+async function pickPython(path) {
+  const prompt = "Python 환경 폴더(.venv) 또는 그 .venv 가 있는 프로젝트 폴더";
+  if (native) {
+    const chosen = await native.pickFolder(prompt);
+    return chosen ? api("/api/pick-python", { path, chosen }) : { cancelled: true };
+  }
+  $("#picking").classList.add("on");
+  try { return await api("/api/pick-python", { path }); } finally { $("#picking").classList.remove("on"); }
+}
 
 function state(p) {
   const j = curJob(p);
@@ -788,6 +817,7 @@ function renderHome() {
           <form class="paste" id="typed">
             <label class="field">${ic("terminal", "sm")}<input id="typed-path" placeholder="또는 경로 붙여넣기  예: ~/code/my-agent" spellcheck="false" autocomplete="off"></label>
             <button class="btn">열기</button>
+            <p class="paste-err" id="typed-err" role="alert"></p>
           </form>
         </div>
         <section class="panel" style="flex:1">
@@ -796,10 +826,19 @@ function renderHome() {
         </section>
       </div>
     </div>`;
+  if (typedKeep) $("#typed-path").value = typedKeep;
   const drop = $("#drop");
   drop.onclick = (ev) => { if (!ev.target.closest(".paste")) pick(); };
   drop.onkeydown = (ev) => { if ((ev.key === "Enter" || ev.key === " ") && ev.target === drop) { ev.preventDefault(); pick(); } };
-  $("#typed").onsubmit = (ev) => { ev.preventDefault(); const v = $("#typed-path").value.trim(); if (v) open(v); };
+  $("#typed-path").oninput = (ev) => { typedKeep = ev.target.value; $("#typed-err").textContent = ""; };
+  $("#typed").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const v = $("#typed-path").value.trim(), err = $("#typed-err");
+    if (!v) { err.textContent = "폴더 경로를 입력하세요. 예: ~/code/my-agent (또는 위 영역을 눌러 폴더를 고르세요)"; $("#typed-path").focus(); return; }
+    err.textContent = "";
+    const j = await open(v, "typed");
+    if (j.error) err.textContent = j.error; else typedKeep = "";
+  };
   $$("[data-open]").forEach((c) => {
     c.onclick = (ev) => {
       const act = ev.target.closest("[data-act]")?.dataset.act || "open", path = c.dataset.open;
@@ -933,7 +972,7 @@ function wireDo(p, j) {
     else if (d === "wait") { waitDismissed = j.stalled.file + j.kind; key = ""; }
     else if (d === "rebuild") await api("/api/build", { path: p.path });
     else if (d === "sync") await api("/api/sync", { path: p.path });
-    else if (d === "pickpy") await api("/api/pick-python", { path: p.path });
+    else if (d === "pickpy") await pickPython(p.path);
     else if (d === "opts") return openModal("opts");
     else if (d === "forget") { await api("/api/forget", { path: p.path }); }
     else if (d === "pick") return pick();
@@ -1167,7 +1206,7 @@ function openModal(kind, extra) {
         <span class="help">비우면 자동 감지(.venv → venv → uv run)로 돌아가요. 다른 체크아웃의 .venv 를 써도 돼요.</span></label>
       </div></div>
       <div class="mf"><button class="btn" data-m="close">취소</button><button class="btn primary" id="o-save">저장하고 다시 빌드</button></div>`;
-    $("#o-pick").onclick = async () => { const j = await api("/api/pick-python", { path: p.path }); if (!j.cancelled && !j.error) { closeModal(); key = ""; refresh(); } };
+    $("#o-pick").onclick = async () => { const j = await pickPython(p.path); if (!j.cancelled && !j.error) { closeModal(); key = ""; refresh(); } };
     $("#o-save").onclick = async () => { const j = await api("/api/options", { path: p.path, target: $("#o-target").value, python: $("#o-py").value.trim() }); if (!j.error) { closeModal(); key = ""; refresh(); } };
   } else if (kind === "git") {
     m.classList.add("wide");
@@ -1207,21 +1246,31 @@ addEventListener("drop", (ev) => {
   dropped(uri, text, entry);
 });
 async function dropped(uri, text, entry) {
-  if (uri) return open(decodeURIComponent(new URL(uri.trim()).pathname));
-  if (/^(~|\/)/.test(text)) return open(text);
-  if (!entry) return toast("폴더를 놓아 주세요", "alert");
-  if (!entry.isDirectory) return toast("파일이 아니라 폴더를 놓아 주세요", "alert");
-  // the browser hides the dropped folder's path: match it by name (and its contents)
+  if (uri) return open(decodeURIComponent(new URL(uri.trim()).pathname), "drop-uri");
+  if (/^(~|\/)/.test(text)) return open(text, "drop-text");
+  if (!entry) { logEvent("drop: nothing usable"); return toast("폴더를 놓아 주세요", "alert"); }
+  if (!entry.isDirectory) { logEvent(`drop: a file (${entry.name})`); return toast("파일이 아니라 폴더를 놓아 주세요", "alert"); }
+  // a browser hides the dropped folder's path (the macOS app does not): match it by name
   const known = S.recent.filter((r) => r.name === entry.name);
-  if (known.length === 1) return open(known[0].path);
+  if (known.length === 1) return open(known[0].path, "drop-name");
   const children = await new Promise((ok) => entry.createReader().readEntries((es) => ok(es.slice(0, 12).map((e) => e.name)), () => ok([])));
   toast(`'${entry.name}' 폴더 위치를 찾는 중`, "folder");
   const j = await api("/api/locate", { name: entry.name, children });
   const hits = j.paths || [];
-  if (hits.length === 1) return open(hits[0]);
+  logEvent(`drop: name only '${entry.name}', ${hits.length} match(es)`);
+  if (hits.length === 1) return open(hits[0], "drop-located");
   if (hits.length > 1) return openModal("where", hits.slice(0, 8));
-  toast("폴더 위치를 찾지 못했어요. 클릭해서 골라 주세요", "alert");
+  toast(`브라우저는 놓은 폴더의 위치를 알려주지 않아요. 선택 창에서 '${entry.name}' 을 골라 주세요`, "alert");
+  pick(`'${entry.name}' 폴더를 골라 주세요 (브라우저는 놓은 폴더의 위치를 알 수 없어요)`);
 }
+// the macOS app hands over real paths: a drop on the window or the Dock icon, ⌘O, 최근 프로젝트
+addEventListener("lgs:open", (ev) => {
+  dragDepth = 0; document.body.classList.remove("dragging");
+  const d = ev.detail || {};
+  if (d.dir === false) return toast("파일이 아니라 폴더를 놓아 주세요", "alert");
+  open(d.path, d.via || "native");
+});
+$("#b-pick-cancel").onclick = () => api("/api/pick-cancel", {});
 addEventListener("paste", (ev) => {
   if (S && !S.current && !ev.target.closest("input")) {
     const t = (ev.clipboardData.getData("text") || "").trim();
@@ -1644,6 +1693,10 @@ async function refresh() {
   if (stopped) return;
   try { S = await (await fetch("/api/state")).json(); }
   catch (e) { $("#status").innerHTML = `<span class="pill bad"><span class="dot"></span>서버 연결 끊김</span>`; return; }
+  if (native) {  // the app's File ▸ 최근 프로젝트 menu
+    const r = JSON.stringify(S.recent.map((x) => ({ name: x.name, path: x.path })));
+    if (r !== refresh.recents) { refresh.recents = r; native.setRecents(JSON.parse(r)); }
+  }
   const p = S.current, j = p && curJob(p);
   renderBar(); renderFoot();
   const k = JSON.stringify(p

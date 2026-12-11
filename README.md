@@ -35,7 +35,7 @@ The package itself has no dependencies. It runs inside your project's environmen
 
 ### Download the app (macOS)
 
-No terminal needed. The app installs what it needs on first launch.
+No terminal needed. The app is a native macOS window (since v1.4.0): a real folder dialog (`⌘O`), and you can drop a project folder on the window or on its Dock icon. It installs what it needs on first launch.
 
 1. Download [LangGraph-Swagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip), unzip it and move `LangGraph Swagger.app` to Applications.
 2. Open it. The app is not signed with an Apple Developer ID, so macOS blocks the first launch once (see below).
@@ -51,7 +51,7 @@ On the first launch it installs [uv](https://docs.astral.sh/uv/) into `~/.local/
 
 On macOS 14 and earlier, right-click the app → Open → Open also works.
 
-**Or skip the warning entirely** with one line in Terminal. It installs uv and langgraph-swagger and builds the app into `~/Applications` on your Mac (an app built locally is not quarantined, so macOS does not ask):
+**Or skip the warning entirely** with one line in Terminal. It installs uv and langgraph-swagger and puts the app in `~/Applications`: it downloads the same app from the latest release with `curl` (a file `curl` downloads is not quarantined, so macOS does not ask), or builds a simple launcher on your Mac if the download fails. No Xcode needed. Run the same line again to update:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
@@ -61,14 +61,14 @@ curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/
 
 What the app does:
 
-- **Opens a project the way you have it at hand.** Drop the folder on the window, click to pick it (`⌘O`), or paste a path. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
+- **Opens a project the way you have it at hand.** Drop the folder on the window or on the Dock icon, pick it with **파일 ▸ 폴더 열기** (`⌘O`) or **파일 ▸ 최근 프로젝트**, or type or paste a path (`~` works) and press Enter. A wrong path is explained under the field. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
 - **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, it offers **uv 로 환경 만들기** (creates `.venv` and installs your dependencies) or lets you pick an existing `.venv`, even one in another checkout. If no graph is found, or the import fails, it shows the candidates to pick from and the traceback with the failing line in red.
 - **Tells you when reading files stops.** All file work runs in a separate process. If a step makes no progress for 10 seconds (typically a project in an iCloud-synced Desktop or Documents folder whose files are not downloaded yet), it says so, names the file it is stuck on, and offers retry or cancel. Cancel stops that process.
 - **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
 - **Publishes for the team** with one button: it runs `lgs publish -y --no-open` (see [Share it with your team](#share-it-with-your-team-github-pages)) in a side panel with the live log and ends with the Pages URL to copy. It needs `gh` logged in.
 - **Remembers recent projects** as cards: graph count, Python version and environment, last build, whether it is published. Hover a card to open, rebuild, show it in Finder or remove it.
 - **Checks for updates** from the footer (the app also upgrades itself once a day).
-- **종료 / Quit** in the window or Quit from the Dock stops the local server. Opening the app again while it runs just opens another window.
+- **종료 / Quit** in the window, `⌘Q` or Quit from the Dock stops the local server. The window remembers its size and place.
 
 ### Map the remote branch (새로고침)
 
@@ -106,9 +106,9 @@ Every `file:line` in the map (node functions, LLM and tool calls, routes, tools,
 
 Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
 
-The window is Chrome or Edge in app mode when one is installed, otherwise your default browser. The server listens on `127.0.0.1` only, on a random port. Its settings and log are in `~/Library/Application Support/langgraph-swagger/`.
+The server listens on `127.0.0.1` only, on a random port. Its settings and log (`app.log`, which also records every folder pick, drop and open with its result) are in `~/Library/Application Support/langgraph-swagger/`.
 
-The same window works without the app on any OS: `lgs app` (Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there).
+The same page works without the app, in a browser, on any OS: `lgs app` opens the installed macOS app if there is one, otherwise Chrome or Edge in app mode, otherwise your default browser. In a browser the folder dialog is shown by the server (on macOS a panel that comes to the front even when the server runs in the background; the page says when it is open and can cancel it). A browser never tells a page where a dropped folder is, so a drop there is matched by name against recent projects and Spotlight, and opens the folder dialog when that is not enough. Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there.
 
 ### Command line
 
@@ -356,6 +356,8 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 | The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. `lgs publish` stops with the same message instead of hanging |
 | The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
 | "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
+| Clicking 열기 / dropping a folder does nothing (v1.3.0 and earlier) | Those versions opened the folder dialog behind the window, and each try held a connection until the page stopped answering. Update with the `install.sh` one-liner: the native app (v1.4.0) has a real dialog and drop |
+| macOS asks "LangGraph Swagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
 | `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
 | The page shows "Mermaid could not load" | You are offline; download `mermaid.min.js` once and pass `--mermaid-js` |
 | A call you know exists is missing | Check Coverage → Call sites and Unresolved, then open an issue with the pattern |
