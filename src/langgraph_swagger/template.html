@@ -28,10 +28,12 @@
   --e1: 0 1px 2px rgba(15, 26, 46, .06); --e2: 0 6px 20px -6px rgba(15, 26, 46, .16); --e3: 0 24px 64px -12px rgba(15, 26, 46, .32);
   --r-sm: 6px; --r-md: 9px; --r-lg: 12px; --gap: 14px;
   --t-fast: 160ms; --ease: cubic-bezier(.2, .7, .2, 1);
+  --ai: #C4622D; --ai-bg: #FBEEE6;  /* what the lgs app's AI chat points at */
 }
 :root[data-theme="dark"] {
   --bg: #0B1020; --surface: #121829; --surface-2: #192036; --line: #263049; --line-2: #34405E;
   --ink: #E6EBF5; --muted: #9AA6BD; --accent: #5B9CFF; --accent-ink: #8AB8FF; --on-accent: #06101F; --tint: #15264A;
+  --ai: #F0A070; --ai-bg: #3A2418;
   --ok: #3CCB91; --warn: #F0B04A; --bad: #FF7A70; --ok-bg: #10291F; --warn-bg: #2D2110; --bad-bg: #331616;
   --k-llm: #7DB0FF; --k-llm-bg: #15264A; --k-tool: #4FD1BC; --k-tool-bg: #0E2A27;
   --k-http: #F2A36B; --k-http-bg: #2E1D10; --k-hitl: #F28BBE; --k-hitl-bg: #301427;
@@ -293,6 +295,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #diagram path.lk.fl-out { stroke: var(--accent) !important; stroke-width: 2.25px !important; stroke-dasharray: 7 6 !important; animation: lgsflow .7s linear infinite; }
 #diagram path.lk.fl-in { stroke: var(--muted) !important; stroke-width: 2px !important; stroke-dasharray: none !important; }
 @keyframes lgsflow { to { stroke-dashoffset: -13; } }
+/* AI marks (the lgs app's chat): painted nodes/edges stay, the rest steps back; a chip hover glows */
+#diagram svg.ai-mode .node:not(.ai-on), #diagram svg.ai-mode .cluster:not(.ai-on) { opacity: .3; }
+#diagram svg.ai-mode .lk:not(.ai-on) { opacity: .1; }
+#diagram svg .node.ai-on, #diagram svg .lk.ai-on { opacity: 1 !important; }
+#diagram .node.ai-on > rect.label-container, #diagram .node.ai-glow > rect.label-container { stroke: var(--ai) !important; stroke-width: 2px !important; fill: color-mix(in srgb, var(--ai) 9%, var(--surface)) !important; }
+#diagram path.lk.ai-on { stroke: var(--ai) !important; stroke-width: 2.4px !important; stroke-dasharray: none !important; animation: none; }
+#diagram .node.ai-glow > rect.label-container { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--ai) 60%, transparent)); }
+#diagram .node.ai-glow { opacity: 1 !important; }
+#diagram .node > rect.label-container { transition: stroke var(--t-fast), fill var(--t-fast), filter var(--t-fast); }
+.dragging-node.to-chat { cursor: copy !important; }
 @media (prefers-reduced-motion: reduce) { #diagram path.lk.fl-out { animation: none; stroke-dasharray: none !important; } #diagram .node > rect { transition: none; } }
 .tdoc { font-size: 12px; line-height: 1.55; color: var(--ink); max-height: calc(1.55em * 4); overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); word-break: keep-all; overflow-wrap: anywhere; }
 .tdoc p, .tdoc ul { margin: 0 0 4px; } .tdoc ul { padding-left: 16px; }
@@ -772,6 +784,7 @@ document.addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
   const mod = e.metaKey || e.ctrlKey;
   if (IN_APP && mod && e.code === "KeyP") { e.preventDefault(); parent.postMessage({ lgs: "quick" }, location.origin); return; }
+  if (IN_APP && mod && e.code === "KeyK" && parent.lgsChat) { e.preventDefault(); parent.lgsChat.toggle(); return; }
   if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
   if (mod && e.code === "KeyB") { e.preventDefault(); toggleNav(); return; }
   if (mod && e.code === "Backslash") { e.preventDefault(); toggleBoth(); return; }
@@ -783,6 +796,7 @@ document.addEventListener("keydown", e => {
     if ($("#askScrim")?.classList.contains("on")) { closeAsk(); return; }
     if (typing) { document.activeElement.blur(); return; }
     if (!$("#ntip").hidden) { $("#ntip").hidden = true; return; }
+    if (IN_APP && parent.lgsChat?.esc()) return;  // chat open (or AI marks shown): Esc is the chat's
     if (S.mopen) { S.mopen = null; render(); return; }
     if (S.tab === "map" && S.node) { clearFocus(); return; }
     back();
@@ -1058,6 +1072,7 @@ function markSelected() {
       x.setAttribute("marker-end", out ? FLOW.focusHead : x.dataset.head);
     }
   });
+  applyAI();
 }
 function clearFocus() {
   S.node = null;
@@ -1222,6 +1237,7 @@ function decorateFlow(svg) {
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); lgsClick(id); } });
   });
   FLOW.focusHead = marker(`${sid}-ah-f`, v("--accent"));
+  FLOW.aiHead = marker(`${sid}-ah-ai`, v("--ai"));
 }
 function nodeId(el) { return (el.id || "").replace(/^.*?-flowchart-/, "").replace(/-\d+$/, ""); }
 
@@ -1248,6 +1264,7 @@ function applyFilter() {
 function nodeTip(el, ev) {
   const tip = $("#ntip");
   const info = el && FLOW.nodes[el.dataset.nid];
+  if (info && !info.card) AI.hover = info.name;
   if (!info) { tip.hidden = true; return; }
   if (info.card) {
     const sum = agentSum(info.agent), by = G[S.graph].nodes.filter(x => agentTargets(x).includes(info.agent)).map(x => x.name);
@@ -1332,6 +1349,7 @@ function layoutRestore(svg) {
   Object.entries(saved).forEach(([nid, [dx, dy]]) => { const el = svg.querySelector(`.node[data-nid="${CSS.escape(nid)}"]`); if (el) moveNode(svg, el, dx, dy); });
   $("#zReset").hidden = !Object.keys(saved).length;
 }
+const toParent = (e) => { const r = frameElement?.getBoundingClientRect() || { left: 0, top: 0 }; return [e.clientX + r.left, e.clientY + r.top]; };
 function dragFlow(box, svg) {
   let d = null;
   box.onpointerdown = (e) => {
@@ -1350,6 +1368,7 @@ function dragFlow(box, svg) {
       if (d.node) d.node.parentNode.appendChild(d.node);  // the moved card draws above its neighbours
     }
     e.preventDefault();
+    if (d.node && IN_APP && parent.lgsChat) box.classList.toggle("to-chat", parent.lgsChat.dragOver(...toParent(e)));
     if (d.node) moveNode(svg, d.node, d.dx + mx / d.k, d.dy + my / d.k);
     else { box.scrollLeft = d.sl - mx; box.scrollTop = d.st - my; }
   };
@@ -1361,7 +1380,11 @@ function dragFlow(box, svg) {
       const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
       box.addEventListener("click", eat, { capture: true, once: true });
       setTimeout(() => box.removeEventListener("click", eat, true), 0);
-      if (d.node) {
+      const info = d.node && FLOW.nodes[d.node.dataset.nid];
+      if (info && IN_APP && parent.lgsChat?.dropNode(...toParent(e), info.name)) {
+        box.classList.remove("to-chat");
+        moveNode(svg, d.node, d.dx, d.dy);  // dropped into the chat: the card goes back
+      } else if (d.node) {
         const saved = layoutLoad(); saved[d.node.dataset.nid] = [+d.node.dataset.dx, +d.node.dataset.dy]; layoutSave(saved);
         $("#zReset").hidden = false;
       }
@@ -1394,6 +1417,11 @@ async function drawDiagram(src) {
     markSelected();
     svgEl.addEventListener("mousemove", (e) => nodeTip(e.target.closest(".node"), e));
     svgEl.addEventListener("mouseleave", () => { $("#ntip").hidden = true; });
+    svgEl.addEventListener("contextmenu", (e) => {
+      const info = FLOW.nodes[e.target.closest(".node")?.dataset.nid];
+      if (!info || info.card || !IN_APP || !parent.lgsChat) return;
+      e.preventDefault(); $("#ntip").hidden = true; parent.lgsChat.askAbout(info.name);
+    });
     $("#flowScroll").onclick = (e) => { if (S.node && !e.target.closest(".node, .edgeLabel")) clearFocus(); };  // empty canvas exits focus
     dragFlow($("#flowScroll"), svgEl);
     $("#flowScroll").addEventListener("scroll", () => { $("#ntip").hidden = true; }, { passive: true });
@@ -1804,6 +1832,109 @@ $("#q").addEventListener("input", () => {
   box.classList.add("open");
 });
 $("#results").addEventListener("click", () => { $("#results").classList.remove("open"); $("#q").value = ""; });
+
+/* ---------- the lgs app's chat (same-origin parent): what is on screen, and AI marks ---------- */
+const AI = { graph: null, nodes: new Set(), edges: new Set(), glow: null, hover: null };
+const aid = (name) => (name === "__start__" || name === "__end__" ? name : mid(name));
+function applyAI() {
+  const svg = $("#diagram svg");
+  if (!svg) return;
+  const on = AI.graph === S.graph && AI.nodes.size + AI.edges.size > 0;
+  const ids = new Set([...AI.nodes].map(aid));
+  svg.classList.toggle("ai-mode", on);
+  svg.querySelectorAll(".node").forEach(el => {
+    el.classList.toggle("ai-on", on && ids.has(el.dataset.nid));
+    el.classList.toggle("ai-glow", !!AI.glow && el.dataset.nid === aid(AI.glow));
+  });
+  svg.querySelectorAll(".lk").forEach(x => {
+    const k = `${x.dataset.s}>${x.dataset.t}`;
+    const hit = on && (AI.edges.size ? AI.edges.has(k) : ids.has(x.dataset.s) && ids.has(x.dataset.t));
+    x.classList.toggle("ai-on", hit);
+    if (x.tagName === "path" && x.getAttribute("marker-end")) {
+      if (!x.dataset.head) x.dataset.head = x.getAttribute("marker-end");
+      if (hit) x.setAttribute("marker-end", FLOW.aiHead);
+      else if (x.getAttribute("marker-end") === FLOW.aiHead) x.setAttribute("marker-end", x.dataset.head);
+    }
+  });
+}
+const VIEW_KEY = { map: "Map", state: "State", tools: "Tools", llm: "Model calls", entry: "Entry points", audit: "Coverage", hitl: "Human-in-the-loop", http: "HTTP endpoints" };
+const graphBy = (name) => G[name] || M.graphs.find(g => displayName(g) === name);
+function nodeFacts(g, n) {
+  const c = {}; (n.events || []).forEach(e => c[e.kind] = (c[e.kind] || 0) + 1);
+  return { kind: "node", name: n.name, graph: displayName(g), file: n.func ? `${n.func.file}:${n.func.line}` : null,
+    doc: n.func?.doc || null, reads: n.reads, writes: n.writes, calls: c,
+    next: [...new Set(g.edges.filter(e => e.source === n.name).map(e => e.target === "__end__" ? "END" : e.target))],
+    prev: [...new Set(g.edges.filter(e => e.target === n.name).map(e => e.source === "__start__" ? "START" : e.source))] };
+}
+window.lgsMap = {
+  snapshot() {
+    const g = G[S.graph] || M.graphs[0];
+    const s = { view: VIEW_KEY[S.tab] || S.tab, graph: displayName(g), project: M.meta.root,
+      map_commit: String(M.meta.git || "").replace("+dirty", " (dirty)"), focus: S.tab === "map" && !!S.node };
+    let visible = [], filter = null, selected = null;
+    if (S.tab === "map") {
+      const sel = S.node && !S.node.startsWith("@") ? g.nodes.find(n => n.name === S.node) : null;
+      let nodes = g.nodes;
+      if (S.flowFilter) { const ons = new Set($$("#diagram svg .node.on").map(el => el.dataset.nid)); nodes = nodes.filter(n => ons.has(mid(n.name))); filter = S.flowFilter; }
+      if (sel) { const f = nodeFacts(g, sel); const near = new Set([sel.name, ...f.next, ...f.prev]); nodes = nodes.filter(n => near.has(n.name)); selected = f; }
+      if (S.node?.startsWith("@")) { const t = S.node.slice(1); selected = { kind: "sub-agent", name: displayName(G[t] || { name: t }), nodes: G[t]?.nodes.length }; }
+      visible = nodes.map(n => n.name);
+    } else if (S.tab === "tools") {
+      visible = $$("#tlist .trow").map(el => el.dataset.tool);
+      filter = { agent: TV.agent === "all" ? null : agName(TV.agent), kind: TV.kind === "all" ? null : TV.kind, text: TV.q || null };
+      const open = [...TV.open].pop();
+      const t = open && M.tools.find(x => x.name === open);
+      if (t) selected = { kind: "tool", name: t.name, endpoints: t.endpoints, used_by: toolUse(t).map(([gid, node]) => `${agName(gid)}.${node}`).slice(0, 20) };
+    } else if (S.tab === "state") {
+      const sc = M.schemas[S.schema];
+      visible = (sc?.fields || []).map(f => f.name);
+      filter = { schema: sc?.name, text: S.field || null };
+      if (S.field && sc) selected = { kind: "state field", name: `${sc.name}.${S.field}` };
+    } else {
+      visible = $$(`#v-${S.tab} tbody tr`).map(tr => tr.innerText.split("\t").slice(0, 2).join(" · ").trim()).filter(Boolean);
+      filter = S.gfilter ? { graph: displayName(G[S.gfilter] || { name: S.gfilter }) } : null;
+    }
+    s.filter = filter;
+    s.visible = visible.slice(0, 40);
+    if (visible.length > 40) s.visible_total = visible.length;
+    if (selected) s.selected = selected;
+    if (AI.hover && S.tab === "map" && AI.hover !== selected?.name) { const n = g.nodes.find(x => x.name === AI.hover); if (n) s.hovered = { name: n.name, file: n.func ? `${n.func.file}:${n.func.line}` : null }; }
+    return s;
+  },
+  names() {
+    const seen = new Set(), out = [];
+    const add = (name, kind, sub) => { const k = kind + name; if (!seen.has(k)) { seen.add(k); out.push({ name, kind, sub }); } };
+    M.graphs.forEach(g => g.nodes.forEach(n => add(n.name, "node", displayName(g))));
+    M.tools.forEach(t => add(t.name, "tool", t.endpoints[0] || ""));
+    Object.values(M.schemas).forEach(sc => sc.fields.forEach(f => add(f.name, "state", sc.name)));
+    return out;
+  },
+  graphOf(name) { const g = M.graphs.find(x => x.nodes.some(n => n.name === name)); return g ? g.id : null; },
+  highlight(graph, nodes, edges) {
+    const g = graphBy(graph); if (!g) return false;
+    AI.graph = g.id; AI.nodes = new Set(nodes || []);
+    AI.edges = new Set((edges || []).map(([a, b]) => `${aid(a === "START" ? "__start__" : a)}>${aid(b === "END" ? "__end__" : b)}`));
+    if (S.tab !== "map" || S.graph !== g.id) go({ tab: "map", graph: g.id, node: null }); else applyAI();
+    return true;
+  },
+  clearAI() { const had = AI.nodes.size + AI.edges.size > 0; AI.graph = null; AI.nodes = new Set(); AI.edges = new Set(); applyAI(); return had; },
+  hasAI() { return AI.nodes.size + AI.edges.size > 0; },
+  glow(name) { AI.glow = name || null; applyAI(); },
+  focus(graph, node) {
+    const g = graphBy(graph) || G[this.graphOf(node)]; if (!g) return false;
+    if (UI.detailCollapsed) toggleDetail(false);
+    go({ tab: "map", graph: g.id, node });
+    return true;
+  },
+  openView(view, filter) {
+    const f = String(filter || "");
+    const g = f && graphBy(f);
+    if (view === "map") return go({ tab: "map", graph: g ? g.id : S.graph, node: null });
+    if (view === "tools") { TV.agent = g ? g.id : "all"; TV.kind = "all"; TV.q = g ? "" : f; return go({ tab: "tools" }); }
+    if (view === "state") { const sc = Object.values(M.schemas).find(x => x.name === f || x.id === f); return go(sc ? { tab: "state", schema: sc.id, field: null } : { tab: "state", field: f || null }); }
+    go({ tab: view, gfilter: g ? g.id : S.gfilter });
+  },
+};
 
 /* ---------- boot ---------- */
 const hp = new URLSearchParams(location.hash.slice(1));
