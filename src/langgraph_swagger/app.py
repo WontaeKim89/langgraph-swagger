@@ -30,6 +30,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,7 +38,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from langgraph_swagger import codeview, gitsync, presence, pyver
+from langgraph_swagger import chat, codeview, gitsync, presence, pyver
 from langgraph_swagger.cli import STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
@@ -66,6 +67,12 @@ LATEST_URL = "https://api.github.com/repos/WontaeKim89/langgraph-swagger/release
 
 # --------------------------------------------------------------------------- per-user files
 def support_dir() -> Path:
+    if os.environ.get(
+        "LGS_APP_DIR"
+    ):  # tests: a scratch app folder, the real HOME (and Claude login)
+        d = Path(os.environ["LGS_APP_DIR"])
+        d.mkdir(parents=True, exist_ok=True)
+        return d
     if sys.platform == "darwin":
         base = Path.home() / "Library" / "Application Support"
     elif os.name == "nt":
@@ -510,6 +517,7 @@ class App:
         self.built_sig: tuple | None = None
         self.changed_at = 0.0
         self.sig_check: threading.Thread | None = None
+        self.chat = chat.Chat(home)
         # left over if the app quit while forget() was deleting in the background
         threading.Thread(target=shutil.rmtree, args=(home / "trash", True), daemon=True).start()
 
@@ -977,6 +985,7 @@ class App:
             for d in (self.info, self.cands, self.checks):
                 d.pop(path, None)
             self.save()
+            self.chat.forget(path)  # its chat history and Claude Code sessions go with it
             # renamed away at once (same volume): a reopen right after must not find them
             own_clone = Path(path).parent == self.home / "repos"  # opened by URL
             folders = [gitsync.checkout_dir(self.home, path)] + [Path(path)] * own_clone
@@ -1369,7 +1378,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/map" and self._known(q.get("path", "")):
             page = Path(code_root(self._entry(q["path"])), STATE_DIR, "index.html")
             if page.exists():
-                self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+                self._send(200, map_page(page), "text/html; charset=utf-8")
             else:
                 self._send(404, "아직 지도가 없습니다".encode(), "text/plain; charset=utf-8")
         elif url.path in ("/api/tree", "/api/files", "/api/file") and self._known(
@@ -1386,6 +1395,18 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(
                 _with_timeout(fn, 20, {"error": "파일을 읽는 데 너무 오래 걸려요 (iCloud?)."})
             )
+        elif url.path in ("/chat.js", "/chat.css"):
+            body = resources.files("langgraph_swagger").joinpath(url.path[1:]).read_bytes()
+            ctype = "text/javascript" if url.path.endswith(".js") else "text/css"
+            self._send(200, body, ctype + "; charset=utf-8")
+        elif url.path in ("/api/chat/state", "/api/chat/poll") and self._known(q.get("path", "")):
+            r = self.app.chat.repo(q["path"], code_root(self._entry(q["path"])))
+            if url.path == "/api/chat/poll":
+                self.app.chat.wait(r, int(q.get("ver") or -1))
+            st = self.app.chat.state(r, q.get("conv") or None)
+            if url.path == "/api/chat/state":
+                st.update(chat_extras(r, self.app.prefs))
+            self._json(st)
         elif url.path == "/api/git" and self._known(q.get("path", "")):
             i = gitsync.info(q["path"])
             i["gh_logged_in"] = gitsync.gh_logged_in(gitsync.gh_path()) if q.get("gh") else None
@@ -1416,6 +1437,42 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json({"error": err})
             else:
                 self._json(app.open(chosen, "picker-server") if chosen else {"cancelled": True})
+        elif route == "/api/chat/screen":  # from `lgs mcp` (the engine's tools), token-checked
+            self._json(
+                app.chat.screen(path, str(body.get("token") or ""), body.get("action") or {})
+            )
+        elif route == "/api/chat/login":
+            self._json(app.chat.start_login())
+        elif route == "/api/chat/auth":
+            self._json(app.chat.auth(fresh=True))
+        elif (
+            route == "/api/chat/ui"
+        ):  # window layout, remembered (the port, so localStorage, changes)
+            with app.lock:
+                app.prefs["chat_ui"] = {
+                    k: body.get(k) for k in ("mode", "prev", "x", "y", "w", "h")
+                }
+                _write_json(app.home / "prefs.json", app.prefs)
+            self._json({"ok": True})
+        elif route.startswith("/api/chat/") and self._known(path):
+            r = app.chat.repo(path, code_root(self._entry(path)))
+            conv = str(body.get("conv") or "") or None
+            if route == "/api/chat/send":
+                self._json(app.chat.send(r, conv, str(body.get("text") or ""),
+                                         body.get("screen") or {}, body.get("shown") or {}))  # fmt: skip
+            elif route == "/api/chat/stop":
+                self._json(app.chat.stop(r))
+            elif route == "/api/chat/delete":
+                self._json(app.chat.delete_conv(r, conv or ""))
+            elif route == "/api/chat/settings":
+                kw = {}
+                if isinstance(body.get("source"), bool):
+                    kw["source"] = body["source"]
+                if body.get("model") in chat.MODELS:
+                    kw["model"] = body["model"]
+                self._json({"settings": r.set(**kw)})
+            else:
+                self._json({"error": "no such route"}, 404)
         elif route == "/api/prefs":
             theme = body.get("theme")
             if theme not in THEMES:
@@ -1562,6 +1619,59 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"error": "not found"}, 404)
 
 
+def map_page(page: Path) -> bytes:
+    """The built map, re-rendered with this app's template when its model.json is there, so a
+    map built by an older version still has what the app's chat needs (screen state, highlight)."""
+    from langgraph_swagger.render import MERMAID_CDN, render_html
+
+    raw = page.read_bytes()
+    model_file = page.with_name("model.json")
+    if MERMAID_CDN.encode() not in raw or not model_file.exists():
+        return raw  # an inlined (offline) mermaid build: keep the page as built
+    try:
+        return render_html(json.loads(model_file.read_text("utf-8"))).encode()
+    except (OSError, ValueError, KeyError):
+        return raw
+
+
+_PUBLIC: dict[str, bool | None] = {}
+
+
+def public_repo(origin: str, cwd: str) -> bool | None:
+    """True for a public GitHub repo, False for anything else we can tell, None when offline."""
+    if origin in _PUBLIC:
+        return _PUBLIC[origin]
+    url = gitsync.https_url(origin, cwd) if origin else None
+    if not url:
+        _PUBLIC[origin] = False
+        return False
+    slug = url.removeprefix("https://github.com/").removesuffix(".git")
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{slug}",
+                                     headers={"Accept": "application/vnd.github+json"})  # fmt: skip
+        with urllib.request.urlopen(req, timeout=4) as r:
+            _PUBLIC[origin] = not json.load(r).get("private", True)
+    except urllib.error.HTTPError:
+        _PUBLIC[origin] = False  # 404: private (or gone)
+    except (OSError, ValueError):
+        return None
+    return _PUBLIC[origin]
+
+
+def chat_extras(r: chat.Repo, prefs: dict) -> dict:
+    """What the chat window shows besides the conversation: map vs HEAD, repo visibility."""
+    head = gitsync.out(gitsync.git(["-C", r.code_root, "rev-parse", "--short", "HEAD"], timeout=5))
+    origin = gitsync.out(
+        gitsync.git(["-C", r.code_root, "config", "--get", "remote.origin.url"], timeout=5)
+    )
+    return {
+        "head": head,
+        "public": _with_timeout(lambda: public_repo(origin, r.code_root), 6, None),
+        "ui": prefs.get("chat_ui") or {},
+        "claude": chat.claude_path(),
+    }
+
+
 def git_connect(path: str, url: str) -> dict:
     """Test ``url`` with ls-remote, then add it as ``origin`` (only when there is none)."""
     if not url or url.startswith("-") or any(c.isspace() for c in url):
@@ -1684,7 +1794,10 @@ UNKNOWN = "이 프로젝트를 찾지 못했어요. 처음 화면에서 다시 �
 def native_app() -> Path | None:
     """The installed native "LangGraph Swagger.app" (``lgs make-app --native``), if any."""
     for d in (Path.home() / "Applications", Path("/Applications")):
-        for name in ("LangGraph Swagger", "LangGraphSwagger"):  # the second: v1.5.5-v1.5.6, until migrated
+        for name in (
+            "LangGraph Swagger",
+            "LangGraphSwagger",
+        ):  # the second: v1.5.5-v1.5.6, until migrated
             app = d / f"{name}.app"
             info = _read_plist(app / "Contents" / "Info.plist")
             if info.get("LGSNativeShell"):
@@ -1763,6 +1876,7 @@ def main(argv: list[str]) -> int:
     attrs = {"app": app, "port": port, "stop": stop, "restart": restart}
     server.RequestHandlerClass = type("H", (_Handler,), attrs)
     url = f"http://127.0.0.1:{port}/"
+    app.chat.app_url = url
     _write_json(home / "server.json", {"url": url, "pid": os.getpid(), "started": _now()})
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=app.watch_forever, daemon=True).start()
@@ -1786,6 +1900,9 @@ def main(argv: list[str]) -> int:
     server.server_close()
     if app.job and app.job.running:
         app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
+    for r in list(app.chat.repos.values()):  # chat engines (their sessions resume next time)
+        if r.engine:
+            r.engine.stop()
     if restart:  # after an upgrade: same port, so the open window reconnects by itself
         print("lgs app: restarting", file=sys.stderr, flush=True)
         cmd = [sys.executable, "-m", "langgraph_swagger.lgs", "app", "--no-open"]

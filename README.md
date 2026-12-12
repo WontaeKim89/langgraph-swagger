@@ -131,6 +131,28 @@ Every `file:line` in the map (node functions, LLM and tool calls, routes, tools,
 
 Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
 
+### Ask about the screen (AI chat, app only)
+
+**화면에 묻기** (bottom right, or `⌘K`) opens a small chat next to the map. It knows what you are looking at: the view, the graph, filters, the items on screen and the selected or hovered node. So "where does this go after it?" works without naming the node. Answers are checked against the map with read-only tools, cite `file:line`, and mark anything unconfirmed as a guess. The AI can paint a path on the map (one click or `Esc` clears it), move to a node, and offer a view or a line of code as a button. Node names in an answer glow on the map when you hover them and open when you click them.
+
+![The chat next to the map, answering about the selected node with a tool it called](assets/app-chat.png)
+
+- **Engine**: your own Claude Code, logged in with your Claude account (no API key). The chat checks `claude auth status`; when you are logged out, **Claude 로 로그인** runs `claude auth login` and you finish in the browser. When Claude Code is not installed, the chat shows how to install it. The app never reads or stores Claude credentials.
+- **Cost**: questions run on your subscription's Agent SDK monthly credit (it is programmatic use of Claude Code). Sonnet is the default; Opus is in the model menu, remembered per repo.
+- **What it can do**: one `claude` process per open repo, with every built-in tool turned off (no file writes, no shell, no web). It may only call `lgs mcp`, a local server with map queries (`get_node`, `find_path`, `who_uses_tool`, `state_field_usage`, `search`), `read_source` and the screen tools (`highlight`, `focus`, `open_view`, `show_code`).
+- **소스 읽기 허용**: asked once per repo on the first chat (suggested on for public GitHub repos, off for anything else). On: the AI reads only the lines it asks for, at most 200 at a time, inside the repo. Off: it answers from the map structure alone and no code is sent. Change it in the chat's `⋯` menu.
+- **History**: conversations are kept per repo (clock icon; `⌘N` starts a new one). Removing a repo from the recent list also deletes its chats and their Claude Code sessions.
+- Layouts: floating (drag the header, resize from the edges), docked right (the map shrinks), or one line. The last one is remembered.
+- Drag a node from the map into the input, right-click a node, or type `@` for node, tool and state names.
+- Without Claude Code nothing else changes: building and browsing maps never use an LLM.
+
+| Key | In the chat |
+|---|---|
+| `⌘K` | Open or close |
+| `Enter` / `⇧Enter` | Send / new line |
+| `Esc` | Stop the answer, then clear the AI's marks on the map, then close. With the chat closed, `Esc` works as before |
+| `⌘N` | New conversation |
+
 The server listens on `127.0.0.1` only, on a random port. Its settings and log (`app.log`, which also records every folder pick, drop and open with its result) are in `~/Library/Application Support/langgraph-swagger/`.
 
 The same page works without the app, in a browser, on any OS: `lgs app` opens the installed macOS app if there is one, otherwise Chrome or Edge in app mode, otherwise your default browser. In a browser the folder dialog is shown by the server (on macOS a panel that comes to the front even when the server runs in the background; the page says when it is open and can cancel it). A browser never tells a page where a dropped folder is, so a drop there is matched by name against recent projects and Spotlight, and opens the folder dialog when that is not enough. Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there.
@@ -389,7 +411,8 @@ The map is only useful if it says what it missed. An independent sweep reads eve
 
 ## Privacy and security
 
-- No LLM is called and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
+- Building and showing a map calls no LLM and no data leaves your machine. The only network request is the page loading Mermaid from jsDelivr; use `--mermaid-js` to avoid it.
+- The app's optional chat sends your question, a JSON summary of what is on screen and the map facts its tools return to Claude through your own Claude Code login. Source lines go only when **소스 읽기 허용** is on for that repo (at most 200 lines per call, inside the repo). To suggest a default, the app asks the GitHub API whether the repo's `origin` is public.
 - `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph, outbound network is blocked while it runs, and missing SDK keys are filled with fake placeholders in that process only.
 - `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
 - The Claude Code hook only reads a local file. It does not call any model or service.
