@@ -424,6 +424,10 @@ def entry(argv: list[str] | None = None) -> int:
         from langgraph_swagger import app
 
         return app.main(argv[1:])
+    if argv and argv[0] == "mcp":  # the in-app chat engine's tools (stdio MCP server)
+        from langgraph_swagger import mcp
+
+        return mcp.main(argv[1:])
     if argv and argv[0] == "make-app":
         from langgraph_swagger import macapp
 
