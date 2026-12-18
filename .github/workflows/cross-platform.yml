@@ -175,13 +175,11 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0  # v1.22.0's update.py is the "before"
       - uses: astral-sh/setup-uv@v6
       - name: Test CA without AKI
         run: |
           echo "T=$(pwd)/.tls" >> "$GITHUB_ENV"
-          git show v1.22.0:src/langgraph_swagger/update.py > old_update.py
+          cp .github/e2e/old_update_v1.22.0.py old_update.py  # v1.22.0's update.py is the "before"
           uv run --python 3.13 --with cryptography python .github/e2e/tls_aki.py gen .tls
       - name: Trust it in the OS store
         run: |
