@@ -1,0 +1,49 @@
+/* The update notice (update.js). Uses app.html's tokens. */
+.ubanner { position: fixed; z-index: 30; top: 60px; right: 14px; width: 372px; max-width: calc(100vw - 28px); display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e2); font-size: 13px; color: var(--ink-2); word-break: keep-all; animation: uin .22s var(--ease) both; }
+.ubanner.home { top: 16px; }
+.ubanner.side { top: auto; right: auto; }
+@keyframes uin { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .ubanner { animation: none; } }
+.ubanner .uh { display: flex; align-items: flex-start; gap: 10px; }
+.ubanner .uic { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--tint); color: var(--accent); }
+.ubanner .uic .i { width: 16px; height: 16px; }
+.ubanner .ut { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; padding-top: 1px; }
+.ubanner .ut b { font-size: 13.5px; color: var(--ink); letter-spacing: -0.015em; }
+.ubanner .ut span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubanner .uh .icon-btn { width: 26px; height: 26px; margin: -2px -4px 0 0; }
+.ubanner .unotes { margin: 0; padding: 0 0 0 40px; display: flex; flex-direction: column; gap: 3px; list-style: none; }
+.ubanner .unotes li { position: relative; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.ubanner .unotes li::before { content: ""; position: absolute; left: -11px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--line-2); }
+.ubanner .uact { display: flex; align-items: center; gap: 6px; padding-top: 2px; }
+.ubanner .uact .grow { flex: 1; }
+.ubanner .uact .btn { height: 30px; }
+.ubanner .fine { font-size: 11.5px; color: var(--faint); line-height: 1.5; }
+.ubanner .uact .fine { flex: 1; }
+.ubanner .fine a { color: var(--accent); text-decoration: none; }
+.ubanner .fine a:hover { text-decoration: underline; }
+.ubanner .uauto { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); cursor: pointer; user-select: none; }
+.ubanner .uauto input { position: absolute; opacity: 0; pointer-events: none; }
+.ubanner .uauto .sw { margin: 0; width: 26px; height: 16px; border-radius: 999px; background: var(--line-2); position: relative; transition: background var(--t-fast) var(--ease); }
+.ubanner .uauto .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform var(--t-fast) var(--ease); }
+.ubanner .uauto input:checked + .sw { background: var(--accent); }
+.ubanner .uauto input:checked + .sw::after { transform: translateX(10px); }
+.ubanner .uauto input:focus-visible + .sw { outline: 2px solid var(--ring); outline-offset: 2px; }
+.ubanner .ucmd { display: flex; align-items: center; gap: 6px; margin-left: 40px; padding: 6px 6px 6px 10px; border-radius: var(--r-md); background: var(--term-bg); color: var(--term-ink); }
+.ubanner .ucmd code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11.5px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+.ubanner .ucmd .icon-btn { width: 26px; height: 26px; color: var(--term-dim); }
+.ubanner .ucmd .icon-btn:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.ubanner .ustate { display: flex; align-items: center; gap: 9px; margin-left: 40px; font-size: 12.5px; }
+.ubanner .ustate .spin { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.ubanner .uprog { margin-left: 40px; display: flex; flex-direction: column; gap: 6px; }
+.ubanner .uprog .ul { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.ubanner .uprog .muted { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ubanner .ubar { height: 4px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.ubanner .ubar i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(var(--p)); transition: transform .6s var(--ease); }
+.ubanner .uprog code { font-family: var(--mono); font-size: 11px; color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ubanner .ufail { display: flex; gap: 8px; align-items: flex-start; margin-left: 40px; padding: 8px 10px; border-radius: var(--r-md); background: var(--bad-bg); color: var(--bad); font-size: 12px; }
+.ubanner .ulog { margin-left: 40px; font-size: 11.5px; color: var(--ink-2); }
+.ubanner .ulog summary { cursor: pointer; }
+.ubanner .ulog pre { margin: 6px 0 0; padding: 8px 10px; max-height: 160px; overflow: auto; border-radius: var(--r-md); background: var(--term-bg); color: var(--term-ink); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.ubanner .ucmd .ul { flex: none; font-size: 11px; color: var(--term-dim); }
+.ubanner .ufine { margin-left: 40px; }
+.ubanner .ufail .i { flex: none; width: 14px; height: 14px; margin-top: 2px; }

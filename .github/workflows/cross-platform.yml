@@ -1,0 +1,201 @@
+# Windows and Linux: build the wheel, install it from the file with no index, map demo_agent,
+# examples/travel_infra and a synthetic 54-node project with `lgs`, then drive `lgs app` in headless
+# Chromium with outbound network blocked (every menu, bell, chat, trace replay from a file).
+# Screenshots and summary.json per OS are kept as the run's artifacts.
+name: cross-platform
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Work folder (forward slashes on Windows too)
+        run: |
+          w="$RUNNER_TEMP/w"; [ "$RUNNER_OS" = Windows ] && w="$(cygpath -m "$RUNNER_TEMP")/w"
+          echo "W=$w" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Self-checks
+        run: |
+          uv sync --python 3.12
+          for m in secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue; do
+            uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
+          done
+      - name: Wheel, installed from the file with no index (--offline)
+        run: |
+          uv build --wheel --out-dir dist
+          # the Release's two wheels (lgs + truststore), as brought into a closed network
+          uvx pip download truststore --no-deps --only-binary :all: --dest dist
+          uv tool install --offline --python 3.12 --find-links dist dist/langgraph_swagger-*.whl
+          echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: Inspection rule self-test from the installed wheel (published numbers)
+        run: |
+          langgraph-swagger inspect --selftest
+      - name: Projects (demo_agent, travel_infra, synthetic), each with its own .venv
+        run: |
+          mkdir -p "$W/demo" && cp -r examples/demo_agent "$W/demo/demo_agent"
+          mkdir -p "$W/infra" && cp -r examples/travel_infra/. "$W/infra/"
+          uv run python .github/e2e/synth_big.py "$W/synth"
+          for d in demo infra synth; do
+            uv venv --python 3.12 "$W/$d/.venv"
+            uv pip install --python "$W/$d/.venv" langgraph langchain-core fastapi httpx sqlalchemy redis pyyaml pydantic
+            (cd "$W/$d" && git init -q && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm init)
+          done
+      - name: lgs CLI builds, network blocked
+        env:
+          HTTPS_PROXY: http://127.0.0.1:9
+          HTTP_PROXY: http://127.0.0.1:9
+          NO_PROXY: 127.0.0.1,localhost
+        run: |
+          (cd "$W/demo" && lgs demo_agent.graph:create_graph --no-open)
+          (cd "$W/infra" && lgs travel_agent.graph:create_graph --no-open)
+          (cd "$W/synth" && lgs --no-open)
+          for d in demo infra synth; do
+            uv run python -c "import json,sys; m=json.load(open(sys.argv[1], encoding='utf-8')); print(sys.argv[1], len(m['graphs']), 'graphs', sum(len(g['nodes']) for g in m['graphs']), 'nodes'); assert m['graphs']" "$W/$d/.langgraph-swagger/model.json"
+            test -f "$W/$d/.langgraph-swagger/vendor/mermaid.min.js"
+          done
+          # Inspection, closed network: an OSV zip brought in as a file, then a scan with reports
+          uv run python -c "import json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1],'w'); z.writestr('GHSA-x.json', json.dumps({'id':'GHSA-x','aliases':['CVE-2024-1'],'modified':'2026-12-01T00:00:00Z','affected':[{'package':{'ecosystem':'PyPI','name':'fastapi'},'versions':['0.95.0']}]})); z.close()" "$W/all.zip"
+          mkdir -p "$W/insp" && printf 'fastapi==0.95.0\n' > "$W/insp/requirements.txt"
+          printf 'import subprocess\ndef f(x):\n    subprocess.run(f"ls {x}", shell=True)\n' > "$W/insp/app.py"
+          LGS_APP_DIR="$W/appdir" langgraph-swagger osv-import "$W/all.zip"
+          LGS_APP_DIR="$W/appdir" langgraph-swagger inspect "$W/insp" --json "$W/insp.json" --html "$W/insp.html" --csv "$W/insp.csv"
+          uv run python -c "import json,sys; d=json.load(open(sys.argv[1], encoding='utf-8')); r=sorted(i['rule'] for i in d['items']); print(r); assert r == ['os_command', 'osv_vuln'], r" "$W/insp.json"
+          uv run python -c "import json,sys; m=json.load(open(sys.argv[1], encoding='utf-8')); print('inspection', m['inspection']['stats']); assert 'items' in m['inspection']" "$W/demo/.langgraph-swagger/model.json"
+      - name: lgs mcp over stdio (standalone, no app), network blocked
+        env:
+          HTTPS_PROXY: http://127.0.0.1:9
+          HTTP_PROXY: http://127.0.0.1:9
+          NO_PROXY: 127.0.0.1,localhost
+        run: |
+          py="$W/demo/.venv/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$W/demo/.venv/Scripts/python.exe"
+          for d in mcp-imp mcp-sta; do
+            mkdir -p "$W/$d" && cp -r examples/demo_agent "$W/$d/demo_agent" && printf 'OPENAI_API_KEY=sk-test-not-real\n' > "$W/$d/.env"
+            (cd "$W/$d" && git init -q && git -c user.name=ci -c user.email=ci@example.com add demo_agent && git -c user.name=ci -c user.email=ci@example.com commit -qm one \
+              && echo "# two" >> demo_agent/graph.py && git -c user.name=ci -c user.email=ci@example.com commit -qam two)
+          done
+          mkdir -p "$W/mcp-nog" && (cd "$W/mcp-nog" && git init -q && echo 'print(1)' > a.py && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm one)
+          # the installed tool by full path: `uv run` puts the repo's .venv/bin (with langgraph) first on PATH
+          bin="$(uv tool dir --bin)"
+          LGS_PYTHON="$py" uv run --no-sync python .github/e2e/mcp_stdio.py "$W/mcp-imp" import -- "$bin/lgs" mcp
+          uv run --no-sync python .github/e2e/mcp_stdio.py "$W/mcp-sta" static -- "$bin/lgs" mcp
+          uv run --no-sync python .github/e2e/mcp_stdio.py "$W/mcp-nog" nograph -- "$bin/langgraph-swagger" mcp
+      - name: Playwright (Chromium)
+        working-directory: .github/e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install chromium
+      # A dead proxy only stops programs that honour HTTPS_PROXY. These cut every outbound
+      # connection of the E2E for real; the runner agent keeps its own connection.
+      - name: Cut outbound network (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # block every program's outbound connections except the runner's own
+          Get-Process Runner.Worker, Runner.Listener -ErrorAction SilentlyContinue | ForEach-Object { $_.Path } | Sort-Object -Unique |
+            ForEach-Object { New-NetFirewallRule -DisplayName "allow $_" -Direction Outbound -Action Allow -Program $_ | Out-Null }
+          New-NetFirewallRule -DisplayName "allow dns client" -Direction Outbound -Action Allow -Service Dnscache | Out-Null
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Block
+      - name: lgs app E2E, network blocked
+        env:
+          HTTPS_PROXY: http://127.0.0.1:9
+          HTTP_PROXY: http://127.0.0.1:9
+          NO_PROXY: 127.0.0.1,localhost
+          LGS_UPDATE_FIRST: "1"
+        run: |
+          cat > "$W/e2e.sh" <<'SH'
+          set -e
+          # the block must hold: a direct connection (no proxy) to the internet fails
+          if curl -s --noproxy '*' -m 8 -o /dev/null https://pypi.org/simple/; then echo "network NOT blocked"; exit 1; fi
+          echo "outbound network blocked"
+          export LGS_APP_DIR="$W/appdir"
+          start=$(date +%s%N)
+          lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
+          for i in $(seq 1 100); do curl -sf http://127.0.0.1:8765/api/ping > /dev/null && break; sleep 0.2; done
+          echo "app server up after $(( ($(date +%s%N) - start) / 1000000 )) ms"
+          node .github/e2e/e2e.mjs http://127.0.0.1:8765/ "$W/shots" "$W/demo" "$W/infra" "$W/synth" || { cat "$W/app.log"; exit 1; }
+          SH
+          if [ "$RUNNER_OS" = Linux ]; then
+            # a network namespace with only loopback; the runner agent keeps its own network
+            sudo unshare -n bash -c "ip link set lo up && exec sudo -u $(id -un) env PATH='$PATH' HOME='$HOME' W='$W' HTTPS_PROXY='$HTTPS_PROXY' HTTP_PROXY='$HTTP_PROXY' NO_PROXY='$NO_PROXY' LGS_UPDATE_FIRST=1 PYTHONUTF8=1 bash '$W/e2e.sh'"
+          else
+            bash "$W/e2e.sh"
+          fi
+      - name: Restore network
+        if: always()
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then pwsh -c "Set-NetFirewallProfile -All -DefaultOutboundAction Allow"; fi
+      - name: Wiring check (lgs app sees the OS paths)
+        if: always()
+        run: |
+          ls "$W/appdir" || true
+          tail -30 "$W/app.log" || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-${{ matrix.os }}
+          path: |
+            ${{ env.W }}/shots
+            ${{ env.W }}/app.log
+
+  # A company TLS proxy whose CA (and forged leaf) has no Authority Key Identifier, put in the
+  # OS trust store as IT does. On Python 3.13 v1.22.0's update check fails ("Missing Authority
+  # Key Identifier", VERIFY_X509_STRICT); the current one (truststore / fallback) gets 200.
+  tls-aki:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # v1.22.0's update.py is the "before"
+      - uses: astral-sh/setup-uv@v6
+      - name: Test CA without AKI
+        run: |
+          echo "T=$(pwd)/.tls" >> "$GITHUB_ENV"
+          git show v1.22.0:src/langgraph_swagger/update.py > old_update.py
+          uv run --python 3.13 --with cryptography python .github/e2e/tls_aki.py gen .tls
+      - name: Trust it in the OS store
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo cp "$T/ca.pem" /usr/local/share/ca-certificates/lgs-test-ca.crt && sudo update-ca-certificates ;;
+            macOS) sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$T/ca.pem" ;;
+            Windows) certutil -f -addstore Root "$(cygpath -w "$T/ca.pem")" ;;
+          esac
+      - name: v1.22.0 fails, v1.22.1 passes (Python 3.13)
+        env:
+          TLS_AKI_OUT: tls-aki.json
+        run: uv run --python 3.13 python .github/e2e/tls_aki.py run "$T" old_update.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tls-aki-${{ matrix.os }}
+          path: tls-aki.json

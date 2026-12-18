@@ -1,0 +1,14 @@
+{
+  "name": "langgraph-swagger",
+  "description": "langgraph-swagger: a read-only map of your LangGraph agent for Claude Code (MCP server + skill).",
+  "owner": { "name": "Wontae Kim", "url": "https://github.com/WontaeKim89" },
+  "plugins": [
+    {
+      "name": "langgraph-swagger",
+      "source": "./plugins/langgraph-swagger",
+      "description": "Ask Claude about your LangGraph agent's nodes, state, LLM/tool/HTTP calls, sub-agents, versions and inspection findings. Static analysis only: the graph is never run.",
+      "category": "development",
+      "tags": ["langgraph", "langchain", "agents", "mcp", "static-analysis"]
+    }
+  ]
+}

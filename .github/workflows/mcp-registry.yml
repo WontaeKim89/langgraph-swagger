@@ -1,0 +1,69 @@
+# Publish server.json to the official MCP Registry (registry.modelcontextprotocol.io) as
+# io.github.WontaeKim89/langgraph-swagger, pointing at the PyPI package of the same version.
+# Login is GitHub OIDC (id-token: write): no secret is stored. The registry checks that the PyPI
+# package's description (README.md) carries "mcp-name: io.github.WontaeKim89/langgraph-swagger".
+# On a release tag it waits for release-app's PyPI upload; a re-run of a published version is a no-op.
+name: mcp-registry
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "version to publish (already on PyPI), e.g. 1.33.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # GitHub OIDC login to the MCP Registry
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.28
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: server.json at this version
+        run: |
+          v="${VERSION#v}"; echo "V=$v" >> "$GITHUB_ENV"
+          jq --arg v "$v" '.version = $v | .packages[0].version = $v' server.json > server.tmp && mv server.tmp server.json
+          cat server.json
+      - name: Wait for this version on PyPI (release-app uploads it)
+        timeout-minutes: 60
+        run: |
+          url="https://pypi.org/pypi/langgraph-swagger/$V/json"
+          until curl -sf -o pypi.json "$url"; do echo "not on PyPI yet: $url"; sleep 30; done
+          name=$(jq -r .name server.json)
+          jq -r .info.description pypi.json | grep -q "mcp-name: $name" \
+            || { echo "PyPI description of $V has no 'mcp-name: $name' (README.md first line)"; exit 1; }
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          arch="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+          archive="mcp-publisher_${os}_${arch}.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+      - name: Publish
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+      - name: Check the registry
+        run: |
+          curl -sf "https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.WontaeKim89/langgraph-swagger" \
+            | jq -e --arg v "$V" '[.servers[].server | select(.version == $v)] | length > 0'

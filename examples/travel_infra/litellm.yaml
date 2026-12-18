@@ -1,0 +1,11 @@
+model_list:
+  - model_name: travel-chat
+    litellm_params:
+      model: azure/gpt-4.1
+      api_base: os.environ/AZURE_OPENAI_ENDPOINT
+      api_key: os.environ/AZURE_API_KEY
+  - model_name: travel-embed
+    litellm_params:
+      model: azure/text-embedding-3-large
+      api_base: os.environ/AZURE_OPENAI_ENDPOINT
+      api_key: os.environ/AZURE_API_KEY

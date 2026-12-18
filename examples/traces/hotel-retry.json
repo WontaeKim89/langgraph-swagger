@@ -1,0 +1,1320 @@
+{
+ "id": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+ "projectId": "cm3x8k-demo",
+ "name": "LangGraph",
+ "timestamp": "2026-12-13T18:05:44.502Z",
+ "environment": "production",
+ "tags": [
+  "travel-assistant"
+ ],
+ "userId": "u-81a2",
+ "sessionId": "s-hotel-retry",
+ "release": null,
+ "version": null,
+ "public": false,
+ "bookmarked": false,
+ "input": {
+  "user_query": "부산 해운대 근처 숙소 2박 추천해줘"
+ },
+ "output": {
+  "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+  "messages": [
+   {
+    "type": "ai",
+    "content": "",
+    "tool_calls": [
+     {
+      "name": "hotel_agent",
+      "args": {
+       "query": "부산 해운대 2박 숙소 추천"
+      },
+      "id": "call_0hot"
+     }
+    ],
+    "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+   },
+   {
+    "type": "ai",
+    "content": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요.",
+    "id": "f129c6df-8f04-4625-bd10-4e929edbfda7"
+   }
+  ],
+  "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+  "route": "agent",
+  "selected_agent": "hotel_agent",
+  "agent_answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요.",
+  "dialogue": {},
+  "final_answer": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요.",
+  "audit_log": [],
+  "never_used_field": 0
+ },
+ "metadata": {
+  "source": "demo_agent",
+  "scenario": "hotel-retry"
+ },
+ "latency": 5.674,
+ "totalCost": 0,
+ "htmlPath": "/project/cm3x8k-demo/traces/5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+ "observations": [
+  {
+   "id": "af6a0b5582781a37",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-13T18:05:44.502Z",
+   "endTime": "2026-12-13T18:05:50.176Z",
+   "parentObservationId": null,
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘"
+   },
+   "output": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+       {
+        "name": "hotel_agent",
+        "args": {
+         "query": "부산 해운대 2박 숙소 추천"
+        },
+        "id": "call_0hot"
+       }
+      ],
+      "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+     },
+     {
+      "type": "ai",
+      "content": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요.",
+      "id": "f129c6df-8f04-4625-bd10-4e929edbfda7"
+     }
+    ],
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "route": "agent",
+    "selected_agent": "hotel_agent",
+    "agent_answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요.",
+    "dialogue": {},
+    "final_answer": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요.",
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "41143ff164f89303",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "guardrail",
+   "startTime": "2026-12-13T18:05:44.506Z",
+   "endTime": "2026-12-13T18:05:44.536Z",
+   "parentObservationId": "af6a0b5582781a37",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "route": null,
+    "dialogue": {},
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "guardrail",
+    "langgraph_triggers": [
+     "branch:to:guardrail"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "guardrail"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:31eccf8d-6af4-b767-bb07-313f94e4a5c9"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "855e214259d57bc3",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-13T18:05:44.510Z",
+   "endTime": "2026-12-13T18:05:44.530Z",
+   "parentObservationId": "41143ff164f89303",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "route": null,
+    "dialogue": {},
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "guardrail",
+    "langgraph_triggers": [
+     "branch:to:guardrail"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "guardrail"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:31eccf8d-6af4-b767-bb07-313f94e4a5c9"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "2d6f2c79fcb4ffb3",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "classify",
+   "startTime": "2026-12-13T18:05:44.514Z",
+   "endTime": "2026-12-13T18:05:44.524Z",
+   "parentObservationId": "855e214259d57bc3",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "route": null
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "classify",
+    "langgraph_triggers": [
+     "branch:to:classify"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "classify"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:31eccf8d-6af4-b767-bb07-313f94e4a5c9|classify:7cc95c17-bfbb-e9e0-f7b2-7bd02930c884"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "18c8a261ff8b7b3b",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "rewrite",
+   "startTime": "2026-12-13T18:05:44.536Z",
+   "endTime": "2026-12-13T18:05:44.546Z",
+   "parentObservationId": "af6a0b5582781a37",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "rewrite",
+    "langgraph_triggers": [
+     "branch:to:rewrite"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "rewrite"
+    ],
+    "langgraph_checkpoint_ns": "rewrite:5f6bdb3c-e526-f819-f525-6c107cfc345d"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "873d0c478ea336c7",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "supervisor",
+   "startTime": "2026-12-13T18:05:44.546Z",
+   "endTime": "2026-12-13T18:05:45.230Z",
+   "parentObservationId": "af6a0b5582781a37",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [],
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "route": "agent",
+    "selected_agent": "hotel_agent",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "",
+      "tool_calls": [
+       {
+        "name": "hotel_agent",
+        "args": {
+         "query": "부산 해운대 2박 숙소 추천"
+        },
+        "id": "call_0hot"
+       }
+      ],
+      "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:7bb55c06-5a89-f0da-e384-7934d1c0596c"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "d2770d0473e5d07e",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-13T18:05:44.550Z",
+   "endTime": "2026-12-13T18:05:45.214Z",
+   "parentObservationId": "873d0c478ea336c7",
+   "input": [
+    {
+     "role": "system",
+     "content": "You are the supervisor. Pick exactly one specialist tool for the question, or answer directly when no specialist applies. Never call more than one tool per turn."
+    },
+    {
+     "role": "user",
+     "content": "부산 해운대 근처 숙소 2박 추천해줘"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "name": "hotel_agent",
+      "args": {
+       "query": "부산 해운대 2박 숙소 추천"
+      },
+      "id": "call_0hot"
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 3,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:7bb55c06-5a89-f0da-e384-7934d1c0596c",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 1590,
+    "output": 38,
+    "total": 1628,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 1590,
+    "output": 38,
+    "total": 1628
+   }
+  },
+  {
+   "id": "4735bd98f4e3d9d6",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "route_after_supervisor",
+   "startTime": "2026-12-13T18:05:45.214Z",
+   "endTime": "2026-12-13T18:05:45.224Z",
+   "parentObservationId": "873d0c478ea336c7",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [
+     {
+      "content": "",
+      "additional_kwargs": {},
+      "response_metadata": {
+       "model_name": "gpt-4.1",
+       "latency": 0.66
+      },
+      "type": "ai",
+      "name": null,
+      "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+     }
+    ],
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "route": "agent",
+    "selected_agent": "hotel_agent",
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": "dispatch",
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:7bb55c06-5a89-f0da-e384-7934d1c0596c"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "51bce10b8acd700a",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "dispatch",
+   "startTime": "2026-12-13T18:05:45.230Z",
+   "endTime": "2026-12-13T18:05:49.316Z",
+   "parentObservationId": "af6a0b5582781a37",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [
+     {
+      "content": "",
+      "additional_kwargs": {},
+      "response_metadata": {
+       "model_name": "gpt-4.1",
+       "latency": 0.66
+      },
+      "type": "ai",
+      "name": null,
+      "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+     }
+    ],
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "route": "agent",
+    "selected_agent": "hotel_agent",
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "agent_answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요.",
+    "selected_agent": "hotel_agent"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "665790c541aa6ff0",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "hotel_agent",
+   "startTime": "2026-12-13T18:05:45.234Z",
+   "endTime": "2026-12-13T18:05:49.310Z",
+   "parentObservationId": "51bce10b8acd700a",
+   "input": {
+    "args": {
+     "query": "부산 해운대 근처 숙소 2박 추천해줘"
+    },
+    "state": {
+     "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+     "messages": [
+      {
+       "content": "",
+       "additional_kwargs": {},
+       "response_metadata": {
+        "model_name": "gpt-4.1",
+        "latency": 0.66
+       },
+       "type": "ai",
+       "name": null,
+       "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+      }
+     ],
+     "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+     "route": "agent",
+     "selected_agent": "hotel_agent",
+     "agent_answer": null,
+     "clarification": null,
+     "dialogue": {},
+     "final_answer": null,
+     "audit_log": [],
+     "never_used_field": 0
+    }
+   },
+   "output": {
+    "answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요."
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "9a9c672c8de8c8c7",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-13T18:05:45.238Z",
+   "endTime": "2026-12-13T18:05:49.304Z",
+   "parentObservationId": "665790c541aa6ff0",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘"
+   },
+   "output": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": {
+     "city": "busan",
+     "results": [
+      {
+       "name": "오션뷰 호텔",
+       "price": 128000
+      },
+      {
+       "name": "달맞이 스테이",
+       "price": 96000
+      },
+      {
+       "name": "센텀 레지던스",
+       "price": 89000
+      }
+     ]
+    },
+    "answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요.",
+    "retries": 2
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "93b6144172442cbd",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "plan",
+   "startTime": "2026-12-13T18:05:45.242Z",
+   "endTime": "2026-12-13T18:05:45.646Z",
+   "parentObservationId": "9a9c672c8de8c8c7",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": null,
+    "answer": "",
+    "retries": 0
+   },
+   "output": {
+    "retries": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "plan",
+    "langgraph_triggers": [
+     "branch:to:plan"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "plan"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|plan:0e177602-ebe3-1920-ec0e-ef8023922dcc"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "ab4e6d004984373b",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-13T18:05:45.246Z",
+   "endTime": "2026-12-13T18:05:45.640Z",
+   "parentObservationId": "93b6144172442cbd",
+   "input": [
+    {
+     "role": "user",
+     "content": "부산 해운대 근처 숙소 2박 추천해줘"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "name": "search_hotels",
+      "args": {
+       "city": "busan",
+       "nights": 2
+      },
+      "id": "call_0sea"
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 1,
+    "langgraph_node": "plan",
+    "langgraph_triggers": [
+     "branch:to:plan"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "plan"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|plan:0e177602-ebe3-1920-ec0e-ef8023922dcc",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1-mini",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 540,
+    "output": 24,
+    "total": 564,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 540,
+    "output": 24,
+    "total": 564
+   }
+  },
+  {
+   "id": "f9fc2dea81eace5e",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "call_tool",
+   "startTime": "2026-12-13T18:05:45.646Z",
+   "endTime": "2026-12-13T18:05:47.820Z",
+   "parentObservationId": "9a9c672c8de8c8c7",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": null,
+    "answer": "",
+    "retries": 0
+   },
+   "output": {
+    "tool_result": null,
+    "retries": 1
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:bf689c12-163c-8f17-11a1-c5cce2ddacd0"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "866a63c7989d9fc6",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "TOOL",
+   "name": "search_hotels",
+   "startTime": "2026-12-13T18:05:45.650Z",
+   "endTime": "2026-12-13T18:05:47.804Z",
+   "parentObservationId": "f9fc2dea81eace5e",
+   "input": {
+    "city": "busan",
+    "nights": 2
+   },
+   "output": null,
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:bf689c12-163c-8f17-11a1-c5cce2ddacd0"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "07ab33db85427227",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "POST /api/hotels",
+   "startTime": "2026-12-13T18:05:45.654Z",
+   "endTime": "2026-12-13T18:05:47.754Z",
+   "parentObservationId": "866a63c7989d9fc6",
+   "input": {
+    "city": "busan",
+    "nights": 2
+   },
+   "output": null,
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:bf689c12-163c-8f17-11a1-c5cce2ddacd0",
+    "http.method": "POST",
+    "http.url": "https://backend.example.com/api/hotels",
+    "http.status_code": 200
+   }
+  },
+  {
+   "id": "3dc912c0b3eed207",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "_after_tool",
+   "startTime": "2026-12-13T18:05:47.804Z",
+   "endTime": "2026-12-13T18:05:47.814Z",
+   "parentObservationId": "f9fc2dea81eace5e",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": null,
+    "answer": "",
+    "retries": 1
+   },
+   "output": "retry",
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:bf689c12-163c-8f17-11a1-c5cce2ddacd0"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "03fd5c094af87a7d",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "call_tool",
+   "startTime": "2026-12-13T18:05:47.820Z",
+   "endTime": "2026-12-13T18:05:48.334Z",
+   "parentObservationId": "9a9c672c8de8c8c7",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": null,
+    "answer": "",
+    "retries": 1
+   },
+   "output": {
+    "tool_result": {
+     "city": "busan",
+     "results": [
+      {
+       "name": "오션뷰 호텔",
+       "price": 128000
+      },
+      {
+       "name": "달맞이 스테이",
+       "price": 96000
+      },
+      {
+       "name": "센텀 레지던스",
+       "price": 89000
+      }
+     ]
+    },
+    "retries": 2
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:b0fd7410-384d-3a45-f2ef-66dbb4f6a292"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "1d3ebe5cb87d73f2",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "TOOL",
+   "name": "search_hotels",
+   "startTime": "2026-12-13T18:05:47.824Z",
+   "endTime": "2026-12-13T18:05:48.318Z",
+   "parentObservationId": "03fd5c094af87a7d",
+   "input": {
+    "city": "busan",
+    "nights": 2
+   },
+   "output": {
+    "city": "busan",
+    "results": [
+     {
+      "name": "오션뷰 호텔",
+      "price": 128000
+     },
+     {
+      "name": "달맞이 스테이",
+      "price": 96000
+     },
+     {
+      "name": "센텀 레지던스",
+      "price": 89000
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:b0fd7410-384d-3a45-f2ef-66dbb4f6a292"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "bc148e5f105377ed",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "POST /api/hotels",
+   "startTime": "2026-12-13T18:05:47.828Z",
+   "endTime": "2026-12-13T18:05:48.268Z",
+   "parentObservationId": "1d3ebe5cb87d73f2",
+   "input": {
+    "city": "busan",
+    "nights": 2
+   },
+   "output": {
+    "city": "busan",
+    "results": [
+     {
+      "name": "오션뷰 호텔",
+      "price": 128000
+     },
+     {
+      "name": "달맞이 스테이",
+      "price": 96000
+     },
+     {
+      "name": "센텀 레지던스",
+      "price": 89000
+     }
+    ]
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:b0fd7410-384d-3a45-f2ef-66dbb4f6a292",
+    "http.method": "POST",
+    "http.url": "https://backend.example.com/api/hotels",
+    "http.status_code": 200
+   }
+  },
+  {
+   "id": "d077eedfe1d46d3d",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "_after_tool",
+   "startTime": "2026-12-13T18:05:48.318Z",
+   "endTime": "2026-12-13T18:05:48.328Z",
+   "parentObservationId": "03fd5c094af87a7d",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": {
+     "city": "busan",
+     "results": [
+      {
+       "name": "오션뷰 호텔",
+       "price": 128000
+      },
+      {
+       "name": "달맞이 스테이",
+       "price": 96000
+      },
+      {
+       "name": "센텀 레지던스",
+       "price": 89000
+      }
+     ]
+    },
+    "answer": "",
+    "retries": 2
+   },
+   "output": "done",
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|call_tool:b0fd7410-384d-3a45-f2ef-66dbb4f6a292"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "0b679567e8a54f27",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "respond",
+   "startTime": "2026-12-13T18:05:48.334Z",
+   "endTime": "2026-12-13T18:05:49.298Z",
+   "parentObservationId": "9a9c672c8de8c8c7",
+   "input": {
+    "query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "tool_result": {
+     "city": "busan",
+     "results": [
+      {
+       "name": "오션뷰 호텔",
+       "price": 128000
+      },
+      {
+       "name": "달맞이 스테이",
+       "price": 96000
+      },
+      {
+       "name": "센텀 레지던스",
+       "price": 89000
+      }
+     ]
+    },
+    "answer": "",
+    "retries": 2
+   },
+   "output": {
+    "answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요."
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|respond:5d3fb145-d27d-383c-ed20-d946ce247df0"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "7c6e68159ca7db79",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-13T18:05:48.338Z",
+   "endTime": "2026-12-13T18:05:49.292Z",
+   "parentObservationId": "0b679567e8a54f27",
+   "input": [
+    {
+     "role": "user",
+     "content": "{'city': 'busan', 'results': [{'name': '오션뷰 호텔', 'price': 128000}, {'name': '달맞이 스테이', 'price': 96000}, {'name': '센텀 레지던스', 'price': 89000}]}"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요."
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 4,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:828aae0b-47d6-7f4f-5560-c96fb608e3d2|respond:5d3fb145-d27d-383c-ed20-d946ce247df0",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1-mini",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 820,
+    "output": 61,
+    "total": 881,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 820,
+    "output": 61,
+    "total": 881
+   }
+  },
+  {
+   "id": "cfd523efddd561ab",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "SPAN",
+   "name": "finalize",
+   "startTime": "2026-12-13T18:05:49.316Z",
+   "endTime": "2026-12-13T18:05:50.170Z",
+   "parentObservationId": "af6a0b5582781a37",
+   "input": {
+    "user_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "messages": [
+     {
+      "content": "",
+      "additional_kwargs": {},
+      "response_metadata": {
+       "model_name": "gpt-4.1",
+       "latency": 0.66
+      },
+      "type": "ai",
+      "name": null,
+      "id": "lc_run--01a273f8-73e6-700d-b7ce-49a46de7209a-0"
+     }
+    ],
+    "rewritten_query": "부산 해운대 근처 숙소 2박 추천해줘",
+    "route": "agent",
+    "selected_agent": "hotel_agent",
+    "agent_answer": "해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요.",
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "final_answer": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요.",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요."
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langgraph",
+    "langgraph_step": 5,
+    "langgraph_node": "finalize",
+    "langgraph_triggers": [
+     "branch:to:finalize"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "finalize"
+    ],
+    "langgraph_checkpoint_ns": "finalize:25fc9cb3-668e-a98b-df11-df89e0bfd8c5"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "4e8528b960f1f8af",
+   "traceId": "5c0d9e17a2b84f61c3e9d70a8b1f2c45",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-13T18:05:49.320Z",
+   "endTime": "2026-12-13T18:05:50.164Z",
+   "parentObservationId": "cfd523efddd561ab",
+   "input": [
+    {
+     "role": "user",
+     "content": "Answer '부산 해운대 근처 숙소 2박 추천해줘' using only these facts:\n해운대 해변 도보 5분 안의 숙소 3곳을 찾았어요."
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "해운대 근처 2박이면 '오션뷰 호텔'(1박 128,000원)이 해변에서 가장 가깝고, 조용한 곳을 원하면 '달맞이 스테이'를 추천해요."
+   },
+   "metadata": {
+    "langfuse_user_id": "u-81a2",
+    "langfuse_session_id": "s-hotel-retry",
+    "thread_id": "hotel-retry",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 5,
+    "langgraph_node": "finalize",
+    "langgraph_triggers": [
+     "branch:to:finalize"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "finalize"
+    ],
+    "langgraph_checkpoint_ns": "finalize:25fc9cb3-668e-a98b-df11-df89e0bfd8c5",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 1320,
+    "output": 88,
+    "total": 1408,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 1320,
+    "output": 88,
+    "total": 1408
+   }
+  }
+ ],
+ "scores": []
+}

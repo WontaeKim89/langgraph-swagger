@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-agent
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: agent
+          image: travelacr.azurecr.io/travel-agent:{{ .Values.tag }}
+          ports: [{containerPort: 8000}]
+          envFrom:
+            - secretRef: {name: travel-agent-secrets}
+          env:
+            - name: REDIS_HOST
+              value: travel-redis.redis.cache.windows.net
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-agent
+spec:
+  ports: [{port: 80, targetPort: 8000}]

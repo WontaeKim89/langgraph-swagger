@@ -1,0 +1,1516 @@
+{
+ "table": "2026.12",
+ "checked": "2026-12-18",
+ "review": {
+  "status": "self",
+  "by": null,
+  "at": null,
+  "label": "자체 매핑 · 전문가 검토 전"
+ },
+ "rel": {
+  "equal": "같음",
+  "partial": "일부",
+  "related": "관련"
+ },
+ "standards": [
+  {
+   "key": "kisa",
+   "short": "KISA",
+   "name": "KISA Python 시큐어코딩 가이드",
+   "edition": "2023 개정",
+   "date": "2022-12-29",
+   "url": "https://www.kisa.or.kr/2060204/form?postSeq=13",
+   "license": "공공누리 출처표시·상업적 이용금지·변경금지. 항목 번호와 제목만 싣고 본문은 원문 링크로 엽니다.",
+   "unit": "구현단계 보안약점",
+   "items": [
+    {
+     "id": "입력데이터 검증 및 표현 1",
+     "short": "1-1",
+     "title": "SQL 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 2",
+     "short": "1-2",
+     "title": "코드 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 3",
+     "short": "1-3",
+     "title": "경로 조작 및 자원 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 4",
+     "short": "1-4",
+     "title": "크로스사이트 스크립트(XSS)"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 5",
+     "short": "1-5",
+     "title": "운영체제 명령어 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 6",
+     "short": "1-6",
+     "title": "위험한 형식 파일 업로드"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 7",
+     "short": "1-7",
+     "title": "신뢰되지 않은 URL주소로 자동접속 연결"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 8",
+     "short": "1-8",
+     "title": "부적절한 XML 외부 개체 참조"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 9",
+     "short": "1-9",
+     "title": "XML 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 10",
+     "short": "1-10",
+     "title": "LDAP 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 11",
+     "short": "1-11",
+     "title": "크로스사이트 요청 위조(CSRF)"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 12",
+     "short": "1-12",
+     "title": "서버사이드 요청 위조"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 13",
+     "short": "1-13",
+     "title": "HTTP 응답분할"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 14",
+     "short": "1-14",
+     "title": "정수형 오버플로우",
+     "out": "Python int 는 크기 제한이 없음"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 15",
+     "short": "1-15",
+     "title": "보안기능 결정에 사용되는 부적절한 입력값",
+     "out": "어떤 값이 보안 결정인지 코드만으로 모름"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 16",
+     "short": "1-16",
+     "title": "포맷 스트링 삽입"
+    },
+    {
+     "id": "보안기능 1",
+     "short": "2-1",
+     "title": "적절한 인증 없는 중요 기능 허용"
+    },
+    {
+     "id": "보안기능 2",
+     "short": "2-2",
+     "title": "부적절한 인가",
+     "out": "업무 권한 모델 필요"
+    },
+    {
+     "id": "보안기능 3",
+     "short": "2-3",
+     "title": "중요한 자원에 대한 잘못된 권한 설정"
+    },
+    {
+     "id": "보안기능 4",
+     "short": "2-4",
+     "title": "취약한 암호화 알고리즘 사용"
+    },
+    {
+     "id": "보안기능 5",
+     "short": "2-5",
+     "title": "암호화되지 않은 중요정보"
+    },
+    {
+     "id": "보안기능 6",
+     "short": "2-6",
+     "title": "하드코드된 중요정보"
+    },
+    {
+     "id": "보안기능 7",
+     "short": "2-7",
+     "title": "충분하지 않은 키 길이 사용"
+    },
+    {
+     "id": "보안기능 8",
+     "short": "2-8",
+     "title": "적절하지 않은 난수 값 사용"
+    },
+    {
+     "id": "보안기능 9",
+     "short": "2-9",
+     "title": "취약한 패스워드 허용",
+     "out": "비밀번호 정책 문제"
+    },
+    {
+     "id": "보안기능 10",
+     "short": "2-10",
+     "title": "부적절한 전자서명 확인"
+    },
+    {
+     "id": "보안기능 11",
+     "short": "2-11",
+     "title": "부적절한 인증서 유효성 검증"
+    },
+    {
+     "id": "보안기능 12",
+     "short": "2-12",
+     "title": "사용자 하드디스크에 저장되는 쿠키를 통한 정보 노출"
+    },
+    {
+     "id": "보안기능 13",
+     "short": "2-13",
+     "title": "주석문 안에 포함된 시스템 주요정보"
+    },
+    {
+     "id": "보안기능 14",
+     "short": "2-14",
+     "title": "솔트 없이 일방향 해시 함수 사용"
+    },
+    {
+     "id": "보안기능 15",
+     "short": "2-15",
+     "title": "무결성 검사없는 코드 다운로드"
+    },
+    {
+     "id": "보안기능 16",
+     "short": "2-16",
+     "title": "반복된 인증시도 제한 기능 부재",
+     "out": "런타임·게이트웨이 설정"
+    },
+    {
+     "id": "시간 및 상태 1",
+     "short": "3-1",
+     "title": "경쟁조건: 검사시점과 사용시점(TOCTOU)"
+    },
+    {
+     "id": "시간 및 상태 2",
+     "short": "3-2",
+     "title": "종료되지 않는 반복문 또는 재귀 함수"
+    },
+    {
+     "id": "에러처리 1",
+     "short": "4-1",
+     "title": "오류 메시지 정보노출"
+    },
+    {
+     "id": "에러처리 2",
+     "short": "4-2",
+     "title": "오류상황 대응 부재"
+    },
+    {
+     "id": "에러처리 3",
+     "short": "4-3",
+     "title": "부적절한 예외 처리"
+    },
+    {
+     "id": "코드오류 1",
+     "short": "5-1",
+     "title": "Null Pointer 역참조",
+     "out": "타입 검사기(mypy·pyright) 영역"
+    },
+    {
+     "id": "코드오류 2",
+     "short": "5-2",
+     "title": "부적절한 자원 해제"
+    },
+    {
+     "id": "코드오류 3",
+     "short": "5-3",
+     "title": "신뢰할 수 없는 데이터의 역직렬화"
+    },
+    {
+     "id": "캡슐화 1",
+     "short": "6-1",
+     "title": "잘못된 세션에 의한 데이터 정보 노출"
+    },
+    {
+     "id": "캡슐화 2",
+     "short": "6-2",
+     "title": "제거되지 않고 남은 디버그 코드"
+    },
+    {
+     "id": "캡슐화 3",
+     "short": "6-3",
+     "title": "Public 메소드로부터 반환된 Private 배열",
+     "out": "Python 에 접근 제한자가 없음"
+    },
+    {
+     "id": "캡슐화 4",
+     "short": "6-4",
+     "title": "Private 배열에 Public 데이터 할당",
+     "out": "Python 에 접근 제한자가 없음"
+    },
+    {
+     "id": "API 오용 1",
+     "short": "7-1",
+     "title": "DNS lookup에 의존한 보안결정"
+    },
+    {
+     "id": "API 오용 2",
+     "short": "7-2",
+     "title": "취약한 API 사용"
+    }
+   ]
+  },
+  {
+   "key": "mois",
+   "short": "행안부",
+   "name": "행안부 SW 보안약점 진단가이드",
+   "edition": "2021",
+   "date": "2021-11-30",
+   "url": "https://www.kisa.or.kr/2060204/form?postSeq=9",
+   "license": "항목 번호와 제목만 싣고 본문은 원문 링크로 엽니다.",
+   "unit": "구현단계 보안약점 (KISA 46 + C 메모리 3)",
+   "items": [
+    {
+     "id": "입력데이터 검증 및 표현 1",
+     "short": "1-1",
+     "title": "SQL 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 2",
+     "short": "1-2",
+     "title": "코드 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 3",
+     "short": "1-3",
+     "title": "경로 조작 및 자원 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 4",
+     "short": "1-4",
+     "title": "크로스사이트 스크립트(XSS)"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 5",
+     "short": "1-5",
+     "title": "운영체제 명령어 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 6",
+     "short": "1-6",
+     "title": "위험한 형식 파일 업로드"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 7",
+     "short": "1-7",
+     "title": "신뢰되지 않은 URL주소로 자동접속 연결"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 8",
+     "short": "1-8",
+     "title": "부적절한 XML 외부 개체 참조"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 9",
+     "short": "1-9",
+     "title": "XML 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 10",
+     "short": "1-10",
+     "title": "LDAP 삽입"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 11",
+     "short": "1-11",
+     "title": "크로스사이트 요청 위조(CSRF)"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 12",
+     "short": "1-12",
+     "title": "서버사이드 요청 위조"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 13",
+     "short": "1-13",
+     "title": "HTTP 응답분할"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 14",
+     "short": "1-14",
+     "title": "정수형 오버플로우",
+     "out": "Python int 는 크기 제한이 없음"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 15",
+     "short": "1-15",
+     "title": "보안기능 결정에 사용되는 부적절한 입력값",
+     "out": "어떤 값이 보안 결정인지 코드만으로 모름"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 16",
+     "short": "1-16",
+     "title": "메모리 버퍼 오버플로우",
+     "out": "C 메모리 항목, Python 해당 없음"
+    },
+    {
+     "id": "입력데이터 검증 및 표현 17",
+     "short": "1-17",
+     "title": "포맷 스트링 삽입"
+    },
+    {
+     "id": "보안기능 1",
+     "short": "2-1",
+     "title": "적절한 인증 없는 중요 기능 허용"
+    },
+    {
+     "id": "보안기능 2",
+     "short": "2-2",
+     "title": "부적절한 인가",
+     "out": "업무 권한 모델 필요"
+    },
+    {
+     "id": "보안기능 3",
+     "short": "2-3",
+     "title": "중요한 자원에 대한 잘못된 권한 설정"
+    },
+    {
+     "id": "보안기능 4",
+     "short": "2-4",
+     "title": "취약한 암호화 알고리즘 사용"
+    },
+    {
+     "id": "보안기능 5",
+     "short": "2-5",
+     "title": "암호화되지 않은 중요정보"
+    },
+    {
+     "id": "보안기능 6",
+     "short": "2-6",
+     "title": "하드코드된 중요정보"
+    },
+    {
+     "id": "보안기능 7",
+     "short": "2-7",
+     "title": "충분하지 않은 키 길이 사용"
+    },
+    {
+     "id": "보안기능 8",
+     "short": "2-8",
+     "title": "적절하지 않은 난수 값 사용"
+    },
+    {
+     "id": "보안기능 9",
+     "short": "2-9",
+     "title": "취약한 패스워드 허용",
+     "out": "비밀번호 정책 문제"
+    },
+    {
+     "id": "보안기능 10",
+     "short": "2-10",
+     "title": "부적절한 전자서명 확인"
+    },
+    {
+     "id": "보안기능 11",
+     "short": "2-11",
+     "title": "부적절한 인증서 유효성 검증"
+    },
+    {
+     "id": "보안기능 12",
+     "short": "2-12",
+     "title": "사용자 하드디스크에 저장되는 쿠키를 통한 정보 노출"
+    },
+    {
+     "id": "보안기능 13",
+     "short": "2-13",
+     "title": "주석문 안에 포함된 시스템 주요정보"
+    },
+    {
+     "id": "보안기능 14",
+     "short": "2-14",
+     "title": "솔트 없이 일방향 해시 함수 사용"
+    },
+    {
+     "id": "보안기능 15",
+     "short": "2-15",
+     "title": "무결성 검사없는 코드 다운로드"
+    },
+    {
+     "id": "보안기능 16",
+     "short": "2-16",
+     "title": "반복된 인증시도 제한 기능 부재",
+     "out": "런타임·게이트웨이 설정"
+    },
+    {
+     "id": "시간 및 상태 1",
+     "short": "3-1",
+     "title": "경쟁조건: 검사시점과 사용시점(TOCTOU)"
+    },
+    {
+     "id": "시간 및 상태 2",
+     "short": "3-2",
+     "title": "종료되지 않는 반복문 또는 재귀 함수"
+    },
+    {
+     "id": "에러처리 1",
+     "short": "4-1",
+     "title": "오류 메시지 정보노출"
+    },
+    {
+     "id": "에러처리 2",
+     "short": "4-2",
+     "title": "오류상황 대응 부재"
+    },
+    {
+     "id": "에러처리 3",
+     "short": "4-3",
+     "title": "부적절한 예외 처리"
+    },
+    {
+     "id": "코드오류 1",
+     "short": "5-1",
+     "title": "Null Pointer 역참조",
+     "out": "타입 검사기(mypy·pyright) 영역"
+    },
+    {
+     "id": "코드오류 2",
+     "short": "5-2",
+     "title": "부적절한 자원 해제"
+    },
+    {
+     "id": "코드오류 3",
+     "short": "5-3",
+     "title": "해제된 자원 사용",
+     "out": "C 메모리 항목, Python 해당 없음"
+    },
+    {
+     "id": "코드오류 4",
+     "short": "5-4",
+     "title": "초기화되지 않은 변수 사용",
+     "out": "C 메모리 항목, Python 해당 없음"
+    },
+    {
+     "id": "코드오류 5",
+     "short": "5-5",
+     "title": "신뢰할 수 없는 데이터의 역직렬화"
+    },
+    {
+     "id": "캡슐화 1",
+     "short": "6-1",
+     "title": "잘못된 세션에 의한 데이터 정보 노출"
+    },
+    {
+     "id": "캡슐화 2",
+     "short": "6-2",
+     "title": "제거되지 않고 남은 디버그 코드"
+    },
+    {
+     "id": "캡슐화 3",
+     "short": "6-3",
+     "title": "Public 메소드로부터 반환된 Private 배열",
+     "out": "Python 에 접근 제한자가 없음"
+    },
+    {
+     "id": "캡슐화 4",
+     "short": "6-4",
+     "title": "Private 배열에 Public 데이터 할당",
+     "out": "Python 에 접근 제한자가 없음"
+    },
+    {
+     "id": "API 오용 1",
+     "short": "7-1",
+     "title": "DNS lookup에 의존한 보안결정"
+    },
+    {
+     "id": "API 오용 2",
+     "short": "7-2",
+     "title": "취약한 API 사용"
+    }
+   ]
+  },
+  {
+   "key": "cwe",
+   "short": "CWE",
+   "name": "CWE",
+   "edition": "5.1",
+   "date": "2026-12-16",
+   "url": "https://cwe.mitre.org/",
+   "license": "MITRE CWE 이용약관(무상 사용, 저작권 표시). ID 와 영문 이름만 싣습니다.",
+   "unit": "CWE Top 25 (2025) 기준 대응",
+   "top": "CWE Top 25 2025",
+   "top_url": "https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html",
+   "items": [
+    {
+     "id": "CWE-79",
+     "short": "CWE-79",
+     "title": "Cross-site Scripting",
+     "rank": 1
+    },
+    {
+     "id": "CWE-89",
+     "short": "CWE-89",
+     "title": "SQL Injection",
+     "rank": 2
+    },
+    {
+     "id": "CWE-352",
+     "short": "CWE-352",
+     "title": "Cross-Site Request Forgery",
+     "rank": 3
+    },
+    {
+     "id": "CWE-862",
+     "short": "CWE-862",
+     "title": "Missing Authorization",
+     "rank": 4
+    },
+    {
+     "id": "CWE-787",
+     "short": "CWE-787",
+     "title": "Out-of-bounds Write",
+     "rank": 5,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-22",
+     "short": "CWE-22",
+     "title": "Path Traversal",
+     "rank": 6
+    },
+    {
+     "id": "CWE-416",
+     "short": "CWE-416",
+     "title": "Use After Free",
+     "rank": 7,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-125",
+     "short": "CWE-125",
+     "title": "Out-of-bounds Read",
+     "rank": 8,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-78",
+     "short": "CWE-78",
+     "title": "OS Command Injection",
+     "rank": 9
+    },
+    {
+     "id": "CWE-94",
+     "short": "CWE-94",
+     "title": "Code Injection",
+     "rank": 10
+    },
+    {
+     "id": "CWE-120",
+     "short": "CWE-120",
+     "title": "Classic Buffer Overflow",
+     "rank": 11,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-434",
+     "short": "CWE-434",
+     "title": "Unrestricted Upload of File with Dangerous Type",
+     "rank": 12
+    },
+    {
+     "id": "CWE-476",
+     "short": "CWE-476",
+     "title": "NULL Pointer Dereference",
+     "rank": 13,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-121",
+     "short": "CWE-121",
+     "title": "Stack-based Buffer Overflow",
+     "rank": 14,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-502",
+     "short": "CWE-502",
+     "title": "Deserialization of Untrusted Data",
+     "rank": 15
+    },
+    {
+     "id": "CWE-122",
+     "short": "CWE-122",
+     "title": "Heap-based Buffer Overflow",
+     "rank": 16,
+     "out": "메모리 안전 약점, Python 해당 없음"
+    },
+    {
+     "id": "CWE-863",
+     "short": "CWE-863",
+     "title": "Incorrect Authorization",
+     "rank": 17
+    },
+    {
+     "id": "CWE-20",
+     "short": "CWE-20",
+     "title": "Improper Input Validation",
+     "rank": 18
+    },
+    {
+     "id": "CWE-284",
+     "short": "CWE-284",
+     "title": "Improper Access Control",
+     "rank": 19
+    },
+    {
+     "id": "CWE-200",
+     "short": "CWE-200",
+     "title": "Exposure of Sensitive Information to an Unauthorized Actor",
+     "rank": 20
+    },
+    {
+     "id": "CWE-306",
+     "short": "CWE-306",
+     "title": "Missing Authentication for Critical Function",
+     "rank": 21
+    },
+    {
+     "id": "CWE-918",
+     "short": "CWE-918",
+     "title": "Server-Side Request Forgery",
+     "rank": 22
+    },
+    {
+     "id": "CWE-77",
+     "short": "CWE-77",
+     "title": "Command Injection",
+     "rank": 23
+    },
+    {
+     "id": "CWE-639",
+     "short": "CWE-639",
+     "title": "Authorization Bypass Through User-Controlled Key",
+     "rank": 24
+    },
+    {
+     "id": "CWE-770",
+     "short": "CWE-770",
+     "title": "Allocation of Resources Without Limits or Throttling",
+     "rank": 25
+    }
+   ]
+  },
+  {
+   "key": "top10",
+   "short": "OWASP",
+   "name": "OWASP Top 10",
+   "edition": "2025",
+   "date": "2025-11",
+   "url": "https://owasp.org/Top10/2025/",
+   "license": "CC BY 3.0. 범주 번호와 이름만 싣습니다.",
+   "unit": "웹 위험 범주 · 범주 연결 = 범주 전체 점검 아님",
+   "items": [
+    {
+     "id": "A01:2025",
+     "short": "A01:2025",
+     "title": "Broken Access Control"
+    },
+    {
+     "id": "A02:2025",
+     "short": "A02:2025",
+     "title": "Security Misconfiguration"
+    },
+    {
+     "id": "A03:2025",
+     "short": "A03:2025",
+     "title": "Software Supply Chain Failures"
+    },
+    {
+     "id": "A04:2025",
+     "short": "A04:2025",
+     "title": "Cryptographic Failures"
+    },
+    {
+     "id": "A05:2025",
+     "short": "A05:2025",
+     "title": "Injection"
+    },
+    {
+     "id": "A06:2025",
+     "short": "A06:2025",
+     "title": "Insecure Design"
+    },
+    {
+     "id": "A07:2025",
+     "short": "A07:2025",
+     "title": "Authentication Failures"
+    },
+    {
+     "id": "A08:2025",
+     "short": "A08:2025",
+     "title": "Software or Data Integrity Failures"
+    },
+    {
+     "id": "A09:2025",
+     "short": "A09:2025",
+     "title": "Security Logging and Alerting Failures"
+    },
+    {
+     "id": "A10:2025",
+     "short": "A10:2025",
+     "title": "Mishandling of Exceptional Conditions"
+    }
+   ]
+  },
+  {
+   "key": "llm",
+   "short": "LLM",
+   "name": "OWASP Top 10 for LLM Applications",
+   "edition": "2025",
+   "date": "2024-11",
+   "url": "https://genai.owasp.org/llm-top-10/",
+   "license": "CC BY-SA 4.0. 번호와 이름만 싣습니다. 2026판은 번호가 바뀌어 판을 함께 적습니다.",
+   "unit": "LLM 앱 위험",
+   "items": [
+    {
+     "id": "LLM01:2025",
+     "short": "LLM01:2025",
+     "title": "Prompt Injection"
+    },
+    {
+     "id": "LLM02:2025",
+     "short": "LLM02:2025",
+     "title": "Sensitive Information Disclosure"
+    },
+    {
+     "id": "LLM03:2025",
+     "short": "LLM03:2025",
+     "title": "Supply Chain"
+    },
+    {
+     "id": "LLM04:2025",
+     "short": "LLM04:2025",
+     "title": "Data and Model Poisoning",
+     "out": "학습·RAG 데이터가 필요"
+    },
+    {
+     "id": "LLM05:2025",
+     "short": "LLM05:2025",
+     "title": "Improper Output Handling"
+    },
+    {
+     "id": "LLM06:2025",
+     "short": "LLM06:2025",
+     "title": "Excessive Agency"
+    },
+    {
+     "id": "LLM07:2025",
+     "short": "LLM07:2025",
+     "title": "System Prompt Leakage"
+    },
+    {
+     "id": "LLM08:2025",
+     "short": "LLM08:2025",
+     "title": "Vector and Embedding Weaknesses",
+     "out": "벡터 저장소·임베딩 실행이 필요"
+    },
+    {
+     "id": "LLM09:2025",
+     "short": "LLM09:2025",
+     "title": "Misinformation",
+     "out": "응답 품질은 실행해 봐야 앎"
+    },
+    {
+     "id": "LLM10:2025",
+     "short": "LLM10:2025",
+     "title": "Unbounded Consumption"
+    }
+   ]
+  }
+ ],
+ "refs": [
+  {
+   "name": "OWASP ASVS",
+   "edition": "5.0.0",
+   "use": "정적으로 확인되는 요구사항만 다음 단계에서 매핑"
+  },
+  {
+   "name": "CIS Docker Benchmark",
+   "edition": "1.8.0",
+   "use": "ID 만 참조, 문구 재배포 불가"
+  },
+  {
+   "name": "개인정보의 안전성 확보조치 기준",
+   "edition": "2026-07-01 개정",
+   "use": "개인정보 규칙 결과의 관련 조항 참고로만"
+  },
+  {
+   "name": "ISMS-P 인증기준",
+   "edition": "2023-10 개정",
+   "use": "2.8.2 보안 요구사항 검토 및 시험의 수행 증적으로만"
+  },
+  {
+   "name": "NIST SSDF",
+   "edition": "SP 800-218 v1.1",
+   "use": "PW.7 코드 검토·분석 활동의 근거 자료로만"
+  }
+ ],
+ "cwe_titles": {
+  "CWE-89": "SQL Injection",
+  "CWE-94": "Code Injection",
+  "CWE-95": "Eval Injection",
+  "CWE-78": "OS Command Injection",
+  "CWE-611": "Improper Restriction of XML External Entity Reference",
+  "CWE-732": "Incorrect Permission Assignment for Critical Resource",
+  "CWE-327": "Use of a Broken or Risky Cryptographic Algorithm",
+  "CWE-259": "Use of Hard-coded Password",
+  "CWE-321": "Use of Hard-coded Cryptographic Key",
+  "CWE-798": "Use of Hard-coded Credentials",
+  "CWE-326": "Inadequate Encryption Strength",
+  "CWE-347": "Improper Verification of Cryptographic Signature",
+  "CWE-295": "Improper Certificate Validation",
+  "CWE-494": "Download of Code Without Integrity Check",
+  "CWE-674": "Uncontrolled Recursion",
+  "CWE-835": "Loop with Unreachable Exit Condition ('Infinite Loop')",
+  "CWE-502": "Deserialization of Untrusted Data",
+  "CWE-488": "Exposure of Data Element to Wrong Session",
+  "CWE-489": "Active Debug Code",
+  "CWE-242": "Use of Inherently Dangerous Function",
+  "CWE-676": "Use of Potentially Dangerous Function",
+  "CWE-400": "Uncontrolled Resource Consumption",
+  "CWE-1336": "Improper Neutralization of Special Elements Used in a Template Engine",
+  "CWE-942": "Permissive Cross-domain Policy with Untrusted Domains",
+  "CWE-532": "Insertion of Sensitive Information into Log File",
+  "CWE-250": "Execution with Unnecessary Privileges",
+  "CWE-1357": "Reliance on Insufficiently Trustworthy Component",
+  "CWE-538": "Insertion of Sensitive Information into Externally-Accessible File or Directory",
+  "CWE-359": "Exposure of Private Personal Information to an Unauthorized Actor",
+  "CWE-1395": "Dependency on Vulnerable Third-Party Component"
+ },
+ "map": {
+  "sql_injection": [
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 1",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 1",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-89",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A05:2025",
+    "rel": "related"
+   }
+  ],
+  "code_injection": [
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 2",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 2",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-94",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-95",
+    "rel": "related"
+   },
+   {
+    "std": "top10",
+    "id": "A05:2025",
+    "rel": "related"
+   }
+  ],
+  "os_command": [
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 5",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 5",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-78",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A05:2025",
+    "rel": "related"
+   }
+  ],
+  "llm_output_exec": [
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 2",
+    "rel": "partial"
+   },
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 5",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 2",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 5",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-94",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-78",
+    "rel": "related"
+   },
+   {
+    "std": "top10",
+    "id": "A05:2025",
+    "rel": "related"
+   },
+   {
+    "std": "llm",
+    "id": "LLM05:2025",
+    "rel": "partial"
+   }
+  ],
+  "xxe": [
+   {
+    "std": "kisa",
+    "id": "입력데이터 검증 및 표현 8",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "입력데이터 검증 및 표현 8",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-611",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A02:2025",
+    "rel": "related"
+   }
+  ],
+  "bad_permission": [
+   {
+    "std": "kisa",
+    "id": "보안기능 3",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 3",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-732",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A02:2025",
+    "rel": "related"
+   }
+  ],
+  "weak_crypto": [
+   {
+    "std": "kisa",
+    "id": "보안기능 4",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 4",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-327",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A04:2025",
+    "rel": "related"
+   }
+  ],
+  "hardcoded_creds": [
+   {
+    "std": "kisa",
+    "id": "보안기능 6",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 6",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-259",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-321",
+    "rel": "related"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-798",
+    "rel": "related"
+   },
+   {
+    "std": "top10",
+    "id": "A07:2025",
+    "rel": "related"
+   }
+  ],
+  "short_key": [
+   {
+    "std": "kisa",
+    "id": "보안기능 7",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 7",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-326",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A04:2025",
+    "rel": "related"
+   }
+  ],
+  "jwt_no_verify": [
+   {
+    "std": "kisa",
+    "id": "보안기능 10",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 10",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-347",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A08:2025",
+    "rel": "related"
+   }
+  ],
+  "tls_off": [
+   {
+    "std": "kisa",
+    "id": "보안기능 11",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 11",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-295",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A04:2025",
+    "rel": "related"
+   }
+  ],
+  "download_no_integrity": [
+   {
+    "std": "kisa",
+    "id": "보안기능 15",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 15",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-494",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A08:2025",
+    "rel": "related"
+   }
+  ],
+  "recursion_limit": [
+   {
+    "std": "kisa",
+    "id": "시간 및 상태 2",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "시간 및 상태 2",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-674",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-835",
+    "rel": "related"
+   },
+   {
+    "std": "llm",
+    "id": "LLM10:2025",
+    "rel": "partial"
+   }
+  ],
+  "unsafe_deser": [
+   {
+    "std": "kisa",
+    "id": "코드오류 3",
+    "rel": "equal"
+   },
+   {
+    "std": "mois",
+    "id": "코드오류 5",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-502",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A08:2025",
+    "rel": "related"
+   }
+  ],
+  "shared_thread_id": [
+   {
+    "std": "kisa",
+    "id": "캡슐화 1",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "캡슐화 1",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-488",
+    "rel": "equal"
+   },
+   {
+    "std": "llm",
+    "id": "LLM02:2025",
+    "rel": "partial"
+   }
+  ],
+  "debug_left": [
+   {
+    "std": "kisa",
+    "id": "캡슐화 2",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "캡슐화 2",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-489",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A02:2025",
+    "rel": "related"
+   }
+  ],
+  "dangerous_api": [
+   {
+    "std": "kisa",
+    "id": "API 오용 2",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "API 오용 2",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-242",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-676",
+    "rel": "related"
+   },
+   {
+    "std": "top10",
+    "id": "A06:2025",
+    "rel": "related"
+   }
+  ],
+  "requests_no_timeout": [
+   {
+    "std": "cwe",
+    "id": "CWE-400",
+    "rel": "equal"
+   },
+   {
+    "std": "llm",
+    "id": "LLM10:2025",
+    "rel": "partial"
+   }
+  ],
+  "jinja2_template": [
+   {
+    "std": "cwe",
+    "id": "CWE-1336",
+    "rel": "equal"
+   },
+   {
+    "std": "llm",
+    "id": "LLM01:2025",
+    "rel": "partial"
+   }
+  ],
+  "cors_credentials": [
+   {
+    "std": "cwe",
+    "id": "CWE-942",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A02:2025",
+    "rel": "related"
+   }
+  ],
+  "log_debug_level": [
+   {
+    "std": "kisa",
+    "id": "캡슐화 2",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "캡슐화 2",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-489",
+    "rel": "equal"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-532",
+    "rel": "related"
+   },
+   {
+    "std": "top10",
+    "id": "A09:2025",
+    "rel": "related"
+   }
+  ],
+  "docker_root": [
+   {
+    "std": "kisa",
+    "id": "보안기능 3",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 3",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-250",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A02:2025",
+    "rel": "related"
+   }
+  ],
+  "docker_unpinned": [
+   {
+    "std": "cwe",
+    "id": "CWE-1357",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A03:2025",
+    "rel": "related"
+   }
+  ],
+  "keyfile_tracked": [
+   {
+    "std": "kisa",
+    "id": "보안기능 6",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 6",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-538",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A07:2025",
+    "rel": "related"
+   }
+  ],
+  "osv_vuln": [
+   {
+    "std": "cwe",
+    "id": "CWE-1395",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A03:2025",
+    "rel": "related"
+   },
+   {
+    "std": "llm",
+    "id": "LLM03:2025",
+    "rel": "partial"
+   }
+  ],
+  "no_lockfile": [
+   {
+    "std": "cwe",
+    "id": "CWE-1357",
+    "rel": "equal"
+   },
+   {
+    "std": "top10",
+    "id": "A03:2025",
+    "rel": "related"
+   }
+  ],
+  "gpl_license": [
+   {
+    "std": "top10",
+    "id": "A03:2025",
+    "rel": "related"
+   }
+  ],
+  "rrn_in_code": [
+   {
+    "std": "kisa",
+    "id": "보안기능 5",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 5",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-359",
+    "rel": "equal"
+   },
+   {
+    "std": "llm",
+    "id": "LLM02:2025",
+    "rel": "partial"
+   }
+  ],
+  "card_in_code": [
+   {
+    "std": "kisa",
+    "id": "보안기능 5",
+    "rel": "partial"
+   },
+   {
+    "std": "mois",
+    "id": "보안기능 5",
+    "rel": "partial"
+   },
+   {
+    "std": "cwe",
+    "id": "CWE-359",
+    "rel": "equal"
+   },
+   {
+    "std": "llm",
+    "id": "LLM02:2025",
+    "rel": "partial"
+   }
+  ]
+ },
+ "notes": {
+  "shared_thread_id": "KISA 캡슐화 1 의 참고 CWE 에는 CWE-543(싱글턴 동기화 없음)도 있지만, 이 규칙(상수 thread_id 로 대화가 섞임)과 달라 CWE-488 만 연결합니다.",
+  "osv_vuln": "CWE-1395(취약한 서드파티 구성요소 의존)로 연결합니다. 개별 취약점 ID(CVE·GHSA)는 항목 근거에 있습니다."
+ }
+}

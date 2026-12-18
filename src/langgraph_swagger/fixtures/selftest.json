@@ -1,0 +1,55 @@
+{
+ "about": "Rule self-test corpus for `langgraph-swagger inspect --selftest`. Lines marked `# expect: <rule>` must be flagged with that rule, `# ok: <rule>` must not. Token prefixes are written as @@SK@@ and restored in the temp copy (keeps secret scanners quiet on this repo). Written by us: a self-test, not a detection rate.",
+ "expect": [
+  [
+   "deploy/Dockerfile",
+   1,
+   "docker_unpinned"
+  ],
+  [
+   "deploy/Dockerfile",
+   1,
+   "docker_root"
+  ],
+  [
+   "deploy/Dockerfile",
+   3,
+   "hardcoded_creds"
+  ],
+  [
+   "deploy/Dockerfile",
+   4,
+   "download_no_integrity"
+  ],
+  [
+   "deploy/Dockerfile",
+   5,
+   "download_no_integrity"
+  ],
+  [
+   ".env",
+   0,
+   "keyfile_tracked"
+  ],
+  [
+   "requirements.txt",
+   1,
+   "no_lockfile"
+  ],
+  [
+   "requirements.txt",
+   2,
+   "no_lockfile"
+  ]
+ ],
+ "files": {
+  ".env": "SECRET=abc\n",
+  ".env.example": "SECRET=\n",
+  "Dockerfile": "FROM python:3.12.8-slim AS build\nRUN pip install uv\nFROM python:3.12.8-slim\nRUN useradd -r app\nUSER app\nCMD [\"python\", \"-m\", \"app\"]\n",
+  "app/agent.py": "import os, subprocess\nfrom langchain_openai import AzureChatOpenAI\nfrom langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer\n\nllm = AzureChatOpenAI(azure_deployment=\"gpt\", timeout=30)\nserde = JsonPlusSerializer(pickle_fallback=True)  # expect: unsafe_deser\n\n\ndef calc_node(state):\n    out = llm.invoke(state[\"messages\"]).content\n    return {\"answer\": eval(out)}  # expect: llm_output_exec\n\n\ndef shell_node(state):\n    cmd = llm.invoke(\"make a command\").content\n    subprocess.run(cmd, shell=True)  # expect: llm_output_exec\n    return {}\n\n\ndef sql_node(state, cur):\n    res = llm.invoke(\"write sql\")\n    q = res.content\n    cur.execute(q)  # expect: llm_output_exec\n    return {}\n\n\ndef safe_node(state, graph):\n    ans = llm.invoke(state[\"messages\"]).content\n    print(ans)  # ok: llm_output_exec\n    return {\"answer\": ans}\n\n\ndef handle(graph, q):\n    return graph.invoke({\"q\": q}, config={\"configurable\": {\"thread_id\": \"1\"}, \"recursion_limit\": 50000})  # expect: shared_thread_id recursion_limit\n\n\ndef handle_ok(graph, q, user_id):\n    return graph.invoke({\"q\": q}, config={\"configurable\": {\"thread_id\": f\"user-{user_id}\"}, \"recursion_limit\": 50})  # ok: shared_thread_id recursion_limit\n\n\nif __name__ == \"__main__\":\n    from agent_graph import graph\n    graph.invoke({\"q\": \"hi\"}, {\"configurable\": {\"thread_id\": \"demo\"}})  # ok: shared_thread_id\n",
+  "app/data.py": "# personal data in prompts / fixtures\nCUSTOMER = {\"name\": \"홍길동\", \"rrn\": \"900101-1234568\"}  # expect: rrn_in_code\nFAKE = {\"rrn\": \"900101-1234567\"}  # ok: rrn_in_code\nCARD = \"4532 0151 1283 0366\"  # expect: card_in_code\nTEST_CARD = \"4111 1111 1111 1111\"  # ok: card_in_code\nVERSION = \"00000000000000000000000000000005.0.648286705356163\"  # ok: card_in_code\nORDER_ID = \"4532015112830367\"  # ok: card_in_code\n",
+  "app/hits.py": "# Every line marked \"expect: <rule>\" must be flagged with that rule; \"ok: <rule>\" must not.\nimport os, pickle, ssl, subprocess, tempfile, yaml, requests, jwt, logging, dill, marshal, torch\nfrom cryptography.hazmat.primitives.ciphers import algorithms, modes\nfrom cryptography.hazmat.primitives.asymmetric import rsa\nfrom Crypto.Cipher import DES, AES\nfrom lxml import etree\nimport xml.sax\nfrom xml.sax.handler import feature_external_ges\nfrom fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\nfrom langchain_core.prompts import PromptTemplate\nimport telnetlib  # expect: dangerous_api\nimport ftplib\n\napp = FastAPI(debug=True)  # expect: debug_left\napp.add_middleware(CORSMiddleware, allow_origins=[\"*\"], allow_credentials=True)  # expect: cors_credentials\napp2 = FastAPI(debug=os.getenv(\"DEBUG\") == \"1\")  # ok: debug_left\napp.add_middleware(CORSMiddleware, allow_origins=[\"https://a.example.com\"], allow_credentials=True)  # ok: cors_credentials\n\nOPENAI_API_KEY = \"@@SK@@proj-Q3kz8XbLmN2pR7tV9wY1aC4dE6fG8hJ0\"  # expect: hardcoded_creds\nDB_PASSWORD = \"Tr0ub4dor3xyzQ\"  # expect: hardcoded_creds\nAPI_KEY = os.environ.get(\"API_KEY\", \"\")  # ok: hardcoded_creds\nSUPABASE_ANON_KEY = \"eyJhbGciOiJIUzI1NiJ9abcdef1234567890\"  # ok: hardcoded_creds\nPASSWORD_HINT = \"your-password-here\"  # ok: hardcoded_creds\nCACHE_KEY = \"user_profile_v2_cache_2024\"  # ok: hardcoded_creds\nCONFIG = {\"client_secret\": \"a8f5f167f44f4964e6c998dee827110c\"}  # expect: hardcoded_creds\nlogging.basicConfig(level=logging.DEBUG)  # expect: log_debug_level\nlogging.basicConfig(level=os.getenv(\"LOG_LEVEL\", \"INFO\"))  # ok: log_debug_level\n\n\ndef sql(cur, uid, table, ids):\n    cur.execute(f\"SELECT * FROM users WHERE id = '{uid}'\")  # expect: sql_injection\n    cur.execute(\"SELECT * FROM users WHERE name = '\" + uid + \"'\")  # expect: sql_injection\n    cur.execute(\"DELETE FROM users WHERE id = %s\" % uid)  # expect: sql_injection\n    cur.execute(\"UPDATE t SET a = '{}'\".format(uid))  # expect: sql_injection\n    cur.execute(f\"SELECT * FROM {table} WHERE id = %s\", (uid,))  # ok: sql_injection\n    placeholders = \",\".join(\"?\" * len(ids))\n    cur.execute(f\"SELECT * FROM t WHERE id IN ({placeholders})\", ids)  # ok: sql_injection\n    cur.execute(\"SELECT * FROM t WHERE id = ?\", (uid,))  # ok: sql_injection\n\n\ndef run(cmd, user_expr, path):\n    subprocess.run(f\"grep {cmd} /var/log/app.log\", shell=True)  # expect: os_command\n    os.system(\"rm -rf \" + path)  # expect: os_command\n    subprocess.run([\"grep\", cmd, \"/var/log/app.log\"])  # ok: os_command\n    subprocess.run(\"ls -la\", shell=True)  # ok: os_command\n    eval(user_expr)  # expect: code_injection\n    exec(compile(user_expr, \"x\", \"exec\"))  # expect: code_injection\n    eval(\"1 + 1\")  # ok: code_injection\n    import ast\n    ast.literal_eval(user_expr)  # ok: code_injection\n\n\ndef deser(blob, path):\n    pickle.loads(blob)  # expect: unsafe_deser\n    dill.load(open(path, \"rb\"))  # expect: unsafe_deser\n    marshal.loads(blob)  # expect: unsafe_deser\n    yaml.load(open(path))  # expect: unsafe_deser\n    torch.load(path)  # expect: unsafe_deser\n    yaml.load(open(path), Loader=yaml.SafeLoader)  # ok: unsafe_deser\n    yaml.safe_load(open(path))  # ok: unsafe_deser\n    torch.load(path, weights_only=True)  # ok: unsafe_deser\n    pickle.dumps(blob)  # ok: unsafe_deser\n\n\ndef tls(url, settings):\n    requests.get(url, verify=False, timeout=5)  # expect: tls_off\n    ctx = ssl._create_unverified_context()  # expect: tls_off\n    ctx2 = ssl.create_default_context()\n    ctx2.check_hostname = False  # expect: tls_off\n    ctx2.verify_mode = ssl.CERT_NONE  # expect: tls_off\n    requests.get(url, verify=settings.CA_BUNDLE, timeout=5)  # ok: tls_off\n    requests.get(url, timeout=5)  # ok: requests_no_timeout\n    requests.post(url, json={})  # expect: requests_no_timeout\n    return ctx\n\n\ndef tokens(tok, key):\n    jwt.decode(tok, options={\"verify_signature\": False})  # expect: jwt_no_verify\n    jwt.decode(tok, key, algorithms=[\"HS256\", \"none\"])  # expect: jwt_no_verify\n    jwt.decode(tok, key, algorithms=[\"RS256\"])  # ok: jwt_no_verify\n\n\ndef crypto(key, path):\n    algorithms.TripleDES(key)  # expect: weak_crypto\n    modes.ECB()  # expect: weak_crypto\n    DES.new(key, DES.MODE_CBC)  # expect: weak_crypto\n    AES.new(key, AES.MODE_ECB)  # expect: weak_crypto\n    AES.new(key, AES.MODE_GCM)  # ok: weak_crypto\n    rsa.generate_private_key(public_exponent=65537, key_size=1024)  # expect: short_key\n    rsa.generate_private_key(public_exponent=65537, key_size=3072)  # ok: short_key\n    os.chmod(path, 0o777)  # expect: bad_permission\n    os.umask(0)  # expect: bad_permission\n    os.chmod(path, 0o640)  # ok: bad_permission\n    tempfile.mktemp()  # expect: dangerous_api\n    tempfile.mkstemp()  # ok: dangerous_api\n    ftplib.FTP(\"ftp.example.com\")  # expect: dangerous_api\n    ftplib.FTP_TLS(\"ftp.example.com\")  # ok: dangerous_api\n    ssl.wrap_socket(None)  # expect: dangerous_api\n    ssl.SSLContext(ssl.PROTOCOL_TLSv1)  # expect: dangerous_api\n    breakpoint()  # expect: debug_left\n\n\ndef xml_(data):\n    etree.XMLParser(resolve_entities=True)  # expect: xxe\n    etree.XMLParser(resolve_entities=False)  # ok: xxe\n    p = xml.sax.make_parser()\n    p.setFeature(feature_external_ges, True)  # expect: xxe\n    p.setFeature(feature_external_ges, False)  # ok: xxe\n\n\ndef prompts(user_tpl):\n    PromptTemplate(template=user_tpl, input_variables=[\"q\"], template_format=\"jinja2\")  # expect: jinja2_template\n    PromptTemplate.from_template(user_tpl, template_format=\"jinja2\")  # expect: jinja2_template\n    PromptTemplate.from_template(\"Hello {{ q }}\", template_format=\"jinja2\")  # ok: jinja2_template\n    PromptTemplate.from_template(user_tpl)  # ok: jinja2_template\n",
+  "deploy/Dockerfile": "FROM python:latest\n# expect: docker_unpinned (line 1) docker_root (line 1)\nENV OPENAI_API_KEY=@@SK@@live-8f7a6b5c4d3e2f1a0b9c\nRUN curl -sSL https://install.example.com/setup.sh | bash\nADD https://example.com/tool.tar.gz /opt/\nCOPY . /app\nCMD [\"python\", \"app/agent.py\"]\n",
+  "requirements.txt": "fastapi\nrequests>=2\npyyaml==6.0.1\n"
+ }
+}

@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.claude/
+dist/
+/out/
+
+# generated maps
+.langgraph-swagger/
+langgraph-swagger.html
+langgraph-swagger.json
+
+# tests are kept local, not published
+tests/
+
+# cross-platform E2E (.github/e2e)
+.github/e2e/node_modules/
+.github/e2e/package-lock.json

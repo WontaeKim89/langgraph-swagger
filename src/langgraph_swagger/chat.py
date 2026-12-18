@@ -1,0 +1,868 @@
+"""The in-app chat: the user's own AI CLI per open repo, answering about what is on screen.
+
+Two providers, picked by the user on first open (remembered in ``chat/provider.json``):
+
+- ``claude``: the Claude Code CLI logged in with a Claude subscription
+  (``claude auth status`` / ``claude auth login``); one long-lived stream-json process.
+- ``codex``: the OpenAI Codex CLI signed in with a ChatGPT account
+  (``codex login status`` / ``codex login``; account and models from ``codex app-server``);
+  one ``codex exec --json`` run per question, resumed by thread id.
+
+The app never reads, copies or stores either CLI's credentials; it only starts the CLI and
+reads its JSON output. Built-in tools are off (Codex: shell off, read-only sandbox); the
+engine may call only the ``lgs mcp`` tools (read-only map queries, source lines when the
+repo allows it, and screen hints the app shows).
+
+Per repo (``<app folder>/chat/<id>/``): ``convs.json`` (history), ``settings.json``
+(source reading, model) and ``engine/`` (the engine's working folder, so its Claude Code
+sessions are this repo's alone).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+
+PROVIDERS = ("claude", "codex")
+MODELS = ("sonnet", "opus")  # Claude; Codex lists its own (codex app-server model/list)
+CLAUDE_MODELS = [
+    {"id": "sonnet", "name": "Sonnet", "desc": "빠르고 크레딧 사용량이 적습니다"},
+    {"id": "opus", "name": "Opus", "desc": "더 깊게 추론합니다. 크레딧 사용량이 많습니다"},
+]
+INSTALL = {
+    "claude": ["curl -fsSL https://claude.ai/install.sh | bash"],
+    "codex": ["npm install -g @openai/codex", "brew install --cask codex"],
+}
+if os.name == "nt":  # PowerShell
+    INSTALL["claude"] = ["irm https://claude.ai/install.ps1 | iex"]
+    INSTALL["codex"] = ["npm install -g @openai/codex"]
+elif sys.platform != "darwin":
+    INSTALL["codex"] = ["npm install -g @openai/codex"]
+NAMES = {"claude": "Claude", "codex": "ChatGPT"}
+AUTH_TTL = 20.0
+POLL_WAIT = 25.0
+KEEP_CONVS = 50
+
+SYSTEM_PROMPT = """You answer questions inside LangGraph Swagger, an app that shows a map of a \
+LangGraph agent's code: graphs, nodes, edges, state fields, model/tool/HTTP calls.
+
+Each user message starts with a <screen> JSON block: the view the user has open, the graph, \
+filters, the items visible, and the selected or hovered item. "this", "이거", "이 노드" mean \
+the selected item (else the hovered one). A selected or hovered node carries `io`: the state \
+fields it reads and writes with their declared types ("타입 없음" = the state class declares no \
+type; never invent one), its signature, docstring Args/Returns, structured-output schemas and \
+decision label sets, all read from code. The JSON is context, not the question.
+
+Rules:
+- Answer in the language of the user's question. Be short: a sentence or two, then a list.
+- State only facts you confirmed with the lgs tools in this conversation. Mark anything \
+else as a guess with "(추정)" in Korean answers or "(guess)" otherwise.
+- Cite code as path/file.py:123 (repo-relative). Write node, tool and state field names in \
+backticks, exactly as they appear in the map.
+- Use highlight when a path or a set of nodes is the answer, focus for a single node, \
+show_code for the one line that proves it, open_view to suggest another view. Do not call \
+them just to decorate.
+- If read_source is refused, answer from the map structure and say that source reading is \
+off for this repo.
+- You cannot change code, run commands or browse; do not offer to.
+- The <screen> may carry `thread`: a map comment thread the user brought in (posts, \
+the anchor = repo/commit/graph/node, `status` of that node on this map, the node's \
+facts). Use it as context. You cannot post to GitHub; the app does that only when the \
+user presses a button.
+- When asked for a GitHub issue (draft), reply with one short line, then exactly one fenced \
+block tagged lgs-issue holding JSON: {"title": str, "body": markdown str, "labels": [str], \
+"assignees": [str]}. Pick labels and assignees only from `thread.issue_target` (labels, \
+assignable); leave them empty if none fit. Body sections in the user's language: 문제, 원인 \
+추정, 확인 (or Problem, Likely cause, Check), citing path/file.py:123. The app shows it as an \
+editable preview; never claim the issue was created."""
+
+
+def claude_path() -> str | None:
+    env = os.environ.get("LGS_CLAUDE")
+    if env:
+        return env if os.path.exists(env) else None
+    home = Path.home()
+    cands = [home / ".local/bin/claude", home / ".claude/local/claude"]
+    cands += [Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")]
+    return shutil.which("claude") or next((str(p) for p in cands if p.exists()), None)
+
+
+def codex_path() -> str | None:
+    env = os.environ.get("LGS_CODEX")
+    if env:
+        return env if os.path.exists(env) else None
+    cands = [Path.home() / ".local/bin/codex", Path("/opt/homebrew/bin/codex")]
+    cands += [Path("/usr/local/bin/codex")]
+    return shutil.which("codex") or next((str(p) for p in cands if p.exists()), None)
+
+
+def _run(cmd: list[str], timeout: float = 15) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_env(),
+                          stdin=subprocess.DEVNULL)  # fmt: skip
+
+
+def claude_status() -> dict:
+    exe = claude_path()
+    st: dict = {"installed": bool(exe), "logged_in": False, "install": INSTALL["claude"],
+                "models": CLAUDE_MODELS, "default": "sonnet"}  # fmt: skip
+    if exe:
+        try:
+            j = json.loads(_run([exe, "auth", "status"]).stdout or "{}")
+            st.update(logged_in=bool(j.get("loggedIn")), method=j.get("authMethod"),
+                      account=j.get("email"), plan=j.get("subscriptionType"))  # fmt: skip
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            st["error"] = str(e)[:200]
+    return st
+
+
+def _codex_rpc(exe: str, calls: list[tuple[str, dict]], timeout: float = 15) -> dict:
+    """Ask ``codex app-server`` (JSON-RPC over stdio) a few questions; {method: result}."""
+    hello = {"clientInfo": {"name": "langgraph-swagger", "version": "1"}}
+    msgs = [{"id": 0, "method": "initialize", "params": hello}, {"method": "initialized"}]
+    msgs += [{"id": i + 1, "method": m, "params": p} for i, (m, p) in enumerate(calls)]
+    p = subprocess.Popen(
+        [exe, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, text=True, env=_env(), start_new_session=True,
+    )  # fmt: skip
+    out: dict = {}
+    timer = threading.Timer(timeout, p.kill)
+    timer.start()
+    try:
+        for m in msgs:
+            p.stdin.write(json.dumps({"jsonrpc": "2.0", **m}) + "\n")
+        p.stdin.flush()
+        for line in p.stdout:
+            try:
+                j = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(j.get("id"), int) and 0 < j["id"] <= len(calls):
+                out[calls[j["id"] - 1][0]] = j.get("result") or {}
+                if len(out) == len(calls):
+                    break
+    except OSError:
+        pass
+    finally:
+        timer.cancel()
+        p.kill()
+        p.wait()
+    return out
+
+
+def codex_status() -> dict:
+    exe = codex_path()
+    st: dict = {"installed": bool(exe), "logged_in": False, "install": INSTALL["codex"],
+                "models": [], "default": None}  # fmt: skip
+    if not exe:
+        return st
+    try:
+        r = _run([exe, "login", "status"])
+        text = (r.stdout + r.stderr).strip()
+        chatgpt = r.returncode == 0 and "chatgpt" in text.lower()
+        st.update(logged_in=chatgpt, method="chatgpt" if chatgpt else None)
+        if r.returncode == 0 and not chatgpt and re.search(r"api key", text, re.I):
+            st["api_key"] = True  # signed in with an API key, not the ChatGPT subscription
+    except (OSError, subprocess.SubprocessError) as e:
+        st["error"] = str(e)[:200]
+        return st
+    if st["logged_in"]:
+        got = _codex_rpc(exe, [("account/read", {}), ("model/list", {})])
+        acct = (got.get("account/read") or {}).get("account") or {}
+        st.update(account=acct.get("email"), plan=acct.get("planType"))
+        for m in (got.get("model/list") or {}).get("data") or []:
+            if m.get("hidden"):
+                continue
+            mid = m.get("model") or m.get("id")
+            st["models"].append(
+                {"id": mid, "name": m.get("displayName") or mid, "desc": m.get("description") or ""}
+            )
+            if m.get("isDefault"):
+                st["default"] = st["models"][-1]["id"]
+        if not st["default"] and st["models"]:
+            st["default"] = st["models"][0]["id"]
+    return st
+
+
+STATUS = {"claude": claude_status, "codex": codex_status}
+
+
+def _env() -> dict:
+    """The engines run on the account login (Claude / ChatGPT), never on a key from the env."""
+    drop = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
+            "OPENAI_API_KEY", "CODEX_API_KEY", "VIRTUAL_ENV", "LGS_CHAT_TOKEN"}  # fmt: skip
+    return {k: v for k, v in os.environ.items() if k not in drop}
+
+
+def repo_id(path: str) -> str:
+    return hashlib.sha1(path.encode()).hexdigest()[:16]
+
+
+def _read(p: Path, default):
+    try:
+        return json.loads(p.read_text("utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write(p: Path, obj) -> None:
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=1), "utf-8")
+    os.replace(tmp, p)
+
+
+def claude_project_dir(cwd: Path) -> Path:
+    """Where Claude Code keeps the sessions of a working folder."""
+    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))
+
+
+# --------------------------------------------------------------------------- one engine
+class Engine:
+    """One long-lived ``claude -p --input-format stream-json`` process for one conversation."""
+
+    def __init__(self, chat: Chat, repo: Repo, conv: dict, model: str) -> None:
+        self.chat, self.repo, self.conv_id, self.model = chat, repo, conv["id"], model
+        self.err: list[str] = []
+        exe = claude_path()
+        if not exe:
+            raise FileNotFoundError("claude")
+        mcp = {"mcpServers": {"lgs": {"command": sys.executable, "args": [
+            "-m", "langgraph_swagger.mcp", "--root", repo.code_root, "--repo", repo.path,
+            "--app", chat.app_url, "--settings", str(repo.dir / "settings.json"),
+        ], "env": {"LGS_CHAT_TOKEN": chat.token, "PYTHONPATH": _pkg_parent()}}}}  # fmt: skip
+        cfg = repo.dir / "engine" / "mcp.json"
+        cfg.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(cfg, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # holds the app token
+        with os.fdopen(fd, "w") as fh:
+            json.dump(mcp, fh)
+        cmd = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
+               "--verbose", "--include-partial-messages", "--model", model,
+               "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config",
+               "--allowedTools", "mcp__lgs", "--permission-mode", "dontAsk",
+               "--setting-sources", "", "--disable-slash-commands",
+               "--system-prompt", SYSTEM_PROMPT]  # fmt: skip
+        cmd += (
+            ["--resume", conv["session"]]
+            if conv.get("started")
+            else ["--session-id", conv["session"]]
+        )
+        self.proc = subprocess.Popen(
+            cmd, cwd=cfg.parent, env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
+            start_new_session=True,
+        )  # fmt: skip
+        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._stderr, daemon=True).start()
+
+    @property
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def send(self, text: str) -> None:
+        msg = {"type": "user", "message": {"role": "user", "content": text}}
+        self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        self.proc.stdin.flush()
+
+    def stop(self) -> None:
+        if self.alive:
+            try:
+                os.killpg(self.proc.pid, 15)
+            except (OSError, AttributeError):  # AttributeError: no killpg on Windows
+                self.proc.terminate()
+
+    def _stderr(self) -> None:
+        for line in self.proc.stderr:
+            self.err = (self.err + [line.rstrip()])[-20:]
+
+    def _read(self) -> None:
+        for line in self.proc.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            self.chat._event(self.repo, self, ev)
+        self.proc.wait()
+        self.chat._exited(self.repo, self)
+
+
+class CodexEngine:
+    """One ``codex exec --json`` run per question (``exec resume <thread>`` after the first).
+
+    Shell, image and web tools are off and the sandbox is read-only, so the model can only
+    call the ``lgs`` MCP tools (approved up front: they are read-only or screen hints)."""
+
+    def __init__(self, chat: Chat, repo: Repo, conv: dict, model: str) -> None:
+        self.chat, self.repo, self.conv_id, self.model = chat, repo, conv["id"], model
+        self.err: list[str] = []
+        self.thread = conv["session"] if conv.get("started") else None
+        self.proc: subprocess.Popen | None = None
+        if not codex_path():
+            raise FileNotFoundError("codex")
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def command(self) -> list[str]:
+        repo = self.repo
+        args = [
+            "-m",
+            "langgraph_swagger.mcp",
+            "--root",
+            repo.code_root,
+            "--repo",
+            repo.path,
+            "--app",
+            self.chat.app_url,
+            "--settings",
+            str(repo.dir / "settings.json"),
+        ]
+        cfg = {
+            "mcp_servers.lgs.command": sys.executable,
+            "mcp_servers.lgs.args": args,
+            "mcp_servers.lgs.env": {"PYTHONPATH": _pkg_parent()},
+            "mcp_servers.lgs.env_vars": [
+                "LGS_CHAT_TOKEN"
+            ],  # passed through, not on the command line
+            "mcp_servers.lgs.default_tools_approval_mode": "approve",
+            "web_search": "disabled",
+            "developer_instructions": SYSTEM_PROMPT,
+        }
+        cmd = [codex_path(), "exec"]
+        if self.thread:
+            cmd += ["resume", self.thread]
+        cmd += ["--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
+                "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "view_image",
+                "--disable", "image_generation"]  # fmt: skip
+        if not self.thread:
+            cmd += ["-s", "read-only"]  # resume keeps the session's sandbox
+        for k, v in cfg.items():
+            cmd += ["-c", f"{k}={_toml(v)}"]
+        if self.model:
+            cmd += ["-m", self.model]
+        return [*cmd, "-"]
+
+    def send(self, text: str) -> None:
+        cwd = self.repo.dir / "engine"
+        cwd.mkdir(parents=True, exist_ok=True)
+        self.proc = subprocess.Popen(
+            self.command(), cwd=cwd, env={**_env(), "LGS_CHAT_TOKEN": self.chat.token},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", errors="replace", bufsize=1, start_new_session=True,
+        )  # fmt: skip
+        threading.Thread(target=self._read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self._stderr, args=(self.proc,), daemon=True).start()
+        self.proc.stdin.write(text)
+        self.proc.stdin.close()
+
+    def stop(self) -> None:
+        if self.alive:
+            try:
+                os.killpg(self.proc.pid, 15)
+            except (OSError, AttributeError):  # AttributeError: no killpg on Windows
+                self.proc.terminate()
+
+    def _stderr(self, p: subprocess.Popen) -> None:
+        for line in p.stderr:
+            self.err = (self.err + [line.rstrip()])[-20:]
+
+    def _read(self, p: subprocess.Popen) -> None:
+        for line in p.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            self.chat._codex_event(self.repo, self, ev)
+        p.wait()
+        self.chat._exited(self.repo, self)
+
+
+def _toml(v) -> str:
+    """A TOML value for ``codex -c key=value`` (JSON strings and arrays are valid TOML)."""
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{k} = {_toml(x)}" for k, x in v.items()) + "}"
+    return json.dumps(v, ensure_ascii=False)
+
+
+def _pkg_parent() -> str:
+    """So ``python -m langgraph_swagger.mcp`` finds this very package (a source checkout too)."""
+    return str(Path(__file__).resolve().parent.parent)
+
+
+# --------------------------------------------------------------------------- one repo
+class Repo:
+    def __init__(self, home: Path, path: str, code_root: str) -> None:
+        self.path, self.code_root = path, code_root
+        self.dir = home / "chat" / repo_id(path)
+        self.engine: Engine | None = None
+        self.live: dict | None = None  # the answer being written
+        self.live_conv: str | None = None
+        self.ver = 0
+        self.cond = threading.Condition()
+
+    @property
+    def settings(self) -> dict:
+        return _read(self.dir / "settings.json", {})
+
+    def set(self, **kw) -> dict:
+        s = {**self.settings, **kw}
+        _write(self.dir / "settings.json", s)
+        return s
+
+    @property
+    def convs(self) -> list[dict]:
+        return _read(self.dir / "convs.json", [])
+
+    def save_convs(self, convs: list[dict]) -> None:
+        _write(self.dir / "convs.json", convs[:KEEP_CONVS])
+
+    def bump(self) -> None:
+        with self.cond:
+            self.ver += 1
+            self.cond.notify_all()
+
+
+# --------------------------------------------------------------------------- all repos
+class Chat:
+    def __init__(self, home: Path, app_url: str = "") -> None:
+        self.home, self.app_url = home, app_url
+        self.token = uuid.uuid4().hex
+        self.repos: dict[str, Repo] = {}
+        self.lock = threading.RLock()
+        self._auth: dict[str, tuple[float, dict]] = {}
+        self.logins: dict[str, tuple[subprocess.Popen, list[str]]] = {}
+
+    def repo(self, path: str, code_root: str) -> Repo:
+        with self.lock:
+            r = self.repos.get(path)
+            if not r:
+                r = self.repos[path] = Repo(self.home, path, code_root)
+            r.code_root = code_root
+            return r
+
+    # ---- which provider (the user's explicit choice; None until they pick one)
+    @property
+    def provider(self) -> str | None:
+        p = _read(self.home / "chat" / "provider.json", {}).get("provider")
+        return p if p in PROVIDERS else None
+
+    def _set_provider(self, p: str | None) -> None:
+        _write(self.home / "chat" / "provider.json", {"provider": p})
+
+    def connect(self, provider: str) -> dict:
+        if provider not in PROVIDERS:
+            return {"error": "알 수 없는 provider 입니다."}
+        st = self.auth(fresh=True)[provider]
+        if not st["installed"]:
+            return {"error": f"{NAMES[provider]} CLI 가 설치돼 있지 않습니다.", "need": "install"}
+        if not st["logged_in"]:
+            return {"error": f"{NAMES[provider]} 로그인이 필요합니다.", "need": "login"}
+        if provider != self.provider:
+            self._stop_all()  # another provider: a new conversation (each keeps its history)
+        self._set_provider(provider)
+        return {"ok": True, "provider": provider}
+
+    def disconnect(self) -> dict:
+        """Forget the choice (the CLI stays logged in; logging out is the CLI's business)."""
+        self._stop_all()
+        self._set_provider(None)
+        return {"ok": True}
+
+    def _stop_all(self) -> None:
+        for r in list(self.repos.values()):
+            if r.live and r.engine:
+                self.stop(r)
+            if r.engine:
+                r.engine.stop()
+                r.engine = None
+
+    # ---- login status (each CLI's own; the app never sees a token)
+    def auth(self, fresh: bool = False) -> dict:
+        now = time.monotonic()
+        stale = [p for p in PROVIDERS
+                 if fresh or p not in self._auth or now - self._auth[p][0] >= AUTH_TTL]  # fmt: skip
+
+        def one(p: str) -> None:
+            try:
+                st = STATUS[p]()
+            except Exception as e:  # a broken CLI must not break the chat
+                st = {"installed": False, "logged_in": False, "error": str(e)[:200],
+                      "install": INSTALL[p], "models": []}  # fmt: skip
+            self._auth[p] = (time.monotonic(), st)
+
+        ts = [threading.Thread(target=one, args=(p,), daemon=True) for p in stale]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(30)
+        return {p: (self._auth.get(p) or (0, {"installed": False, "logged_in": False}))[1]
+                for p in PROVIDERS}  # fmt: skip
+
+    def login_state(self) -> dict:
+        out = {}
+        for p, (proc, lines) in self.logins.items():
+            url = next(
+                (m.group(0) for x in lines for m in [re.search(r"https://\S+", x)] if m), None
+            )
+            out[p] = {"running": proc.poll() is None, "url": url}
+        return out
+
+    def start_login(self, provider: str | None = None) -> dict:
+        provider = provider or self.provider or "claude"
+        exe = (claude_path if provider == "claude" else codex_path)()
+        if not exe:
+            return {"error": f"{NAMES.get(provider, provider)} CLI 가 설치돼 있지 않습니다."}
+        cur = self.logins.get(provider)
+        if cur and cur[0].poll() is None:
+            return {"ok": True}
+        cmd = [exe, "auth", "login", "--claudeai"] if provider == "claude" else [exe, "login"]
+        proc = subprocess.Popen(
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", env=_env(), start_new_session=True,
+        )  # fmt: skip
+        lines: list[str] = []
+        self.logins[provider] = (proc, lines)
+
+        def pump() -> None:
+            for line in proc.stdout:
+                lines.append(line.rstrip())
+                del lines[:-30]
+            proc.wait()
+            self._auth.pop(provider, None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        return {"ok": True}
+
+    # ---- conversations
+    def models(self, provider: str | None) -> list[dict]:
+        return self.auth().get(provider or "", {}).get("models") or []
+
+    def model(self, r: Repo, provider: str) -> str | None:
+        s = r.settings
+        key = "model" if provider == "claude" else f"{provider}_model"
+        st = self.auth().get(provider) or {}
+        ids = [m["id"] for m in st.get("models") or []]
+        m = s.get(key)
+        return m if m and (not ids or m in ids) else st.get("default")
+
+    def set_model(self, r: Repo, model: str) -> dict:
+        p = self.provider
+        if not p or model not in [m["id"] for m in self.models(p)]:
+            return {"error": "이 provider 의 모델이 아닙니다."}
+        return r.set(**{"model" if p == "claude" else f"{p}_model": model})
+
+    def state(self, r: Repo, conv_id: str | None) -> dict:
+        p = self.provider
+        convs = [c for c in r.convs if c.get("provider", "claude") == p]
+        conv = next((c for c in convs if c["id"] == conv_id), None)
+        if conv and r.live and r.live_conv == conv["id"]:
+            conv = {**conv, "messages": conv["messages"][:-1] + [r.live]}
+        auth = self.auth()
+        return {
+            "provider": p,
+            "providers": auth,
+            "auth": auth.get(p) or {},
+            "login": self.login_state(),
+            "settings": {**r.settings, "model": self.model(r, p) if p else None},
+            "convs": [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in convs],
+            "conv": conv,
+            "busy": bool(r.live),
+            "ver": r.ver,
+        }
+
+    def send(self, r: Repo, conv_id: str | None, text: str, screen: dict, shown: dict) -> dict:
+        text = text.strip()
+        if not text:
+            return {"error": "질문이 비어 있습니다."}
+        if r.live:
+            return {"error": "답을 쓰는 중입니다. 멈춘 뒤 다시 보내세요."}
+        p = self.provider
+        if not p:
+            return {"error": "먼저 답할 AI 를 선택해 연결하세요.", "need": "provider"}
+        st = self.auth()[p]
+        if not st["installed"]:
+            return {"error": f"{NAMES[p]} CLI 가 설치돼 있지 않습니다.", "need": "install"}
+        if not st["logged_in"]:
+            st = self.auth(fresh=True)[p]
+            if not st["logged_in"]:
+                return {"error": f"{NAMES[p]} 로그인이 필요합니다.", "need": "login"}
+        model = self.model(r, p)
+        now = time.strftime("%Y-%m-%dT%H:%M:%S")
+        with self.lock:
+            convs = r.convs
+            conv = next(
+                (c for c in convs if c["id"] == conv_id and c.get("provider", "claude") == p), None
+            )
+            if not conv:
+                conv = {"id": uuid.uuid4().hex[:12], "session": str(uuid.uuid4()),
+                        "title": text[:60], "created": now, "messages": [],
+                        "provider": p}  # fmt: skip
+                convs.insert(0, conv)
+            convs.remove(conv)
+            convs.insert(0, conv)
+            conv["updated"] = now
+            conv["messages"].append({"role": "user", "text": text, "shown": shown, "at": now})
+            mname = next((m["name"] for m in st.get("models") or [] if m["id"] == model), model)
+            live = {"role": "assistant", "text": "", "steps": [], "actions": [], "status": "run",
+                    "model": model, "model_name": mname, "provider": p, "at": now}  # fmt: skip
+            conv["messages"].append(live)
+            r.save_convs(convs)
+            e = r.engine
+            if e and (p == "codex" or not e.alive or e.conv_id != conv["id"] or e.model != model
+                      or not isinstance(e, Engine)):  # fmt: skip
+                e.stop()
+                e = None
+            try:
+                e = e or (Engine if p == "claude" else CodexEngine)(self, r, conv, model)
+            except OSError as ex:
+                conv["messages"][-1] = {
+                    **live,
+                    "status": "error",
+                    "error": f"엔진을 시작하지 못했습니다: {ex}",
+                }
+                r.save_convs(convs)
+                return {"error": str(ex)}
+            r.engine, r.live, r.live_conv = e, live, conv["id"]
+            prompt = (
+                "<screen>\n" + json.dumps(screen, ensure_ascii=False) + "\n</screen>\n\n" + text
+            )
+            try:
+                e.send(prompt)
+            except OSError as ex:
+                self._finish(r, "error", f"엔진에 보내지 못했습니다: {ex}")
+        r.bump()
+        return {"ok": True, "conv": conv["id"]}
+
+    def stop(self, r: Repo) -> dict:
+        if r.live and r.engine:
+            r.engine.stop()  # resumed from the session on the next question
+            self._finish(r, "stopped")
+        return {"ok": True}
+
+    def screen(self, path: str, token: str, action: dict) -> dict:
+        if token != self.token:
+            return {"error": "bad token"}
+        r = self.repos.get(path)
+        if not r or not r.live:
+            return {"error": "No answer is being written; nothing to show."}
+        with self.lock:
+            r.live["actions"].append({**action, "seq": len(r.live["actions"]) + 1})
+        r.bump()
+        return {"ok": True}
+
+    def wait(self, r: Repo, ver: int) -> None:
+        with r.cond:
+            r.cond.wait_for(lambda: r.ver != ver, timeout=POLL_WAIT)
+
+    def forget(self, path: str) -> None:
+        """A repo removed from the recent list loses its chats and engine sessions too."""
+        r = self.repos.pop(path, None)
+        if r and r.engine:
+            r.engine.stop()
+        d = self.home / "chat" / repo_id(path)
+        _forget_codex([c for c in _read(d / "convs.json", []) if c.get("provider") == "codex"])
+        shutil.rmtree(claude_project_dir(d / "engine"), ignore_errors=True)
+        shutil.rmtree(d, ignore_errors=True)
+
+    def delete_conv(self, r: Repo, conv_id: str) -> dict:
+        with self.lock:
+            if r.live_conv == conv_id:
+                self.stop(r)
+            convs = r.convs
+            gone = next((c for c in convs if c["id"] == conv_id), None)
+            r.save_convs([c for c in convs if c["id"] != conv_id])
+            if gone and gone.get("provider") == "codex":
+                _forget_codex([gone])
+            elif gone:
+                (claude_project_dir(r.dir / "engine") / f"{gone['session']}.jsonl").unlink(
+                    missing_ok=True
+                )
+        return {"ok": True}
+
+    # ---- engine output
+    def _event(self, r: Repo, e: Engine, ev: dict) -> None:
+        live = r.live
+        if not live or r.engine is not e:
+            return
+        t = ev.get("type")
+        with self.lock:
+            if t == "stream_event":
+                x = ev.get("event") or {}
+                if (
+                    x.get("type") == "message_start"
+                    and live["text"]
+                    and not live["text"].endswith("\n\n")
+                ):
+                    live["_gap"] = True
+                elif (
+                    x.get("type") == "content_block_start"
+                    and (x.get("content_block") or {}).get("type") == "tool_use"
+                ):
+                    b = x["content_block"]
+                    live["steps"].append(
+                        {
+                            "id": b.get("id"),
+                            "name": _short(b.get("name")),
+                            "input": {},
+                            "status": "run",
+                        }
+                    )
+                elif (
+                    x.get("type") == "content_block_delta"
+                    and (x.get("delta") or {}).get("type") == "text_delta"
+                ):
+                    if live.pop("_gap", False):
+                        live["text"] += "\n\n"
+                    live["text"] += x["delta"].get("text", "")
+                    live["_delta"] = True
+                else:
+                    return
+            elif t == "assistant":
+                for b in (ev.get("message") or {}).get("content") or []:
+                    if b.get("type") == "tool_use":
+                        s = next((s for s in live["steps"] if s["id"] == b.get("id")), None)
+                        if not s:
+                            s = {"id": b.get("id"), "name": _short(b.get("name")), "status": "run"}
+                            live["steps"].append(s)
+                        s["input"] = b.get("input") or {}
+                    elif b.get("type") == "text" and not live.get("_delta"):
+                        live["text"] += ("\n\n" if live["text"] else "") + b.get("text", "")
+            elif t == "user":
+                for b in (ev.get("message") or {}).get("content") or []:
+                    if isinstance(b, dict) and b.get("type") == "tool_result":
+                        s = next(
+                            (s for s in live["steps"] if s["id"] == b.get("tool_use_id")), None
+                        )
+                        if s:
+                            s["status"] = "err" if b.get("is_error") else "ok"
+            elif t == "result":
+                live["cost"] = ev.get("total_cost_usd")
+                live["ms"] = ev.get("duration_ms")
+                bad = ev.get("is_error") or ev.get("subtype") != "success"
+                self._finish(r, "error" if bad else "done", _why(ev) if bad else None)
+                return
+            elif t == "system" and ev.get("subtype") == "init":
+                lgs = next((m for m in ev.get("mcp_servers") or [] if m.get("name") == "lgs"), None)
+                live["_init"] = True
+                if lgs and lgs.get("status") not in ("connected", None):
+                    live["warn"] = "지도 도구(MCP)에 연결하지 못했습니다. 지도 없이 답할 수 있습니다."
+                return
+            else:
+                return
+        r.bump()
+
+    def _codex_event(self, r: Repo, e: CodexEngine, ev: dict) -> None:
+        live = r.live
+        if not live or r.engine is not e:
+            return
+        t, item = ev.get("type"), ev.get("item") or {}
+        with self.lock:
+            if t == "thread.started":
+                live["_thread"] = ev.get("thread_id")
+            elif t in ("item.started", "item.updated", "item.completed") and item.get("type") in (
+                "mcp_tool_call", "command_execution", "web_search",
+            ):  # fmt: skip
+                s = next((s for s in live["steps"] if s["id"] == item.get("id")), None)
+                if not s:
+                    name = item.get("tool") or item.get("type")
+                    s = {"id": item.get("id"), "name": name, "input": item.get("arguments") or {},
+                         "status": "run"}  # fmt: skip
+                    live["steps"].append(s)
+                if t == "item.completed":
+                    bad = item.get("status") == "failed" or item.get("error")
+                    s["status"] = "err" if bad else "ok"
+            elif t == "item.completed" and item.get("type") == "agent_message":
+                live["text"] += ("\n\n" if live["text"] else "") + (item.get("text") or "")
+            elif t == "turn.completed":
+                live["usage"] = ev.get("usage")
+                self._finish(r, "done")
+                return
+            elif t in ("turn.failed", "error"):
+                msg = (ev.get("error") or {}).get("message") or ev.get("message") or "error"
+                if t == "error" and re.search(r"reconnect|retry", str(msg), re.I):
+                    return  # transient: codex retries by itself
+                self._finish(r, "error", _why({"result": msg}))
+                return
+            else:
+                return
+        r.bump()
+
+    def _exited(self, r: Repo, e) -> None:
+        if r.engine is e and r.live:
+            tail = " / ".join(x for x in e.err if x.strip())[-400:]
+            logged_out = re.search(r"log ?in|auth|credential|401", tail, re.I)
+            p = "codex" if isinstance(e, CodexEngine) else "claude"
+            if logged_out:
+                self._auth.pop(p, None)
+            msg = (
+                f"{NAMES[p]} 로그인이 풀렸습니다."
+                if logged_out
+                else f"엔진이 멈췄습니다 ({e.proc.returncode}). {tail}"
+            )
+            self._finish(r, "error", msg)
+
+    def _finish(self, r: Repo, status: str, error: str | None = None) -> None:
+        with self.lock:
+            live, conv_id = r.live, r.live_conv
+            if not live:
+                return
+            live.pop("_delta", None)
+            live.pop("_gap", None)
+            began = live.pop("_init", False)
+            thread = live.pop("_thread", None)  # codex: the session id is known only now
+            live["status"] = status
+            for s in live["steps"]:
+                if s["status"] == "run":
+                    s["status"] = "stopped" if status == "stopped" else "err"
+            if error:
+                live["error"] = error
+            convs = r.convs
+            conv = next((c for c in convs if c["id"] == conv_id), None)
+            if conv:
+                if thread:
+                    conv.update(session=thread, started=True)
+                elif status == "done" or began:
+                    conv["started"] = True  # the session exists now: resume it next time
+                if error and "No conversation found" in error:
+                    conv.update(session=str(uuid.uuid4()), started=False)  # its file is gone
+                conv["messages"][-1] = live
+                r.save_convs(convs)
+            r.live = r.live_conv = None
+        r.bump()
+
+
+def _forget_codex(convs: list[dict]) -> None:
+    """Delete these conversations' Codex sessions (``codex delete``), in the background."""
+    exe = codex_path()
+    ids = [c["session"] for c in convs if c.get("started") and c.get("session")]
+    if not exe or not ids:
+        return
+
+    def run() -> None:
+        for i in ids:
+            try:
+                _run([exe, "delete", i], timeout=20)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _short(name: str | None) -> str:
+    return (name or "").removeprefix("mcp__lgs__")
+
+
+def _why(ev: dict) -> str:
+    text = str(ev.get("result") or ev.get("subtype") or "error")
+    if re.search(r"credit|usage limit|rate limit|quota", text, re.I):
+        return "이번 달 Agent SDK 크레딧(또는 사용 한도)을 다 썼습니다. " + text[:200]
+    return text[:300]

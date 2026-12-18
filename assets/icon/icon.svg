@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- LangGraph Swagger app icon (master), made for a white UI.
+       Streams of light drift in and converge on one point, and one path leaves it:
+       an agent's flow made visible, the same motif as the app's entry screen. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2=".3" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E9F0FB"/>
+    </linearGradient>
+    <radialGradient id="wash" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#5B9CFF" stop-opacity=".22"/>
+      <stop offset=".55" stop-color="#34D3BE" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#34D3BE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="s1" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#2557D6" stop-opacity="0"/><stop offset=".55" stop-color="#2557D6" stop-opacity=".7"/><stop offset="1" stop-color="#2557D6"/>
+    </linearGradient>
+    <linearGradient id="s2" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#2F6BEA" stop-opacity="0"/><stop offset=".55" stop-color="#2F6BEA" stop-opacity=".7"/><stop offset="1" stop-color="#2F6BEA"/>
+    </linearGradient>
+    <linearGradient id="s3" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#2F80FF" stop-opacity="0"/><stop offset=".55" stop-color="#2F80FF" stop-opacity=".7"/><stop offset="1" stop-color="#2F80FF"/>
+    </linearGradient>
+    <linearGradient id="s4" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#1F9FCB" stop-opacity="0"/><stop offset=".55" stop-color="#1F9FCB" stop-opacity=".7"/><stop offset="1" stop-color="#1F9FCB"/>
+    </linearGradient>
+    <linearGradient id="s5" gradientUnits="userSpaceOnUse" x1="190" y1="0" x2="560" y2="0">
+      <stop offset="0" stop-color="#18B3B0" stop-opacity="0"/><stop offset=".55" stop-color="#18B3B0" stop-opacity=".7"/><stop offset="1" stop-color="#18B3B0"/>
+    </linearGradient>
+    <linearGradient id="out" gradientUnits="userSpaceOnUse" x1="560" y1="0" x2="812" y2="0">
+      <stop offset="0" stop-color="#2557D6"/><stop offset="1" stop-color="#18B3B0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#C9D6EC"/>
+    </linearGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#1B2A55" flood-opacity=".22"/>
+    </filter>
+    <clipPath id="sq"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)" filter="url(#drop)"/>
+  <g clip-path="url(#sq)">
+    <circle cx="560" cy="512" r="380" fill="url(#wash)"/>
+    <!-- faint field lines -->
+    <g fill="none" stroke="#2557D6" stroke-opacity=".06" stroke-width="5">
+      <path d="M100 170C330 170 450 380 560 512"/>
+      <path d="M100 854C330 854 450 644 560 512"/>
+      <path d="M100 330C340 320 450 440 560 512"/>
+      <path d="M100 694C340 704 450 584 560 512"/>
+    </g>
+  </g>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+
+  <!-- many streams drift in from the left and converge on one point; one path leaves it -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M214 268C380 268 470 420 560 512" stroke="url(#s1)" stroke-width="30"/>
+    <path d="M196 390C360 390 450 470 560 512" stroke="url(#s2)" stroke-width="34"/>
+    <path d="M190 512C360 512 450 512 560 512" stroke="url(#s3)" stroke-width="36"/>
+    <path d="M196 634C360 634 450 554 560 512" stroke="url(#s4)" stroke-width="34"/>
+    <path d="M214 756C380 756 470 604 560 512" stroke="url(#s5)" stroke-width="30"/>
+    <path d="M560 512H812" stroke="url(#out)" stroke-width="44"/>
+  </g>
+  <circle cx="560" cy="512" r="92" fill="#2557D6" fill-opacity=".10"/>
+  <circle cx="560" cy="512" r="62" fill="#2557D6"/>
+  <circle cx="560" cy="512" r="24" fill="#FFFFFF"/>
+</svg>

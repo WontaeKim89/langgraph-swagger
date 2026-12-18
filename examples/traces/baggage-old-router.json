@@ -1,0 +1,1222 @@
+{
+ "id": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+ "projectId": "cm3x8k-demo",
+ "name": "LangGraph",
+ "timestamp": "2026-12-09T00:12:45.310Z",
+ "environment": "production",
+ "tags": [
+  "travel-assistant"
+ ],
+ "userId": "u-12d7",
+ "sessionId": "s-baggage-old-router",
+ "release": null,
+ "version": null,
+ "public": false,
+ "bookmarked": false,
+ "input": {
+  "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+ },
+ "output": {
+  "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+  "messages": [
+   {
+    "type": "ai",
+    "content": "",
+    "id": "lc_run--01a273f8-73f2-773e-a82a-53b2a7aa6e28-0"
+   },
+   {
+    "type": "ai",
+    "content": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요.",
+    "id": "05f2a672-34a5-452d-9cb0-c5200c726a85"
+   }
+  ],
+  "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+  "route": "agent",
+  "selected_agent": "baggage_agent",
+  "agent_answer": "baggage",
+  "dialogue": {},
+  "final_answer": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요.",
+  "audit_log": [],
+  "never_used_field": 0
+ },
+ "metadata": {
+  "source": "demo_agent",
+  "scenario": "baggage-old-router"
+ },
+ "latency": 3.644,
+ "totalCost": 0,
+ "htmlPath": "/project/cm3x8k-demo/traces/2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+ "observations": [
+  {
+   "id": "6910a16d4e42a47c",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-09T00:12:45.310Z",
+   "endTime": "2026-12-09T00:12:48.954Z",
+   "parentObservationId": null,
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+   },
+   "output": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "",
+      "id": "lc_run--01a273f8-73f2-773e-a82a-53b2a7aa6e28-0"
+     },
+     {
+      "type": "ai",
+      "content": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요.",
+      "id": "05f2a672-34a5-452d-9cb0-c5200c726a85"
+     }
+    ],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": "agent",
+    "selected_agent": "baggage_agent",
+    "agent_answer": "baggage",
+    "dialogue": {},
+    "final_answer": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요.",
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "0647ab82a503eced",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "guardrail",
+   "startTime": "2026-12-09T00:12:45.314Z",
+   "endTime": "2026-12-09T00:12:45.344Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "route": null,
+    "dialogue": {},
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "guardrail",
+    "langgraph_triggers": [
+     "branch:to:guardrail"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "guardrail"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:728aa139-bc86-08b3-4f30-25028bfc9708"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "7aa02ce0d738f913",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-09T00:12:45.318Z",
+   "endTime": "2026-12-09T00:12:45.338Z",
+   "parentObservationId": "0647ab82a503eced",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "route": null,
+    "dialogue": {},
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "guardrail",
+    "langgraph_triggers": [
+     "branch:to:guardrail"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "guardrail"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:728aa139-bc86-08b3-4f30-25028bfc9708"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "ee49d99a25b581ca",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "classify",
+   "startTime": "2026-12-09T00:12:45.322Z",
+   "endTime": "2026-12-09T00:12:45.332Z",
+   "parentObservationId": "7aa02ce0d738f913",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "route": null
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "classify",
+    "langgraph_triggers": [
+     "branch:to:classify"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "classify"
+    ],
+    "langgraph_checkpoint_ns": "guardrail:728aa139-bc86-08b3-4f30-25028bfc9708|classify:10117cb7-3e33-8def-e612-c8bcf9364f6d"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "dc5deaee032766b0",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "rewrite",
+   "startTime": "2026-12-09T00:12:45.344Z",
+   "endTime": "2026-12-09T00:12:45.354Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": null,
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "rewrite",
+    "langgraph_triggers": [
+     "branch:to:rewrite"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "rewrite"
+    ],
+    "langgraph_checkpoint_ns": "rewrite:65765a61-27de-374c-8aec-b575b4102f73"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "f4371301e28e49b3",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "policy_router",
+   "startTime": "2026-12-09T00:12:45.354Z",
+   "endTime": "2026-12-09T00:12:46.248Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": null,
+    "selected_agent": null,
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "selected_agent": "baggage_agent",
+    "route": "agent"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "policy_router",
+    "langgraph_triggers": [
+     "branch:to:policy_router"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "policy_router"
+    ],
+    "langgraph_checkpoint_ns": "policy_router:1ccb0eb1-08d0-ff0e-bd73-e0f113efa753"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "985fb3637de3018d",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-09T00:12:45.358Z",
+   "endTime": "2026-12-09T00:12:46.242Z",
+   "parentObservationId": "f4371301e28e49b3",
+   "input": [
+    {
+     "role": "user",
+     "content": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "baggage_agent"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 3,
+    "langgraph_node": "policy_router",
+    "langgraph_triggers": [
+     "branch:to:policy_router"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "policy_router"
+    ],
+    "langgraph_checkpoint_ns": "policy_router:1ccb0eb1-08d0-ff0e-bd73-e0f113efa753",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1-mini",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 702,
+    "output": 22,
+    "total": 724,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 702,
+    "output": 22,
+    "total": 724
+   }
+  },
+  {
+   "id": "ad9aca99c5caad31",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "dispatch",
+   "startTime": "2026-12-09T00:12:46.248Z",
+   "endTime": "2026-12-09T00:12:47.590Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": "agent",
+    "selected_agent": "baggage_agent",
+    "agent_answer": null,
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "agent_answer": "baggage",
+    "selected_agent": "baggage_agent"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "c53c121c40f505da",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "baggage_agent",
+   "startTime": "2026-12-09T00:12:46.252Z",
+   "endTime": "2026-12-09T00:12:47.584Z",
+   "parentObservationId": "ad9aca99c5caad31",
+   "input": {
+    "args": {
+     "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    },
+    "state": {
+     "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+     "messages": [],
+     "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+     "route": "agent",
+     "selected_agent": "baggage_agent",
+     "agent_answer": null,
+     "clarification": null,
+     "dialogue": {},
+     "final_answer": null,
+     "audit_log": [],
+     "never_used_field": 0
+    }
+   },
+   "output": {
+    "answer": "baggage"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "45e881d16b8626b7",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "LangGraph",
+   "startTime": "2026-12-09T00:12:46.256Z",
+   "endTime": "2026-12-09T00:12:47.578Z",
+   "parentObservationId": "c53c121c40f505da",
+   "input": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+   },
+   "output": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "tool_result": {
+     "fare_class": "economy",
+     "allowance_kg": 23,
+     "over_fee_per_kg": 10000
+    },
+    "answer": "baggage",
+    "retries": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 4,
+    "langgraph_node": "dispatch",
+    "langgraph_triggers": [
+     "branch:to:dispatch"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "dispatch"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "a6e3f52fa8131696",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "plan",
+   "startTime": "2026-12-09T00:12:46.260Z",
+   "endTime": "2026-12-09T00:12:46.634Z",
+   "parentObservationId": "45e881d16b8626b7",
+   "input": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "tool_result": null,
+    "answer": "",
+    "retries": 0
+   },
+   "output": {
+    "retries": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 1,
+    "langgraph_node": "plan",
+    "langgraph_triggers": [
+     "branch:to:plan"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "plan"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|plan:3dafa238-c4cd-1ec7-23dc-0b409bbb4fed"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "5d061b59e5c489ed",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-09T00:12:46.264Z",
+   "endTime": "2026-12-09T00:12:46.628Z",
+   "parentObservationId": "a6e3f52fa8131696",
+   "input": [
+    {
+     "role": "user",
+     "content": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "",
+    "tool_calls": [
+     {
+      "name": "get_baggage_rules",
+      "args": {
+       "fare_class": "economy"
+      },
+      "id": "call_0get"
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 1,
+    "langgraph_node": "plan",
+    "langgraph_triggers": [
+     "branch:to:plan"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "plan"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|plan:3dafa238-c4cd-1ec7-23dc-0b409bbb4fed",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1-mini",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 498,
+    "output": 21,
+    "total": 519,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 498,
+    "output": 21,
+    "total": 519
+   }
+  },
+  {
+   "id": "ead656d5d4806f61",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "call_tool",
+   "startTime": "2026-12-09T00:12:46.634Z",
+   "endTime": "2026-12-09T00:12:47.018Z",
+   "parentObservationId": "45e881d16b8626b7",
+   "input": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "tool_result": null,
+    "answer": "",
+    "retries": 0
+   },
+   "output": {
+    "tool_result": {
+     "fare_class": "economy",
+     "allowance_kg": 23,
+     "over_fee_per_kg": 10000
+    },
+    "retries": 1
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|call_tool:63e3bd47-69c8-9bd5-0082-d3d370eb35f4"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "08ed4ee97c5bf54b",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "TOOL",
+   "name": "get_baggage_rules",
+   "startTime": "2026-12-09T00:12:46.638Z",
+   "endTime": "2026-12-09T00:12:47.002Z",
+   "parentObservationId": "ead656d5d4806f61",
+   "input": {
+    "fare_class": "economy"
+   },
+   "output": {
+    "fare_class": "economy",
+    "allowance_kg": 23,
+    "over_fee_per_kg": 10000
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|call_tool:63e3bd47-69c8-9bd5-0082-d3d370eb35f4"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "a3d13beb4cbd3482",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "POST /api/baggage",
+   "startTime": "2026-12-09T00:12:46.642Z",
+   "endTime": "2026-12-09T00:12:46.952Z",
+   "parentObservationId": "08ed4ee97c5bf54b",
+   "input": {
+    "fare_class": "economy"
+   },
+   "output": {
+    "fare_class": "economy",
+    "allowance_kg": 23,
+    "over_fee_per_kg": 10000
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|call_tool:63e3bd47-69c8-9bd5-0082-d3d370eb35f4",
+    "http.method": "POST",
+    "http.url": "https://backend.example.com/api/baggage",
+    "http.status_code": 200
+   }
+  },
+  {
+   "id": "07d872d99575b366",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "_after_tool",
+   "startTime": "2026-12-09T00:12:47.002Z",
+   "endTime": "2026-12-09T00:12:47.012Z",
+   "parentObservationId": "ead656d5d4806f61",
+   "input": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "tool_result": {
+     "fare_class": "economy",
+     "allowance_kg": 23,
+     "over_fee_per_kg": 10000
+    },
+    "answer": "",
+    "retries": 1
+   },
+   "output": "done",
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 2,
+    "langgraph_node": "call_tool",
+    "langgraph_triggers": [
+     "branch:to:call_tool"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "call_tool"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|call_tool:63e3bd47-69c8-9bd5-0082-d3d370eb35f4"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "4934e31e25923908",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "respond",
+   "startTime": "2026-12-09T00:12:47.018Z",
+   "endTime": "2026-12-09T00:12:47.572Z",
+   "parentObservationId": "45e881d16b8626b7",
+   "input": {
+    "query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "tool_result": {
+     "fare_class": "economy",
+     "allowance_kg": 23,
+     "over_fee_per_kg": 10000
+    },
+    "answer": "",
+    "retries": 1
+   },
+   "output": {
+    "answer": "baggage",
+    "retries": 0
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|respond:2eea22f4-ca4e-5ab3-0e4c-595e325d9738"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "5d1149766afa949a",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "RunnableSequence",
+   "startTime": "2026-12-09T00:12:47.022Z",
+   "endTime": "2026-12-09T00:12:47.566Z",
+   "parentObservationId": "4934e31e25923908",
+   "input": [
+    {
+     "type": "human",
+     "content": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    }
+   ],
+   "output": {
+    "allowance_kg": 23,
+    "over_fee_per_kg": 10000
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|respond:2eea22f4-ca4e-5ab3-0e4c-595e325d9738"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "0fb7ded35db6a384",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-09T00:12:47.026Z",
+   "endTime": "2026-12-09T00:12:47.550Z",
+   "parentObservationId": "5d1149766afa949a",
+   "input": [
+    {
+     "role": "user",
+     "content": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "{\"allowance_kg\": 23, \"over_fee_per_kg\": 10000}"
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 3,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|respond:2eea22f4-ca4e-5ab3-0e4c-595e325d9738",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1-mini",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 640,
+    "output": 30,
+    "total": 670,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 640,
+    "output": 30,
+    "total": 670
+   }
+  },
+  {
+   "id": "498a2d69cb00445e",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "parse_structured",
+   "startTime": "2026-12-09T00:12:47.550Z",
+   "endTime": "2026-12-09T00:12:47.560Z",
+   "parentObservationId": "5d1149766afa949a",
+   "input": {
+    "type": "ai",
+    "content": "{\"allowance_kg\": 23, \"over_fee_per_kg\": 10000}",
+    "id": "lc_run--01a273f8-73f1-747a-92c6-3ef0bb0ccd1f-0"
+   },
+   "output": {
+    "allowance_kg": 23,
+    "over_fee_per_kg": 10000
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 3,
+    "langgraph_node": "respond",
+    "langgraph_triggers": [
+     "branch:to:respond"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "respond"
+    ],
+    "langgraph_checkpoint_ns": "dispatch:d833cfa8-8e31-ee0b-1adc-d3636f3c2d03|respond:2eea22f4-ca4e-5ab3-0e4c-595e325d9738"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "bdb4aefa0c5be0ab",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "supervisor",
+   "startTime": "2026-12-09T00:12:47.590Z",
+   "endTime": "2026-12-09T00:12:48.224Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": "agent",
+    "selected_agent": "baggage_agent",
+    "agent_answer": "baggage",
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": null,
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "final_answer": "",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "",
+      "id": "lc_run--01a273f8-73f2-773e-a82a-53b2a7aa6e28-0"
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 5,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:299ed1ea-0ad0-17bd-d43a-ea06c27aa4c8"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "a1e0109f1c7d1016",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-09T00:12:47.594Z",
+   "endTime": "2026-12-09T00:12:48.208Z",
+   "parentObservationId": "bdb4aefa0c5be0ab",
+   "input": [
+    {
+     "role": "system",
+     "content": "You are the supervisor. Pick exactly one specialist tool for the question, or answer directly when no specialist applies. Never call more than one tool per turn."
+    },
+    {
+     "role": "user",
+     "content": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": ""
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 5,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:299ed1ea-0ad0-17bd-d43a-ea06c27aa4c8",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 905,
+    "output": 3,
+    "total": 908,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 905,
+    "output": 3,
+    "total": 908
+   }
+  },
+  {
+   "id": "67c3105c04b4125c",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "route_after_supervisor",
+   "startTime": "2026-12-09T00:12:48.208Z",
+   "endTime": "2026-12-09T00:12:48.218Z",
+   "parentObservationId": "bdb4aefa0c5be0ab",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [
+     {
+      "content": "",
+      "additional_kwargs": {},
+      "response_metadata": {
+       "model_name": "gpt-4.1",
+       "latency": 0.61
+      },
+      "type": "ai",
+      "name": null,
+      "id": "lc_run--01a273f8-73f2-773e-a82a-53b2a7aa6e28-0"
+     }
+    ],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": "agent",
+    "selected_agent": "baggage_agent",
+    "agent_answer": "baggage",
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": "",
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": "dispatch",
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 5,
+    "langgraph_node": "supervisor",
+    "langgraph_triggers": [
+     "branch:to:supervisor"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "supervisor"
+    ],
+    "langgraph_checkpoint_ns": "supervisor:299ed1ea-0ad0-17bd-d43a-ea06c27aa4c8"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "a7d5e645998a487e",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "SPAN",
+   "name": "finalize",
+   "startTime": "2026-12-09T00:12:48.224Z",
+   "endTime": "2026-12-09T00:12:48.948Z",
+   "parentObservationId": "6910a16d4e42a47c",
+   "input": {
+    "user_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "messages": [
+     {
+      "content": "",
+      "additional_kwargs": {},
+      "response_metadata": {
+       "model_name": "gpt-4.1",
+       "latency": 0.61
+      },
+      "type": "ai",
+      "name": null,
+      "id": "lc_run--01a273f8-73f2-773e-a82a-53b2a7aa6e28-0"
+     }
+    ],
+    "rewritten_query": "제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?",
+    "route": "agent",
+    "selected_agent": "baggage_agent",
+    "agent_answer": "baggage",
+    "clarification": null,
+    "dialogue": {},
+    "final_answer": "",
+    "audit_log": [],
+    "never_used_field": 0
+   },
+   "output": {
+    "final_answer": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요.",
+    "messages": [
+     {
+      "type": "ai",
+      "content": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요."
+     }
+    ]
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langgraph",
+    "langgraph_step": 6,
+    "langgraph_node": "finalize",
+    "langgraph_triggers": [
+     "branch:to:finalize"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "finalize"
+    ],
+    "langgraph_checkpoint_ns": "finalize:d4b4c31b-b529-d903-952f-dc5d0fbdbbd7"
+   },
+   "level": "DEFAULT",
+   "statusMessage": null
+  },
+  {
+   "id": "fa84f0fd8e32ff69",
+   "traceId": "2b81e4d0c7f3a95e1d6b8c2f4a0e9d37",
+   "type": "GENERATION",
+   "name": "ChatOpenAI",
+   "startTime": "2026-12-09T00:12:48.228Z",
+   "endTime": "2026-12-09T00:12:48.942Z",
+   "parentObservationId": "a7d5e645998a487e",
+   "input": [
+    {
+     "role": "user",
+     "content": "Answer '제주 갈 때 수하물 23kg 넘으면 얼마 더 내요?' using only these facts:\nbaggage"
+    }
+   ],
+   "output": {
+    "role": "assistant",
+    "content": "일반석은 23kg까지 무료이고, 넘으면 1kg에 10,000원이 더 붙어요."
+   },
+   "metadata": {
+    "langfuse_user_id": "u-12d7",
+    "langfuse_session_id": "s-baggage-old-router",
+    "thread_id": "baggage-old-router",
+    "ls_integration": "langchain_chat_model",
+    "langgraph_step": 6,
+    "langgraph_node": "finalize",
+    "langgraph_triggers": [
+     "branch:to:finalize"
+    ],
+    "langgraph_path": [
+     "__pregel_pull",
+     "finalize"
+    ],
+    "langgraph_checkpoint_ns": "finalize:d4b4c31b-b529-d903-952f-dc5d0fbdbbd7",
+    "ls_provider": "scripted",
+    "ls_model_type": "chat",
+    "ls_model_name": "gpt-4.1",
+    "lc_versions": {
+     "langchain-core": "1.7.6"
+    }
+   },
+   "level": "DEFAULT",
+   "statusMessage": null,
+   "model": "gpt-4.1",
+   "modelParameters": {
+    "temperature": 0
+   },
+   "usage": {
+    "input": 1131,
+    "output": 58,
+    "total": 1189,
+    "unit": "TOKENS"
+   },
+   "usageDetails": {
+    "input": 1131,
+    "output": 58,
+    "total": 1189
+   }
+  }
+ ],
+ "scores": []
+}

@@ -1,0 +1,30 @@
+services:
+  agent:
+    build: .
+    ports: ["8000:8000"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://travel:${POSTGRES_PASSWORD}@postgres:5432/travel
+      REDIS_HOST: redis
+      LLM_GATEWAY_URL: http://litellm:4000
+    depends_on: [postgres, redis, litellm]
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: travel
+      POSTGRES_USER: travel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["pg:/var/lib/postgresql/data"]
+  redis:
+    image: redis:7-alpine
+  litellm:
+    image: ghcr.io/berriai/litellm:main-v1.55.0
+    command: ["--config", "/app/litellm.yaml"]
+    volumes: ["./litellm.yaml:/app/litellm.yaml"]
+    environment:
+      AZURE_API_KEY: ${AZURE_OPENAI_API_KEY}
+  langfuse:
+    image: langfuse/langfuse:2
+    ports: ["3000:3000"]
+volumes:
+  pg: {}

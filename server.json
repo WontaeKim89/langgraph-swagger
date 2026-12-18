@@ -1,0 +1,23 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.WontaeKim89/langgraph-swagger",
+  "title": "langgraph-swagger",
+  "description": "Read-only map of a LangGraph agent: nodes, state, LLM/tool calls, versions. No LLM.",
+  "repository": {
+    "url": "https://github.com/WontaeKim89/langgraph-swagger",
+    "source": "github"
+  },
+  "websiteUrl": "https://github.com/WontaeKim89/langgraph-swagger",
+  "version": "1.33.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "langgraph-swagger",
+      "version": "1.33.0",
+      "runtimeHint": "uvx",
+      "transport": { "type": "stdio" },
+      "packageArguments": [{ "type": "positional", "value": "mcp" }]
+    }
+  ]
+}

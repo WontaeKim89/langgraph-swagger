@@ -1,0 +1,1016 @@
+# LangGraph Swagger guide
+
+The full reference behind the [README](README.md): install options, the app, the page, the command line, `/agent-docs`, coding agents, how it works, and troubleshooting.
+
+See your whole LangGraph agent on one page: every node, the state fields it reads and writes, every LLM, tool and HTTP call it makes (with the call chain down to the line), the sub-graphs it runs from inside other nodes, and a report of what the map could not see. It reads your code and the live graph objects. It never calls an LLM.
+
+The same map is available as markdown from the command line, so a coding agent (Claude Code, Cursor, Codex, ...) understands the graph exactly as well as you do while looking at the page.
+
+## Contents
+
+- [Why](#why)
+- [Requirements](#requirements)
+- [Install](#install)
+- [The app](#the-app)
+  - [Notification center](#notification-center)
+  - [Map the remote branch (새로고침)](#map-the-remote-branch-새로고침)
+  - [Local mode: is my folder behind?](#local-mode-is-my-folder-behind)
+  - [Which merge is this map from?](#which-merge-is-this-map-from)
+  - [Read the code](#read-the-code)
+  - [Ask about the screen (AI chat, app only)](#ask-about-the-screen-ai-chat-app-only)
+  - [Trace replay (app only)](#trace-replay-app-only)
+  - [Comments, mentions and issues (app only)](#comments-mentions-and-issues-app-only)
+  - [Versions (app only)](#versions-app-only)
+  - [Regions, offline and team options (app only)](#regions-offline-and-team-options-app-only)
+- [Command line](#command-line)
+  - [Install into a project (advanced)](#install-into-a-project-advanced)
+- [Serve it from your agent's server (`/agent-docs`)](#serve-it-from-your-agents-server-agent-docs)
+- [What the page shows](#what-the-page-shows)
+  - [Keyboard](#keyboard)
+  - [Decision models and other custom model calls](#decision-models-and-other-custom-model-calls)
+- [Infra view](#infra-view)
+- [Use it from a coding agent](#use-it-from-a-coding-agent)
+  - [MCP server (`lgs mcp`)](#mcp-server-lgs-mcp)
+- [Keep the map current](#keep-the-map-current)
+- [Inspection (자체 점검)](#inspection-자체-점검)
+- [Trace gaps and Refactoring](#trace-gaps-and-refactoring)
+- [How it works](#how-it-works)
+- [Privacy and security](#privacy-and-security)
+- [Troubleshooting](#troubleshooting)
+- [Limits](#limits)
+- [용어 기준 (Terminology)](#용어-기준-terminology)
+- [Contributing](#contributing)
+- [Credits](#credits)
+
+## Why
+
+`graph.get_graph().draw_mermaid()` gives you the skeleton. In a real agent the important parts live somewhere else:
+
+| | `draw_mermaid()` | LangGraph Studio | Tracing (LangSmith, Langfuse) | langgraph-swagger |
+|---|---|---|---|---|
+| Nodes and edges | yes | yes | from runs | yes |
+| State fields each node reads / writes | no | per run | per run | yes, with file:line |
+| LLM / tool / HTTP calls inside a node | no | per run | per run | yes, every call site and its call chain |
+| Sub-graphs invoked from inside a node | no | partly | per run | yes |
+| Where `Command(goto=...)` really goes | no | per run | per run | yes |
+| Branch conditions on edges | no | no | no | yes |
+| Needs a run, an API key or a server | no | yes | yes | no |
+| Says what it could not see | no | no | no | yes (`show gaps`) |
+
+Tracing shows what one request did. This shows everything the code can do, including paths no request has taken yet. They work well together.
+
+## Requirements
+
+- Python 3.10 or newer (tested on 3.10, 3.12 and 3.13)
+- LangGraph 1.x (tested on 1.0 and 1.2)
+- macOS, Windows and Linux. The native app window is macOS only; on Windows and Linux `lgs app` opens the same screens in the browser. Every pull request runs the build and the app end to end on `windows-latest` and `ubuntu-latest` with the network blocked (see [폐쇄망 반입](#폐쇄망-반입-closed-networks-windows-linux-macos)).
+
+The package itself has no dependencies. It runs inside your project's environment because it has to import your graph.
+
+## Install
+
+### Download the app (macOS)
+
+No terminal needed. The app is a native macOS window (since v1.4.0): a real folder dialog (`⌘O`), and you can drop a project folder on the window or on its Dock icon. It installs what it needs on first launch.
+
+1. Download [LangGraph-Swagger-macOS.zip](https://github.com/WontaeKim89/langgraph-swagger/releases/latest/download/LangGraph-Swagger-macOS.zip), unzip it and move `LangGraph Swagger.app` to Applications.
+2. Open it. The app is not signed with an Apple Developer ID, so macOS blocks the first launch once (see below).
+3. Click **폴더 열기 / Open folder**, pick your LangGraph project, and the map appears.
+
+On the first launch it installs [uv](https://docs.astral.sh/uv/) into `~/.local/bin` if it is missing and installs langgraph-swagger with `uv tool install` (a notification shows while it works, about a minute).
+
+**Updates (since v1.6.2).** The app checks GitHub Releases on launch, every hour and when the window comes back to the front (at most every 10 minutes; one quiet request, offline means no news, never an error). The bottom of the map's sidebar shows the app version and the update state on every view: **최신** (with when it last checked), **업데이트 있음 v1.x.y** with an **업데이트** button, **확인 중**, or **확인 불가** (offline or a closed network) with a re-check button. When the GitHub API answers with its rate limit (60 unauthenticated requests an hour per public IP, which a company network behind one address uses up), the check reads the latest tag from the release page's redirect instead, so the state stays correct. Folded to the icon rail it is one icon with a dot (blue: update or installing, green: up to date, amber: no answer). The home screen's footer shows the same states. The detail card (release title, the first lines of the changelog) opens from there:
+
+- **지금 업데이트** runs the same steps as the `install.sh` one-liner below, inside the app (no Terminal), shows the progress, then restarts the app and reopens the repo you had open.
+- **나중에** closes the card; the sidebar keeps showing the new version. While an update installs, the card shows the progress by itself.
+- **자동 업데이트** (switch in the card) installs new versions by itself.
+- A running build, environment install or chat answer is never cut off: the update waits until it finishes.
+- In a browser window (`lgs app` without the macOS app) the card shows the one-liner to copy instead.
+
+**First launch on macOS 15 and later.** Double-clicking shows "‘LangGraph Swagger’을(를) 열지 않음" with only **휴지통으로 이동 / Move to Trash** and **완료 / Done**. Right-click → Open no longer gets past it. Do this once:
+
+1. Click **완료 / Done**.
+2. Open System Settings → Privacy & Security, scroll to Security, and click **그래도 열기 / Open Anyway** next to "Mac을 보호하기 위해 ‘LangGraph Swagger’을(를) 차단했습니다".
+3. Confirm with your password or Touch ID, then **열기 / Open**.
+
+On macOS 14 and earlier, right-click the app → Open → Open also works.
+
+**Or skip the warning entirely** with one line in Terminal. It installs uv and langgraph-swagger and puts the app in `~/Applications`: it downloads the same app from the latest release with `curl` (a file `curl` downloads is not quarantined, so macOS does not ask), or builds a simple launcher on your Mac if the download fails. No Xcode needed. Run the same line again to update:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
+```
+
+In v1.5.5 and v1.5.6 the app was called "LangGraphSwagger.app" (no space). `install.sh` and the app's own update replace it with `LangGraph Swagger.app`: the old bundle is removed only if its bundle id is ours, a Dock item is moved to the new app, and recent projects and settings stay where they were (`~/Library/Application Support/langgraph-swagger/`).
+
+![The app on first launch: drop a project folder or open a remote repo; until a project is opened, tiles show what each view replaces (hover or keyboard focus plays a short scene, still when the OS asks for reduced motion)](assets/app-home.png)
+
+After the first project, the same panel lists recent projects with their build state.
+
+### 폐쇄망 반입 (closed networks: Windows, Linux, macOS)
+
+**한국어 요약.** 반입할 것은 Release 의 wheel 두 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함)과 유일한 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 하는 순수 Python 패키지, 사내 PyPI 미러에도 있음). 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
+
+**With an internal PyPI mirror (Nexus, Artifactory) that proxies pypi.org**, nothing has to be carried in: `lgs` comes from the mirror like any other package.
+
+```bash
+uv tool install langgraph-swagger --index-url https://nexus.example.com/repository/pypi/simple
+# or set UV_INDEX_URL once (step 3 below), then: uv tool install langgraph-swagger / uv tool upgrade langgraph-swagger
+```
+
+**Windows (PowerShell) and Linux, no mirror for lgs: the wheels**
+
+```bash
+# 1. uv itself: copy the uv binary in, or install it from the internal mirror
+# 2. lgs from the wheel; no index needed with its one dependency (truststore) in the same folder
+uv tool install ./langgraph_swagger-1.22.1-py3-none-any.whl --offline --find-links .
+#    (or take truststore from the mirror: drop --offline --find-links, set UV_INDEX_URL as in step 3)
+# 3. your agent project's packages from the internal mirror (Nexus)
+#    (or set it once in pyproject.toml: [[tool.uv.index]] url = "https://nexus.example.com/repository/pypi/simple", default = true)
+$env:UV_INDEX_URL = "https://nexus.example.com/repository/pypi/simple"   # PowerShell
+export UV_INDEX_URL=https://nexus.example.com/repository/pypi/simple     # bash
+cd my-agent; uv sync
+# 4. the app in the browser
+lgs app            # opens a Chrome/Edge app window (Windows) or the default browser (Linux)
+lgs                # or: just build the map of the current folder and open it
+```
+
+- `lgs app` serves the same screens as the macOS app at `http://127.0.0.1:<port>/`, on this machine only. Open a project with **폴더 선택** (a folder dialog: PowerShell on Windows, zenity or tkinter on Linux) or by pasting its path into the field under it. A folder dropped on a browser window comes without its path, so the app asks for it with the same dialog.
+- App folder: `%LOCALAPPDATA%\langgraph-swagger` (Windows), `$XDG_DATA_HOME/langgraph-swagger` or `~/.local/share/langgraph-swagger` (Linux). Set `LGS_APP_DIR` to move it.
+- Keys and tokens (Langfuse keys for trace replay, the GitHub token for comments) go to `secrets.json` in the app folder, readable by the user only (mode 600 on Linux; the per-user `%LOCALAPPDATA%` on Windows). `LGS_SECRETS_FILE` moves it. On a Mac they stay in the Keychain.
+- Updates: there is no download from github.com. Bring the new wheels and run `uv tool install --force ./langgraph_swagger-<new>.whl --offline --find-links .` (or `uv tool upgrade langgraph-swagger` when lgs comes from the mirror). The sidebar shows **확인 불가 · <reason>** when it cannot reach GitHub (hover or click it for the whole reason, e.g. 인증서 확인 실패 behind a TLS proxy); nothing else waits on it.
+
+**macOS.** The same wheel and `uv tool install`, then `lgs app`. To use the native window, also bring `LangGraph-Swagger-macOS.zip`: unzip it, move `LangGraph Swagger.app` to Applications and allow it once in System Settings → Privacy & Security. With `lgs` already installed, the app uses it.
+
+**What works without the internet.** Checked on GitHub Actions `windows-latest` and `ubuntu-latest` on every pull request with the outbound network cut (Windows firewall default-block; a loopback-only network namespace on Linux; the step fails if a direct `curl` to pypi.org still works) and every page request outside 127.0.0.1 blocked; 38 of 38 steps on each. macOS was checked by hand with a dead proxy. See `.github/workflows/cross-platform.yml`.
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Install the wheels with `uv tool install --offline --find-links .` | yes | yes | yes |
+| `lgs` builds (demo agent, `examples/travel_infra`, a synthetic 54-node project) | yes | yes | yes |
+| `lgs app` in the browser: Map, State, Components, Entry points, Inspection, Infra, Versions | yes | yes | yes |
+| Trace replay from a `trace.json` file | yes | yes | yes |
+| Trace replay by URL from an internal Langfuse | not tested (needs a Langfuse) | not tested | not tested |
+| Comments, mentions, bell, issues, PR text in Versions | need GitHub (shows a notice offline; GitLab not supported) | same | same |
+| AI chat | needs a Claude Code or Codex CLI login | same | same |
+| Update check | shows 확인 불가 | same | same |
+| Native app window | no (browser) | no (browser) | yes |
+
+## The app
+
+What the app does:
+
+- **Opens a project the way you have it at hand.** Drop the folder on the window or on the Dock icon, pick it with **폴더 선택** (`⌘O`) or **파일 ▸ 최근 프로젝트**, or type or paste a path (`~` works) and press Enter. A wrong path is explained under the field. The project screen appears at once and shows each step (folder, files, graph, build) with the time spent.
+- **Opens a remote repo by its address**, without cloning it yourself. Click **원격 레포 열기**, or paste a git address into the path field: `owner/repo` (GitHub), `https://github.com/owner/repo`, or ssh including host aliases (`git@github-work:owner/repo.git`). The app checks it with `git ls-remote` (if that needs a login, the GitHub login below runs right there), lists the branches with the default one selected, and makes a shallow clone (`--depth 1`, one branch) into the app folder, never into your folders. Then it checks for LangGraph, installs the dependencies with `uv` only if LangGraph is there, and builds the map. The project works like [remote mode](#map-the-remote-branch-새로고침) from then on (새로고침 fetches the branch). Its card shows the address and the branch; **로컬 폴더로 클론** on the card makes a full clone where you choose and opens it.
+- **Stops at the door when there is no LangGraph.** Before the project screen opens (a folder, a drop, a recent project, `lgs app <path>`, or a fresh clone), a quick static look, no imports and no installs, checks for `langgraph.json`, a dependency file naming `langgraph` (pyproject.toml, requirements*.txt, setup.cfg/py, Pipfile, uv.lock, poetry.lock), or Python code that imports `langgraph` or builds a `StateGraph`. Comments, READMEs and JavaScript do not count. If none is found the home screen says so, with what was checked, and nothing is installed (a clone is deleted again). **그래도 열어보기** opens a local folder anyway, for graphs the static look cannot see.
+
+![No LangGraph found: the home screen says what was checked and installs nothing](assets/app-no-langgraph.png)
+
+![Open a remote repo: the address is checked with git ls-remote, then pick the branch](assets/app-remote-open.png)
+- **Finds the graph and your project's Python** the same way `lgs` does (below). If the project has no virtualenv, the map opens anyway from the source text (정적 분석) and the bell's **분석 상태** section gets a **정적 분석 모드 · Python 환경 없음** notice whose **원인 보기** / **환경 설치** offer **uv 로 환경 설치** (creates `.venv` and installs your dependencies) or an existing `.venv`, even one in another checkout. Dependencies come from a `pyproject.toml` with a `[project]` table (`uv sync`), else `requirements.txt`, else the top package (Poetry and other build backends), else each `dependencies` entry of `langgraph.json` (as the LangGraph CLI installs them: a folder's `requirements.txt` or package, or a package name), so example repos and monorepos that keep `requirements.txt` next to the graph install too. If no graph is found, it shows the candidates to pick from. If the import fails, the map is drawn from the source text instead (정적 분석 모드, see [How it works](#how-it-works)); the cause and the full traceback (**전체 오류 보기**) are in the bell, so nothing pushes the map down.
+
+![Import failed: the map is drawn from source text; the bell's 분석 상태 names the missing module, with 전체 오류 보기, 환경 설치 and 다시 분석](assets/app-import-error.png)
+
+- **Picks the Python on purpose when it makes the environment.** Left alone, `uv` takes the newest Python on the machine, and on a fresh machine that can be a release so new that packages like `grpcio` have no wheels yet, so uv compiles them from source for 10+ minutes. When the app creates `.venv` (a repo opened by URL, or **uv 로 환경 만들기**) it uses the project's `.python-version` if there is one, otherwise the version its `requires-python` allows with the broadest wheel coverage: 3.12 first, then 3.13 and 3.11, and newer ones only when the project requires them. It runs `uv sync --python <version>` (uv downloads that Python if it is missing), first with `--no-build` so nothing compiles silently; if a package has no wheel the log names it and a second run allows the build. While uv compiles, the screen says which package and offers **Python 3.x 로 다시**; after 10 minutes (`LGS_SYNC_TIMEOUT` seconds) the install stops. The project card shows the version and, on hover, why it was chosen. A `.venv` you already have is never touched.
+
+![uv is compiling grpcio for the pinned Python: the app says so and offers other versions](assets/app-python.png)
+
+- **Never blocks the map on the environment install.** The import-based map needs the project's packages; the static map does not. When `uv` fails, the map is drawn from the source text and the top bar shows a small label, e.g. **정적 분석 · 의존성 충돌**. It opens the cause, read from uv's log, with actions that fit it:
+
+  | Cause | What the dialog shows | Actions |
+  |---|---|---|
+  | Dependency conflict (no version set satisfies the pins) | the conflicting requirements in plain words (`langchain-huggingface==0.1.2 needs transformers>=4.39.0`, the project pins `transformers==4.37.2`) and that another Python will not help | install again after editing the file, pick an environment folder |
+  | Package needs a source build (no wheel, the build failed or ran out of time) | the packages, and that wheels exist per Python version | install again with source builds from the start (3x the time limit), other Python versions, pick a folder |
+  | Python version (`requires-python`, or a package's own check) | the required range and the Python used | only the versions the range allows, pick a folder |
+  | Package index unreachable (TLS, proxy, DNS, Nexus, offline) | `UV_INDEX_URL` / `uv.toml`, `HTTPS_PROXY`, the company root certificate in the system store (never turn verification off) | try again, pick a folder |
+  | `pyproject.toml` / `requirements.txt` does not parse | uv's parse error | install again after editing, pick a folder |
+  | Anything else | the last error line | install again, pick a folder |
+
+  Every dialog keeps the raw uv log (with copy) and **정적 분석으로 계속**. An install started from the dialog runs under a small bar while the static map stays usable; when the next build imports the project for real, the label goes away. The first install is still wheels only (`--no-build`), so the resolver prefers versions that have wheels and nothing compiles silently; the automatic second run allows source builds.
+
+- **Tells you when reading files stops.** All file work runs in a separate process. If a step makes no progress for 10 seconds (typically a project in an iCloud-synced Desktop or Documents folder whose files are not downloaded yet), it says so, names the file it is stuck on, and offers retry or cancel. Cancel stops that process.
+
+![File reading stopped: the file it is stuck on, with retry, cancel or keep waiting](assets/app-stalled.png)
+
+- **Rebuilds on save.** It watches the project's `.py` files and redraws the map a moment after you save; the page keeps the selected node, and a small bar at the bottom shows the rebuild.
+- **Opens a known project from its saved map.** When the project was drawn before and no `.py` file changed since (same file count, nothing newer than the saved `model.json`; in remote mode also the same commit), opening it skips the file scan and shows the map behind a short 지도 여는 중 card (the comparison counts the same files the build reads, `.py` and the Infra files). If something changed while the app was closed, the saved map stays on screen and usable while a small bar at the bottom says it is being redrawn and why (`지난 지도 이후 파일 2개가 변경되었습니다 · agent/graph.py`, `분석 대상 파일이 12개 → 13개`, or the new commit), with a thin progress line and × to cancel; the new map takes its place when it is ready. Only a first build shows the full step list.
+- **Remembers recent projects** as cards: graph count, Python version and environment, last build. Hover a card to open, rebuild, show it in Finder or remove it. Removing a project also clears what the app cached for it, so opening it again builds a fresh map: the hidden map checkout (and its `git worktree` entry), the app's own clone of a URL-opened repo with its `.venv`, and the generated `index.html` and `model.json` in the project's `.langgraph-swagger/`. Your code, `.venv`, `.git` and `.langgraph-swagger/build.json` (the remembered graph choice) are left alone.
+- **Checks for updates**: see the sidebar bottom (above) or the home screen's footer.
+- **Light by default**, with **라이트 / 다크 / 시스템** in the footer and in the project menu. The choice is remembered (in the app folder) and the map page follows it.
+- **종료 / Quit** in the window, `⌘Q` or Quit from the Dock stops the local server. The window remembers its size and place.
+
+### Notification center
+
+Nothing about the project's state is shown as a banner over the screens any more. Every notice goes to the bell in the top bar (next to 종료); only things you must answer (a confirm dialog, the progress of a job you started) stay on the screen, and short toasts still confirm direct actions.
+
+![The bell: 의견·멘션, 업데이트, 동기화·Git and 점검 sections, unread dots, per-item actions](assets/app-notify-center.png)
+
+| Section | What lands there | Actions |
+|---|---|---|
+| 의견·멘션 | open threads that mention you, other unread GitHub activity on this repo | 의견 열기 |
+| 분석 상태 | 정적 분석 모드 and its cause (import error, or why the environment install failed), config keys filled with fake values, graphs that could not be read fully, unresolved points | 전체 오류 보기 / uv 로그 보기, 원인 보기, 환경 설치, 다시 분석, 첫 지점 보기 |
+| 업데이트 | a new version, an update that failed (with its log), 업데이트 확인 불가 | 변경 사항, 업데이트, 자세히, 다시 시도, 다시 확인 |
+| 동기화·Git | fetch or origin check failed, new commits on the remote, my folder behind origin, auto-apply failed or applied, GitHub unreachable, shallow history (and when older history was fetched) | 원격·브랜치 설정, 최신으로 다시 그리기, 최신 받기, 새 PR 보기 |
+| 점검 | the Inspection summary (count by severity), no vulnerability DB or one older than 30 days, a map made by an older app | Inspection 보기, 취약점 DB 가져오기 |
+| 기타 | anything else | |
+
+- Only sections with entries are shown, newest first inside each. The number on the bell is the unread count: orange when one of them is a warning, blue when all are information.
+- Click a notice to mark it read, or **모두 읽음**. Read state is kept in the app (it survives a restart); a notice whose content changes (a new cause, a newer version) is unread again.
+- A notice goes away by itself when its cause does (the next build imports fine, the update succeeds, the folder catches up). One-off events (a failed 최신 받기, an applied merge) stay in the list.
+- Everything is computed in the app from what it already knows: no network call of its own, no AI. It works the same in the macOS window and in a browser on Windows or Linux.
+- Outside the app (`lgs serve`, GitHub Pages) there is no bell, so the Map keeps its static-mode banner there.
+
+### Map the remote branch (새로고침)
+
+Your local folder is often not what the team has merged. Switch the header to **원격** and the map follows `origin/<branch>` instead of your working copy. 새로고침 (`⌘R`) fetches the branch and redraws the map from its newest commit. The header shows which commit you are looking at, for example `origin/dev · a1b2c3d · 3분 전 · 원격과 같음`, and every 5 minutes it checks the remote again. When something was merged since the map was drawn, the chip names it (`#42 외 2개 새로 머지됨`, hover for the list of PRs) and a **최신으로 다시 그리기** button next to it fetches and redraws.
+
+![Remote mode: origin/<branch>, the commit, and a dot when the remote has new commits](assets/app-remote.png)
+
+While it fetches and redraws, the old map is dimmed and does not take clicks, and the header buttons that would start something else (원격/로컬, branch, 다시 빌드) are off. A card in the middle shows the step (가져오는 중 → 체크아웃 → 분석 → 그리기), the time so far, a progress bar that uses the last build's duration, and the commit range (`c63ce98c → f4811eea`). **취소** really stops git or the build; `Esc` asks first. If it fails, the error is shown in the same card with **다시 시도** and **이전 지도 보기**. If you cancel after the fetch, the map stays on the commit it was drawn from and the header says so (`지도는 c63ce98`) instead of `원격과 같음`; the next 새로고침 redraws it even when the remote has nothing new. A plain rebuild of a map that is already on screen uses a lighter dim.
+
+**New merges are applied by themselves** (Settings ▸ Remote ▸ **원격 새 머지 자동 반영**, on by default, saved for the app). When the 5-minute check finds new commits on the branch, the app fetches and redraws without the dim and the card above: the map you are looking at stays usable, the chip shows a small spinner (`#42 외 1개 반영 중`), and the new map takes its place only when it is drawn, on the same graph, zoom and selection (if that node is still there). After that the chip says `#42 외 1개 반영됨` for a few seconds, with **새 PR 보기** for the list. It waits while you are using the map: a node, sub-graph or drawer is open, a chat answer is coming in, another fetch or build is running, a dialog is open, or you clicked or typed in the last 30 seconds; the chip says `자동 반영 대기` meanwhile. If it fails, the old map stays and the chip says `#42 반영 실패` (hover for the error) with **다시 시도**; it does not try again by itself until more commits arrive. Turn it off to get the old behaviour back (the chip and **최신으로 다시 그리기** only). Local mode never pulls by itself: there it stays `origin/<branch> 보다 N개 뒤처짐` + **최신 받기**. The check interval is `LGS_REMOTE_POLL` (seconds, default 300).
+
+The app never pulls into the folder you opened. That folder may be on a feature branch or have unsaved work, and pulling `dev` into it would merge into your work or stop on a conflict. Instead each project gets a hidden checkout used only for the map, in the app folder (`~/Library/Application Support/langgraph-swagger/checkouts/`):
+
+```bash
+git worktree add --detach <app folder>/checkouts/<project> origin/<branch>   # first time
+git fetch origin <branch> && git checkout --detach --force origin/<branch>    # every 새로고침
+```
+
+The map is built from that checkout with your project's own Python, so nothing in your folder changes (a shallow clone is used when a worktree cannot be made). `git worktree list` in your repo shows it; removing the project from the app removes the checkout and its worktree entry too.
+
+Click the branch chip to set things up:
+
+- **No remote yet:** paste the URL (https or ssh, ssh host aliases such as `git@github-work:owner/repo.git` work), the app tests it with `git ls-remote` and adds it as `origin`.
+- **Pick the branch** from the remote's branches (search, the default branch is marked). The choice is remembered per project.
+- **내 작업 폴더도 pull** updates your own folder as well, but only with `git pull --ff-only` and only when the folder is on that branch and has no uncommitted changes. Otherwise it tells you why it did nothing.
+- **로컬** goes back to the working copy, rebuilt on every save as before.
+
+### Local mode: is my folder behind?
+
+In local mode the map is your folder as it is. Every 5 minutes (and right after you open the project) the app runs a quiet `git fetch origin <your branch>` (it only updates `origin/<branch>`, never your files) and the chip says `origin/dev 보다 2개 뒤처짐` when the team merged something you do not have, with the PRs in the tooltip. **최신 받기** runs `git pull --ff-only origin <branch>` and the map redraws by itself.
+
+It only pulls when nothing can be lost. With uncommitted changes, with local commits that are not on the remote, or on another branch it does nothing and says why (for example `저장하지 않은(커밋하지 않은) 변경이 있어 pull 하지 않았어요`). A branch that was never pushed shows nothing.
+
+### Which merge is this map from?
+
+The line under the graph title on the Map says what the map was drawn from: the last merged PR (number and title), the first sentence of its description, the branch, who merged it and when (`2026-12-14 10:11 (1시간 전)`), and the commit as small grey text. `이후 커밋 N개` means commits were pushed after that merge without a PR. Click it for the last 10 merges on the branch, each with a link to the PR on GitHub. The line sits on a faint blue-to-teal band (the only gradient on the screen, light and dark) so it reads apart from the cards below. In the app's remote mode it also carries the remote status at the right: `원격과 같음`, `새 머지 2개 · #42 외 1개`, `반영 중 · #42` while new merges are applied, or `반영 실패`.
+
+![The map's source line and the last merges on origin/main](assets/map-version.png)
+
+The list is read from `git log --first-parent` of the code the map was built from, so it works in remote mode, local mode and in a map file opened outside the app (the build writes it into the page). In remote mode a map built by an older version, which has no merge list yet, gets it from the hidden checkout when it is shown, and the title is always the repo's name, never the checkout folder's. Both GitHub merge styles count: merge commits (`Merge pull request #N from ...`) and squash commits (`title (#N)`). When `gh` is logged in, titles, descriptions and who merged come from one GitHub API call during the build, cached per commit in `~/.cache/langgraph-swagger/prs/`. Without `gh`, or when GitHub does not answer within a few seconds, the commit text is used and the map is not held up. A repo opened by URL is a shallow clone, so the app keeps its last 50 commits for this list.
+
+When git cannot reach the repo, the app reads git's error and shows the fix:
+
+- Not logged in (or a private repo that looks "not found"): **GitHub 로그인** runs `gh auth login --web`, shows the one-time code large with a button that copies it and opens github.com/login/device, waits for you to approve, runs `gh auth setup-git` and retries. Without `gh` it offers to install it (Homebrew, or the official binary into `~/.local/bin`).
+- SSH `Permission denied (publickey)`: switch this remote to HTTPS and log in, or follow GitHub's guide to add your key. The app does not touch `~/.ssh`.
+- The app stores no tokens; `gh` and git's credential helper keep them. Every git call runs with prompts disabled, so a missing login fails fast instead of hanging.
+
+### Read the code
+
+**Code** in the sidebar (`⌘8`, app only) is the project's source, read only: a file tree of the project (git-ignored files, `.venv`, `node_modules` and `__pycache__` hidden) with a name search on top (`⌘P` from anywhere in the app focuses it; `↑` `↓` `Enter`), tabs, line numbers and Python highlighting. `⌘F` searches inside the file (`Enter` / `⇧Enter` or `⌘G` step, `Esc` closes the bar). Clicking a line number marks it. The header links open the file in VS Code at the same line or show it in Finder. In remote mode it shows the map checkout's files and says so next to the project name.
+
+Each node whose function lives in the open file gets a chip on that function's first line (and in the header); the chip opens the node on the Map, inside its sub-graph when it is one. The number next to a file in the tree is how many nodes it holds. Every `file:line` in the map (node functions, LLM and tool calls, routes, tools, entry points, Refactoring items and trace gaps, "built at", prompts and output schemas) has a **코드** button next to it (an icon-only button in dense tables; the tooltip says which file and line); it opens Code at that line, and so does a `file:line` the chat cites. The view keeps its tabs while you move around. `Esc` (or `⌘[`) goes back to the screen you came from. Links: `#tab=code&file=<path>&line=<n>`. Secret files (`.env`, key files, `*.tfvars`, Secret manifests) are refused and key values in other files are masked, as everywhere else in the app. Until v1.35 this was an overlay opened from **코드 보기** in the header; that button is gone.
+
+![The map inside the app: one header, and a 코드 button next to every file:line](assets/app-map.png)
+
+![Code in the sidebar: graph.py at the supervisor LLM call, a node chip on each node function line](assets/app-code.png)
+
+Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
+
+### Ask about the screen (AI chat, app only)
+
+**화면에 묻기** (bottom right, or `⌘K`) opens a small chat next to the map. It knows what you are looking at: the view, the graph, filters, the items on screen and the selected or hovered node. So "where does this go after it?" works without naming the node. Answers are checked against the map with read-only tools, cite `file:line`, and mark anything unconfirmed as a guess. The AI can paint a path on the map (one click or `Esc` clears it), move to a node, and offer a view or a line of code as a button. Node names in an answer glow on the map when you hover them and open when you click them.
+
+![The chat next to the map, answering about the selected node with a tool it called](assets/app-chat.png)
+
+<img src="assets/app-chat-provider.png" width="380" alt="First open: pick Claude or ChatGPT, each card showing what this Mac has (CLI, login, account)">
+
+- **Pick the AI first (since v1.6.2)**: the first time the chat opens, and after 연결 해제, it shows two cards, **Claude (구독 계정)** and **ChatGPT (구독 계정)**, each with what this Mac has: CLI installed or not, logged in or not, and the account and plan when the CLI reports them. Choose one and press **연결**; nothing is sent before that. The choice is remembered.
+  - **Claude** = your Claude Code CLI logged in with a Claude subscription (`claude auth status`; **로그인** runs `claude auth login` in the browser).
+  - **ChatGPT** = the [OpenAI Codex CLI](https://github.com/openai/codex) signed in with a ChatGPT account (`codex login status`; **로그인** runs `codex login` in the browser). Signed in with an API key does not count; the card asks for the ChatGPT login. Not installed: the card shows `npm install -g @openai/codex` / `brew install --cask codex`.
+  - The app never reads, copies or stores either CLI's tokens. It only starts the CLI and reads its JSON output.
+- **Header and model menu**: the header shows the active provider's mark and account. The model sits under the input (`[mark] Sonnet ▾`): the menu lists Claude and ChatGPT models with their marks, plus 다른 provider 연결 and 연결 해제 (also in `⋯`, as 다른 모델로 바꾸기 / 연결 해제). Switching provider starts a new conversation; each provider keeps its own history.
+- **Cost**: Claude questions run on your subscription's Agent SDK monthly credit (programmatic use of Claude Code). ChatGPT questions count against your ChatGPT plan's Codex usage. The model is remembered per repo and provider.
+- **What it can do**: Claude runs one `claude` process per open repo with every built-in tool off. ChatGPT runs `codex exec --json` per question (resumed by thread id) with the shell, image and web tools off, a read-only sandbox and your own `~/.codex/config.toml` ignored. Either way the model may only call `lgs mcp`, a local server with map queries (`get_node`, `find_path`, `who_uses_tool`, `state_field_usage`, `search`), `read_source` and the screen tools (`highlight`, `focus`, `open_view`, `show_code`).
+- **소스 읽기 허용**: asked once per repo on the first chat (suggested on for public GitHub repos, off for anything else). On: the AI reads only the lines it asks for, at most 200 at a time, inside the repo, never a secret file (see [Secrets](#secrets-never-leave)). Off: it answers from the map structure alone and no code is sent. Change it in the chat's `⋯` menu.
+- **History**: conversations are kept per repo and provider (clock icon; `⌘N` starts a new one). Removing a repo from the recent list also deletes its chats and their Claude Code / Codex sessions.
+- Layouts: floating (drag the header, resize from the edges), docked right (the map shrinks), or one line. The last one is remembered.
+- Drag a node from the map into the input, right-click a node, or type `@` for node, tool and state names.
+- The floating window lifts off the map: a frosted, ringed surface, and the app behind dims while the chat has focus (clicks still go through; not when docked or folded).
+- Without either CLI nothing else changes: building and browsing maps never use an LLM.
+
+| Key | In the chat |
+|---|---|
+| `⌘K` | Open or close |
+| `Enter` / `⇧Enter` | Send / new line |
+| `Esc` | Stop the answer, then clear the AI's marks on the map, then close. With the chat closed, `Esc` works as before |
+| `⌘N` | New conversation |
+
+### Comments, mentions and issues (app only)
+
+Leave a comment on a node, an edge, a row in the node panel or a row in State / Components: right-click it and pick **의견 남기기**, or select a node and press `C`. Type `@` for people who can see the repo (GitHub's mentionable users); a name that is not in the list gets a note that no notification will reach them. Drafts are kept on this Mac until sent (`⌘Enter`).
+
+![A comment thread in the right panel, with the node's pin on the map](assets/app-comments.png)
+
+- **Where comments live**: in the repo itself. A Discussions category named **Map comments** if the repo has one; otherwise Issues labelled `lgs:comment`. GitHub has no API to create a Discussions category, so a maintainer makes it once on the web (Settings › Features › Discussions, then a new category); until then the app uses Issues and says so in Settings › GitHub. There is no server of ours in between.
+- **Anchor**: every thread stores the commit, graph, node, `file:line` and a short summary of the node (`sig`: reads, writes, calls, routes out) in a hidden comment at the end of the first post. The first line is readable on GitHub, with an `lgs://open?…` link to paste into the app (GitHub does not make custom links clickable). When the map changes, each thread shows **동일** (same node, same summary), **변경** (what changed) or **삭제됨**; threads whose node is gone are listed under **이전 버전** in the Flow header.
+- **Pins**: a blue count on each node with open threads, an orange dot when one mentions you, a small ring when the node changed since the comment. **숨김** hides them; **의견 N** lists them all.
+- **Thread panel**: replies (`@` works there too), **해결로 표시** / **다시 열기** (the author or triage and up; a Discussion closes as *Resolved*), edit or delete your own posts (deleting a first post keeps the thread as "삭제된 의견"), **링크 복사**, **GitHub 에서 보기**, and the issues made from it with their state. When a linked issue closes, the panel asks whether to resolve the thread; it never does it by itself.
+- **Bell**: the 의견·멘션 section of the notification center (see [Notification center](#notification-center)) lists this repo's unread GitHub notifications (mentions, replies to your threads, linked issue state; choose in Settings › 알림, with optional macOS notifications and quiet hours) and the open threads that mention you. Opening a thread marks its GitHub notification read.
+- **Chat → issue**: **채팅으로 가져오기** puts the thread (posts, anchor, the node's facts on this map) into the chat as a chip; remove the chip to take it out. **GitHub 이슈 초안 만들기** asks the AI for a draft; it comes back as an editable card (title, body, labels and assignees chosen only from the repo's own). Nothing is sent until you press **이슈 만들기**: the app creates the issue with your account, adds the thread's anchor to its body and replies on the thread with a link. Creating issues from the chat needs triage or higher; below that the card offers **초안 복사** and **권한 보기**.
+- **Sync**: every 60 seconds while the app is in front, every 5 minutes behind (can be turned off), on switching screens and on **지금 동기화**. Not real time.
+- **Connect** (Settings › GitHub): reuse your `gh` login for the repo's host (`gh auth token --hostname <host>`), or add an account with gh's device code login. The token is copied to the macOS Keychain (service "LangGraph Swagger GitHub"); **연결 해제** removes it and the cached comments of that host. The host comes from the repo's `origin` (ssh host aliases resolved with `ssh -G`), so GitHub Enterprise Server works the same way (`https://<host>/api/v3`, `/api/graphql`). GitLab is not supported yet.
+- **Settings** is now a page with tabs: AI (provider, model, what goes to the chat), GitHub, 알림, 권한 and 데이터·개인정보. 원격 새 머지 자동 반영 moved to GitHub › 동기화.
+
+### Regions, offline and team options (app only)
+
+- **Region comments**: `⇧`-drag on the flow. The box and what it covers (nodes, routes) are saved with the direction it was drawn in. **지도에서 보기** in the thread draws the saved box when the flow is in the same direction, otherwise a box around its nodes as they are drawn now; a box with no node in it switches the flow to its direction for the moment. **선택 영역 첨부** (write and up, team option on) also commits a PNG of the box to the repo's `lgs-assets` branch (created on first use; at most 1 MB) and links it, because GitHub has no upload API for comment attachments.
+- **Offline**: a comment, reply, resolve or edit made without a connection waits in a send queue (**보내기 대기 N** in the Flow header, listed in Settings › 데이터). It is sent in order once GitHub answers again. If the thread was closed or locked meanwhile, it comes back as a draft (**다시 보내기** / **버리기**). Creating an issue never waits in the queue.
+- **Settings › 권한**: GitHub's repo role is the source. Members and roles (GitHub shows the list to write and up; below that you see your role and the people you can mention), what each role can do in the app, and how to change a role (**요청문 복사**).
+- **Team options** live in `.github/langgraph-swagger.yml` (`issue_from_chat: read|triage|write|off`, `image_attach: on|off`, `ai_chat: allow|no_source|deny`, `comments: discussions|issues`). Maintainers change them in Settings › 권한; the app opens a PR for the file, and the change applies to everyone once merged. `ai_chat: deny` hides 채팅으로 가져오기 for the repo; `no_source` keeps source reading off. These are rules inside the app: GitHub's web follows GitHub roles.
+- **Settings › 데이터·개인정보**: the size of the comment cache and of past-version maps (with **캐시 비우기**), the send queue, and **이 레포 채팅 기록 삭제**.
+
+The server listens on `127.0.0.1` only, on a random port. Its settings and log (`app.log`, which also records every folder pick, drop and open with its result) are in `~/Library/Application Support/langgraph-swagger/`.
+
+The same page works without the app, in a browser, on any OS: `lgs app` opens the installed macOS app if there is one, otherwise Chrome or Edge in app mode, otherwise your default browser. In a browser the folder dialog is shown by the server (on macOS a panel that comes to the front even when the server runs in the background; the page says when it is open and can cancel it). A browser never tells a page where a dropped folder is, so a drop there is matched by name against recent projects and Spotlight, and opens the folder dialog when that is not enough. Linux and Windows are untested; the folder picker uses zenity, tkinter or PowerShell there.
+
+### Versions (app only)
+
+![Versions: the merges on the branch with who wrote them, the PR description with 이 시점 지도 열기, and the graph right after the merge with the changed nodes marked](assets/app-versions.png)
+
+**Versions** (sidebar, `⌘7`; the badge counts open threads that mention you) answers "what did the team change, when, and what does it mean for the graph". Until v1.28 this was two screens, Versions and Changes; they are one now, laid out like Changes. `#tab=changes` links open Versions; `#tab=versions` and a past map's `#cmp=` link work as before; `#tab=versions&vt=graph` (or `#tab=graph`) opens it on the Graph tab, `vt=notes` on 의견.
+
+- **The list** (right): the last 20 merges on the tracked branch, newest first (the map's own commit on top when it is not a merge, marked **지도 기준**). Each shows who wrote it (the PR's commit authors and `Co-authored-by` people, not only who pressed merge), the date, the number of comments left on that version, short tags and plain sentences such as `rank → widen 경로 신규 생성`, `tool lookup_isbn(isbn: str) 신규 생성 · GET …/isbn/{isbn} 호출`, `collect 노드 LLM 모델 변경: gpt-4o-mini → gpt-4.1`, `query 노드가 호출하는 normalize_title() 로직 변경`, `state 필드 이름 변경 추정: phone → contact (collect, save)` or `프롬프트 RECOMMEND_PROMPT 문구 #22 이전 상태로 되돌림 (Revert)`. Merges that only touch tests or docs, only reformat, or only move files (a package rename) are folded. One filter bar at the top:
+  - **머지만 / 모든 커밋**: PR merges only (default), or every commit on the branch's first-parent line.
+  - **Period**: 최근 20개 (the fast default), 최근 7일 / 30일 / 90일, 전체 기간, or 기간 지정 (from–to dates). Anything but the default reads the whole period from local git history in one `git log`, so merges older than the 20 are reachable.
+  - **Author**: lists everyone who wrote a merge in the selected period, not only the loaded rows.
+  - **Search**: a PR number (`#40`), words in the PR title, a changed file path, or a node name. A node name finds the merges whose sentences name that node (from the two maps); a merge whose maps are not drawn yet is kept when it touched the file of that node's function and is marked **파일 기준**. The matching sentences are highlighted.
+  - The filters combine. The header shows what is on and the number of matches, with 필터 지우기; 더 보기 loads 20 more. The last filter (with 모든 커밋) is remembered per project and comes back after the default list has shown; the old Versions screen's 모든 커밋 setting is carried over once.
+  - Shallow history: in the app's own map checkout (a remote branch, a repo opened by URL) a period older than the history is fetched with `git fetch --shallow-since=<from>` (`--unshallow` for 전체 기간) and the header says so; refreshing the remote branch later keeps that history. Your own folder is never fetched into; the header says where its history stops.
+  - Only git is needed (GitLab or no remote, closed networks). PR titles and descriptions from GitHub are fetched for the rows on screen only; when GitHub does not answer (offline, no login, rate limit) the app waits 10 minutes before asking again and uses the commit text meanwhile.
+- **The PR description** (top): title, number, author, who merged, date and the body as markdown, with a link to the PR. Without a GitHub login the merge commit message stands in. A squash merge does not record who pressed the button, so 머지 says 알 수 없음 until GitHub is connected. Below it, **비교 #25 → #26**: the merge is compared with the one right before it. **기준 바꾸기**, then a merge in the list, compares any two (`#21 → #26`: the graph, the sentences under the selected merge and Files changed all show that span); **바로 앞 머지로** goes back.
+- **이 시점 지도 열기**: the whole map as it was right after the merge (read only). It is drawn in the hidden checkout the first time and cached per app version (a new app version draws them again, so two maps of one diff always come from the same analyzer): the last 30 versions within 1 GB, plus any version a comment points at. While it is open, a banner and the header say so, and new merges are not applied; **최신 지도로** returns.
+- **Files changed** (the tab Versions opens on): the merge's diff like GitHub's tab: the file list with `+`/`−` counts, then each file with line numbers, hunk headers, green and red lines. Tests and docs start folded; click a file header to fold or open it. Clicking a sentence, a marked node or a marked route opens this tab at the matching hunk (the node's function, or the line that names the node or route). `.env` and key files show counts only, and secret-looking values are masked as in the code view.
+- **Graph**: the map of that merge (drawn in the hidden checkout, a few seconds each, in the background), with the same Flow, direction toggle and 크게 보기. Added nodes are outlined green, changed ones orange, new routes green; removed nodes are listed in the header. Picking a merge never locks the screen: the merge you picked last goes to the front of the build queue, and after the current map is ready the app draws the newest 10 merges in the background (`LGS_PREFETCH=<n>`, `0` turns it off). A past build records every file it opened and every folder it listed; when the commits between two merges touch none of them, the later map is copied instead of built (**<sha> 지도 재사용**). Past builds read the project's own `.env` (the hidden checkout has none). While you read Files changed, the screen already draws the selected merge's graph out of sight, then the next merge down the list (one at a time, the last three kept), so clicking **Graph** shows it at once; if it is still drawing, the loading state shows only for the time left.
+- **의견**: every thread judged against that merge's map (**동일**, **변경** with what changed, **삭제됨**); threads on the nodes this merge changed come first. Filters (open / resolved, mentions me, node, author) stay when you leave. A gone thread offers **<sha> 지도로 열기** (the version it was written on) and **위치 옮기기** (the author or triage+; the old place stays in the anchor's history); a node with a new name but the same function is offered as **<new> 로 옮기기**; nothing moves by itself.
+- **From the map**: the merge badge's popover (최근 머지) has a **Versions** button on each merge, and a node's panel starts with **이 노드를 바꾼 머지** and **Versions 에서 보기** (the list searched by that node's name).
+
+How the sentences are made: the two maps are compared (nodes, routes, calls, state reads and writes), then the code at both commits is read with Python's `ast`: prompt wording, tools (new, gone, inputs, API), the LLM model and the tools bound to it, a node function's body (changed, moved, or back to an earlier merge's version), helpers a node calls (two hops within a file), state field renames and module-level settings such as `temperature`. A change the engine cannot tie to a node says so (`… 가 바뀌었지만 어느 노드에 닿는지 찾지 못했다`) instead of claiming nothing changed. Results are cached per pair of commits next to the past maps. Limits: the meaning of a logic change (why) is not explained, a helper three or more calls away is not traced, and a prompt built from many string pieces is reported as text added to the LLM call.
+
+### Trace replay (app only)
+
+Load one recorded run of your agent (a Langfuse trace) and step through it on the map like a debugger. Nothing is executed: the app only reads what the trace recorded, so there is no LLM cost and the result is the recording.
+
+![Replay inside a sub-agent: the main flow keeps the calling node as current, the sub-agent's graph opens on the right with the step's detail as a drawer](assets/trace-replay.png)
+
+**Import** (top bar ▸ **Trace 재생**):
+
+- **File**: drop a `trace.json` onto the window, or press **파일 선택**. The file is the trace with all its observations, as the public API returns it:
+  ```bash
+  curl -s -u '<public key>:<secret key>' 'https://<langfuse host>/api/public/traces/<trace id>' > trace.json
+  ```
+- **URL and keys**: paste the trace's URL from the Langfuse UI (`…/project/<p>/traces/<id>`, a `?peek=<id>` link, or the API URL). The first time for a host, enter its public and secret key. They are saved in the macOS Keychain per host (service `LangGraph Swagger · Langfuse`), only after a successful fetch, and never in a file or the log. A 404 usually means the run was sampled out or the key belongs to another project.
+- Arize Phoenix (OpenInference) files are not read yet.
+- The trace must come from LangChain callbacks (Langfuse `CallbackHandler`): each node run is matched to the map by its `langgraph_node` metadata, ordered by `langgraph_step`, and sub-graph runs are found by `langgraph_checkpoint_ns`.
+
+**Which commit's map** (the line at the top of the replay):
+
+| Shown | When | What the app does |
+|---|---|---|
+| trace 와 같은 커밋 (green) | the trace's `release`, or a `commit` / `git_sha` / `sha` metadata key, is a commit SHA in this repo | draws that commit's map |
+| 추정 버전 (yellow) | no SHA | starts at the last merge into the map's branch before the run, and goes back one first-parent commit at a time (30 at most) until a commit's graphs have every node name and every move the run made. Commits that only changed code inside nodes look the same, so this is an estimate |
+| 일치하는 커밋 없음 (red) | no commit matches | opens the closest commit, draws the missing nodes and moves as red dashed ghosts, and gives no code location or branch explanation for those steps |
+
+Each candidate is compared from its source alone (`git archive` + the same AST analysis static maps use); only the chosen commit is built for real, in a hidden worktree next to the remote-mode checkout (`checkouts/<repo>-<hash>-trace`), using the project's Python. Built maps are cached per commit. **커밋 직접 선택** picks a commit by hand. To get exact matches, set the release when you deploy: `LANGFUSE_RELEASE=$GIT_SHA`.
+
+**Stepping**:
+
+| Key / control | Moves to |
+|---|---|
+| `→` / 다음 | the next step; at a node that ran a sub-graph, its first child step |
+| `←` / 이전 | the previous step (child steps too) |
+| `Shift+→` / sub-agent 건너뛰기 | past the sub-graph; inside one, out to the parent's next step |
+| timeline card, sub-step dot | that step |
+| a node on the map | its next visit after the current step |
+
+The map shows the path walked so far (blue), the current node (ring and 지금), visit counts (`×2`), and at a branch node every way out with the one taken filled. Inside a sub-agent the calling node stays current on the left with "<agent> 안에서 진행 중", and the sub-agent's graph opens on the right with the step's detail as a drawer (pin it as a third column).
+
+**Step detail**: the state that came in (rebuilt: graph input plus every earlier node's returned update, appending for `add_messages` / `operator.add` fields and overwriting the rest; a custom reducer is overwritten and marked 추정), the changed fields, why this path (the router's return value from its span, or the next step when it was not recorded, plus the state fields the router reads), and the LLM / tool / HTTP calls with prompt, answer, arguments and result folded. A pause for the user (`interrupt`) is taken out of the step time and shown as 사용자 응답 대기. Values Langfuse truncated or masked stay that way and are marked. A call the map knows but the trace lacks (made outside the LangChain callbacks) is listed as 기록 없음.
+
+**Data**: traces carry real users' questions, so they stay in the app folder (`~/Library/Application Support/langgraph-swagger/traces/<project hash>/`), are deleted after 30 days (Settings ▸ Trace replay: 7 / 30 / 90 days / keep), and go when you remove the repo from the recent list. They are never written into a map file, so a map file, Copy for Claude and Copy Mermaid never carry them. The AI chat sees nothing of a trace until you press **AI 채팅 읽기** for that trace; the button shows the state while replaying.
+
+Try it with `examples/traces/` (made by `examples/traces/make_traces.py`: the demo agent run with a scripted fake model and fake HTTP, exported in the shape of the Langfuse API).
+
+Limits: no re-running with changed values; no line-by-line inside a node; values read outside the state (globals, caches, the clock) are not visible; a router that reads them shows only its return value.
+
+## Command line
+
+Install once:
+
+```bash
+uv tool install langgraph-swagger    # or: pipx install langgraph-swagger (from PyPI)
+```
+
+Update later with `uv tool upgrade langgraph-swagger` (or `pipx upgrade langgraph-swagger`).
+
+Then, in any LangGraph project folder:
+
+```bash
+lgs            # build the map and open it in your browser
+```
+
+`lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
+
+- **Finds the graph without importing anything.** It reads `langgraph.json` if there is one, otherwise it looks for `X = builder.compile()` at module level and functions with no required arguments that return a compiled graph or a `StateGraph`. Names like `create_*graph`, `build_graph`, `get_graph` win, then the graph with the most nodes. The other candidates are printed; pick one with `lgs app.graph:build_graph`.
+- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run --python <version>` when there is a `uv.lock` (the version is picked as in the app: `.python-version`, else 3.12 or the closest one `requires-python` allows), and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
+- **Maps your HTTP entry point** when exactly one FastAPI app (or router) file imports the graph module (`--import` is added for you).
+- **Remembers the choice** in `.langgraph-swagger/build.json`, so the next `lgs` rebuilds the same graph. Pass a target again to change it.
+- Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
+
+Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are `langgraph-swagger serve --open` and so on.
+
+### Install into a project (advanced)
+
+To run it with a specific environment instead, install it there and call `build` directly:
+
+```bash
+pip install langgraph-swagger
+langgraph-swagger build my_agent.graph:create_graph --root .
+open .langgraph-swagger/index.html        # Linux: xdg-open, Windows: start
+```
+
+`my_agent.graph:create_graph` is `module:attribute`, where the attribute is a compiled graph, a `StateGraph`, or a function with no required arguments that returns one. The map is written to `.langgraph-swagger/` in your project (`model.json`, `index.html`, `build.json`). The folder ignores itself in git.
+
+Try it on the example agent in this repository:
+
+```bash
+git clone https://github.com/WontaeKim89/langgraph-swagger && cd langgraph-swagger
+uv sync
+uv run langgraph-swagger build demo_agent.graph:create_graph --root examples --import demo_agent.api
+uv run langgraph-swagger serve --dir examples/.langgraph-swagger --open
+```
+
+Useful `build` options:
+
+| Option | What it does |
+|---|---|
+| `--import my_app.api` | Also import your API routers, so HTTP routes are mapped to the graph input |
+| `--exclude tests --exclude scripts` | Leave paths out of the coverage sweep |
+| `--dir PATH` | Write the map somewhere else |
+| `--out map.html` / `--json map.json` | Extra copies of the page or the model |
+| `--mermaid-js ./mermaid.min.js` | Inline this Mermaid build into the page (the default uses the copy bundled in the package, written to `vendor/` next to the page) |
+| `--quiet-target-logs` | Silence your app's logging while it imports |
+| `--no-chdir` | Do not `chdir` into `--root` before importing (the default does, so `.env` files load) |
+
+## Serve it from your agent's server (`/agent-docs`)
+
+Like FastAPI's `/docs` for HTTP routes, the map can live next to your API:
+
+```python
+from langgraph_swagger.integrations.fastapi import mount_agent_docs
+
+mount_agent_docs(app, graph=get_graph)   # then open http://localhost:8000/agent-docs
+```
+
+- `graph` is the compiled graph, or a function that returns it when the graph is built later (for example in a lifespan handler).
+- The map is built from the live graph on the first request (a few seconds) and cached for the process. `?refresh=1` rebuilds; `--reload` restarts it anyway. `/agent-docs/model.json` returns the raw model.
+- Your app's own routes are mapped as entry points, no `--import` needed.
+- It is **off when `ENV`, `APP_ENV`, `ENVIRONMENT` or `STAGE` is `prod`/`production`**, unless you pass `enabled=True`. Use `dependencies=[Depends(your_auth)]` to put it behind your existing auth. The page exposes your agent's internal structure (node names, state fields, prompts, backend paths), so treat it like an admin page.
+- Plain Starlette apps work too. Other options: `path=`, `root=`, `exclude=`.
+
+## What the page shows
+
+The left sidebar is the same in every repo: **Map, State, Components, Entry points, Inspection** (plus **Infra**; in the app also **Versions** and **Code**), and at the bottom **Ask** (the app's chat, `⌘K`), **Settings** and **Collapse**. It never lists graphs or counts. **Infra** appears when the map has an Infra block (see [Infra view](#infra-view)). `⌘1`…`⌘6` jump to a view, `⌘\` folds the sidebar to a 56px icon rail (a narrow window starts folded; hover an icon for its name). Settings sets the sidebar width and, outside the app, the theme. In the app it also has **Chat**: which provider answers (Claude or ChatGPT, with the account or `로그인 필요` / `설치 필요` for each) and which model. It is the same choice as the model menu under the chat input; picking a provider that is not logged in opens the chat's connect screen.
+
+- **Map** (the first screen). From the top:
+  - the graph's name (`main`) with an `entry graph` tag, and one small chip per sub-agent when the repo has any. A repo with several top-level graphs gets **main ▾** instead, a searchable list of them. When the chips do not fit in the header (more than 3 at 1280px, 5 at 1600px), the rest fold into **+N ▾**: it opens the same kind of list with search (name or module), the last 3 you picked under **최근**, and the sub-agents grouped by the module they are built in. The one you open joins the chips that are shown.
+  - which merge the map is from (see [below](#which-merge-is-this-map-from)).
+  - **Flow** on the left, right under the merge line so the graph gets the height (the counts are in the Flow legend and in Components; the places the map could not draw are in `show gaps`): the graph top to bottom or left to right, with its legend, the direction toggle, **Expand sub-agents** and the zoom bar. On the right, a panel with the detail of whatever is selected. The divider between them drags (double-click resets it); the width is remembered per repo. The button at the right panel's top right folds it into a slim rail on the right edge and the flow takes the width; the rail (or `⌥⌘B`) unfolds it, and the choice is remembered. Below about 1100px the two stack.
+
+  With nothing selected the right panel lists the **Sub-agents**, one tile each with its node and branch counts and a small drawing of its real shape (a scrolling list above 6, with a search box over it that filters the sub-agents and the nodes; a graph with more than 15 nodes gets the box too), plus **전부 펼치기** to draw them all inside the main flow. Under it, **Nodes in this graph** with their kind chips. A repo without sub-graphs shows only the node list.
+![The Map: title with sub-agent chips, the merge line, the flow on the left and the sub-agents and nodes on the right](assets/map.png)
+
+  Click a node and the right panel shows its detail (see **Node panel** below). A node that runs sub-agents lists them as chips under **이 노드가 호출하는 sub-agent**.
+
+  Open a sub-agent (its chip next to the title, its tile, its card in the flow, or a chip in a node panel) and the right panel widens to about half the screen and draws that graph with its own zoom, pan and Fit, its node, edge and branch counts and the main nodes that invoke it. The flow on the left keeps showing main. Click a node inside it and its detail slides in as a 390px drawer over the right edge; the sub-graph re-fits into the space left so the node stays visible. The pin button docks the drawer as a third column.
+![refund_agent opened on the right with its confirm node in the drawer, main still on the left](assets/map-subagent-open.png)
+
+  **Direction**: the **자동 · 세로 · 가로** toggle in the Flow header (or `L`, which flips between top-down and left-right). **자동** (the default) ranks the nodes from start, estimates both drawings from the name lengths and the panel size, and draws left-right only when that fits clearly (15%) larger; a deep graph stays top-down, a wide fan-out goes left-right, and the toggle says which one it picked (**자동 · 가로**). A direction you pick is remembered per graph in the browser; **자동** forgets it. Top-down writes each name on one line (cut with … past 34 characters, the hover card has it whole) and sizes the card to it; left-right wraps names at `_` and camelCase into at most 3 lines and gives every card the same width, so a rank reads like a column (past 3 kind chips the rest fold into +N, and branch keys past 18 characters are cut, whole on hover). A sub-graph opened in the right panel is always top-down. Copy Mermaid copies the direction on screen (`flowchart TB` or `flowchart LR`). Moved nodes are kept per direction, and a map the app redraws after a merge keeps the view only when the direction is the same.
+
+  Every node is the same rounded card on a dotted canvas; a haloed mark before the name gives its main kind (LLM blue, Decision green diamond, Tool teal, HTTP orange, HITL magenta with a tint, sub-agent violet) and chips count its calls (LLM n, EMB n, DEC n, Tool n, HTTP n, HITL, → sub-agents). Edges: always = solid, conditional = dashed, `Command(goto)` = thick magenta; a branch key shows on the edge only when it says something the arrow does not (a key that is just the target's name is left off). Edges route with rounded corners. A node that can finish the run carries an **END** tag under its lower right instead of a line to one far `end` node: solid = it always ends, dashed = a branch ends it; hover the node for the conditions (they are also in its panel). The legend above the flow counts each kind and is a filter. Click a node to focus: the node, the nodes right before and after it and the edges between them stay, everything else dims, and the outgoing edges flow toward the next node. Click empty canvas to go back to the whole graph. Zoom with the mouse wheel or a trackpad pinch (both keep the point under the pointer in place), −/+, Fit or 전체; a trackpad's two-finger scroll still moves the canvas. The same zoom works in every graph canvas: the Map, 크게 보기, an opened sub-agent and Versions. Fit shows the whole graph when it reads at 80% or more; a bigger graph fills the axis across the flow and scrolls along it (top-down: fits the width and scrolls down; left-right: fits the height and scrolls right), never below 45%. **전체** puts the whole graph on screen, down to 20%, as the overview. Below 80% the flow switches to an overview: chips and edge labels hide, and each name grows (wrapping at `_`) to stay about 12px on screen within its card; zoom in and they come back. Drag empty canvas to move around (the trackpad scrolls as before). Drag a node to move it out of the way; its edges follow it and the next visit to the same graph at the same commit keeps it there (saved in the browser). **레이아웃 초기화** in the zoom bar puts every node back. A press that moves less than a few pixels is still a click.
+![Legend filter on Sub-agent: the dispatching node and the sub-agent cluster stay, the rest dims](assets/map-legend.png)
+
+  `Esc` closes from the inside out: the drawer, then the opened sub-agent, then the selection. Only when nothing is open does it go back to the previous screen (as `⌘[` does).
+
+- **Node hover card**: rest the pointer on a node for 0.3 s and a card shows what goes in and what comes out: the state fields it reads and writes with the types declared in the graph's state class (`누적` marks a reducer such as `add_messages`), the function signature, the docstring's Args/Returns, the fields of a `with_structured_output(...)` model and the label set of a decision call. Everything comes from the code; a field the state class does not declare says **타입 없음** instead of a guess. Hover a field in the card to light up the other nodes that read or write it; click the card to pin the node in the panel. It works the same in the main flow and in an opened sub-agent. The same facts go into the app chat's screen context (which also says which node and which sub-agent are open on the right) and the published page.
+![Hover card on rewrite: reads and writes with types, signature, structured output and decision labels](assets/node-hover.png)
+
+- **Sub-agents in the flow**: graphs a node runs from its own code (`graph.ainvoke` inside a node, e.g. a supervisor dispatching to specialist agents) hang off that node as one stacked **N sub-agents** card joined by a dashed violet edge; nodes that dispatch to the same set share one card, and hovering it lists each sub-agent with its node, LLM and tool counts. Click the card to draw that group's nodes inline; **Expand sub-agents** (or **전부 펼치기**) does every group, and pressing it again collapses them. To open one sub-agent on its own, use its chip next to the title or its tile on the right.
+
+- **Node panel**: the input/output format (signature, docstring Args/Returns, structured-output schemas, decision labels); reads, writes and in-place mutations, each with its type; every call with model name, bound tools and referenced prompts; the call chain down to the line; outgoing routes with the `if` conditions that lead to each one.
+- **State**: every field with type, reducer, default, and the nodes that read and write it. One tab per schema; tabs that do not fit in one row fold into **+N ▾** (search, recent, grouped by module), and the schema you pick stays in the row.
+- **Components**: everything the graphs call, one tab per kind with its count: **LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent**. **Scope** switches between all graphs and the graph you were looking at.
+  - LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields, the bound tools, or text. Embed rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/classify` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
+  ![Components, LLM tab: a prompt expanded with its text and definition](assets/model-calls.png)
+  ![Components, Decision tab: the classifier call with its method and labels](assets/model-calls-decision.png)
+  - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights?)`, `?` = optional), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, required/optional/default and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section; injected arguments are marked), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
+  ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
+  - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
+- **Entry points**: HTTP routes, the graph call they make and the state fields they set. Model calls the API code makes itself (a startup check, not a node) are listed under it.
+- **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
+
+Long lists end in a `+N` chip that expands in place (State's Read by / Written by past 8, a node's sub-agents past 8 and its fields past 12, Infra's environment variables past 6).
+
+**Many sub-agents.** Rows of things that come from your code (sub-agent chips, State schema tabs, the Tools agent filter) look the same as before while they fit; past that they keep what fits and fold the rest into **+N ▾**. In every such list `↑` `↓` move, `Enter` opens, `Esc` closes and returns to the button, and `/` goes back to the search box. A trace replay with more steps than fit in the timeline gets a search button next to 다음 that jumps to a step by node name. The Flow draws up to 500,000 characters of Mermaid source (about 600 sub-agents in the shape of a dispatcher that calls each one from a node; 120 draw in under a second); past that the canvas says so and points to the sub-agent list and Copy Mermaid instead of going blank. Long descriptions expand on click. Older links such as `#tab=tools` still open the matching tab; `#tab=health` and `#tab=audit` (the removed Health view) open the Map.
+
+### Keyboard
+
+| Action | macOS | Windows / Linux |
+|---|---|---|
+| Go to Map, State, Components, Entry points, Inspection, Infra | `⌘1` … `⌘6` | `Ctrl+1` … `Ctrl+6` |
+| Go to Versions (app only) | `⌘7` | `Ctrl+7` |
+| Go to Code (app only) | `⌘8` | `Ctrl+8` |
+| Find a file by name in Code (app only) | `⌘P` | `Ctrl+P` |
+| Find in the open file (Code) | `⌘F` | `Ctrl+F` |
+| Fold the sidebar to icons, or unfold it | `⌘\` (or `⌘B`) | `Ctrl+\` (or `Ctrl+B`) |
+| Toggle the right panel | `⌥⌘B` | `Ctrl+Alt+B` |
+| Ask about the screen (app only) | `⌘K` | `Ctrl+K` |
+| Search | `/` | `/` |
+| Flip the flow between top-down and left-right | `L` | `L` |
+| Open or close 크게 보기 (the flow over the window); `/` inside it finds a node | `F` | `F` |
+| Close a popover or the Ask box, then the drawer, the opened sub-agent, the selection, then 크게 보기, then go back one screen | `Esc` | `Esc` |
+| Back to the previous screen (also the mouse back button) | `⌘[` | `Ctrl+[` |
+
+**크게 보기** in the Flow panel header, next to the direction toggle (or `F`), lifts the Flow panel over the whole window: the same drawing with its selection, expanded sub-agents, replay and comment pins, re-fitted to the bigger space (and, on 자동, the direction is picked again for the wider panel). A node opens its detail as a drawer over the right side, and the drawing moves so the node stays in view; a sub-agent opens its graph in a wider drawer. `/` opens a small find: type part of a node name, `Enter` goes to it. `Esc` closes one thing at a time: the find, the drawer, then the big view; `F` or ✕ closes it too. It is not remembered: the app opens in the normal layout. To get only more width, fold the sidebar (`⌘\`) and the right panel (`⌥⌘B`).
+
+### Decision models and other custom model calls
+
+Decision calls are found by name: a project function whose module or class looks like a classifier client (`decision`, `classif`) and whose name is a decision verb (`choose`, `choice`, `noyes`, `score`, `classify`, `decide`, `ask`), or an HTTP call to a `/decision` or `/classify` URL. When your client is named differently, list it in `pyproject.toml` (patterns match `module.qualname` of a project function, or an HTTP URL):
+
+```toml
+[tool.langgraph-swagger.model_calls]
+decision = ["myapp.clients.classifier.*", "*/v1/score"]
+llm = ["myapp.clients.gateway.complete"]
+embedding = ["myapp.clients.vectors.embed_*"]
+```
+
+A word that names your own classifier everywhere (its client module and its endpoint) can instead go in a per-user file, outside every repo, so it is never committed: `~/.config/langgraph-swagger/config.toml`
+
+```toml
+[model_calls]
+decision_words = ["myclassifier"]
+```
+
+Each word is added to both name checks above (client module or class, and URL).
+
+## Infra view
+
+**Infra** (`⌘6`) shows what the agent runs on, read from the repo's own files during the build (no cloud login, no network):
+
+| Files | What is read |
+|---|---|
+| Terraform `.tf`, `.tf.json`, `*.tfvars` | resources and modules, names with `var.` / `local.` filled from defaults (each `*.tfvars` file is a variant such as `prod`), `count` / `for_each`, container `env {}` blocks and `app_settings`, a `secret {}` followed one hop to the Key Vault secret and what it was made from. A local module is read one level deep with the caller's arguments; a registry module is listed as 확인 안 됨 |
+| `Dockerfile`, docker compose | base image, `EXPOSE`, `ENV` names; services, images, ports, `depends_on`, env names and the host inside each value (`redis://cache:6379` points at the `cache` service), `env_file`, `profiles`, `extends`, `docker-compose.override.yml` merged in |
+| Kubernetes manifests | workloads (Deployment, StatefulSet, Job, CronJob ...), `env`, `envFrom` (ConfigMap keys expanded; a Secret is 확인 안 됨), Services, Secret key names only. A folder with `kustomization.yaml` is marked 추정 (an overlay may patch it); Helm templates are read as text and marked 추정 |
+| `.github/workflows` | deploy steps: `az containerapp update`, `az acr build`, `kubectl`, `helm`, `terraform apply`, `alembic upgrade`, the Container Apps deploy action |
+| LiteLLM config | `model_list` aliases and their models, `os.environ/...` names |
+| `.env.example` (`.sample`, `.template`) | names only. The real `.env` is never opened |
+| Python | Alembic `upgrade()` in revision order (batch ops, renames, drops, `op.execute` DDL), SQLAlchemy 1.x / 2.0 and SQLModel models, `Table()`, table names in SQL strings, env names (`os.getenv`, `os.environ`, pydantic `BaseSettings` with `env_prefix` and aliases) |
+
+Three tabs:
+
+- **구성도**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
+- **DB 스키마**: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
+- **환경 변수**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
+
+Confidence: **확인됨** = the code's use and a definition match by exact name; **추정** = only one side, a name with unresolved `var.` parts, a module-level client, an overlay, or names that differ only in case or `-`/`_`; **미확인** = defined but unused, a remote module, `envFrom` secrets, an env name built at run time.
+
+Node links need the live analysis: in 정적 분석 모드 the tab still shows what the files define and says there are no links. The node panel on the Map has an **Infra** section, and the legend's **Infra** chip highlights the nodes that use something. **Copy for Claude** and the AI chat (`get_infra`) get the same information as text, without values. **Versions** also lists added or removed resources, tables, columns and node links.
+
+Try it: open `examples/travel_infra` in the app (or `cd examples/travel_infra && lgs build travel_agent.graph:create_graph`).
+
+Limits: YAML needs PyYAML, which every environment with LangGraph has; when the build runs without it (no project venv), YAML files are skipped and the Infra view says so. Files over 1 MB are skipped, the scan stops after 5 seconds and says what it read, at most 200 resources are kept. Not read yet: Bicep, Helm rendering, Django and Prisma models, infra in another repo. Brand marks come from Simple Icons 16.41.0 (see [Credits](#credits)); Azure services use the app's own line icons.
+
+## Use it from a coding agent
+
+Every item on the page has a ref, and the CLI prints the same facts the page shows, as markdown:
+
+```bash
+langgraph-swagger show                                 # graphs, totals, coverage
+langgraph-swagger show lgs://graph/main                # flow: nodes, edges, branch conditions
+langgraph-swagger show lgs://node/main#supervisor      # reads, writes, calls, routes
+langgraph-swagger show lgs://field/MainState.final_answer
+langgraph-swagger show lgs://tool/get_fare
+langgraph-swagger show gaps                            # what the map could not draw, and why
+langgraph-swagger show refactor                        # Refactoring candidates with their evidence
+langgraph-swagger show inspection                      # Inspection findings (자체 점검)
+langgraph-swagger inspect . --html report.html         # Inspection without a map (no import, no network)
+langgraph-swagger inspect --selftest                   # the rules on the bundled test corpus (published numbers)
+langgraph-swagger find final_answer                    # search
+langgraph-swagger show all > map.md                    # the whole map in one file
+```
+
+This works with any agent that can run a command or read a file.
+
+### MCP server (`lgs mcp`)
+
+`lgs mcp` (also `uvx langgraph-swagger mcp`) serves the map over MCP on stdio, so Claude Code, Codex, Cursor, VS Code and any other MCP client can query it without the app. Setup snippets for each client are in the [README](README.md#use-it-from-claude-code-codex-cursor-mcp).
+
+What it does when a client starts it:
+
+1. The project is the folder the client starts it in (or `--root`), walked up past package folders like `lgs` does. A home or top-level folder is refused.
+2. The graph is found the same way as `lgs` (`.langgraph-swagger/build.json`, `langgraph.json`, then `create_*graph`-style names). `--target module:attr` names it. When nothing is found, every tool answers `No LangGraph graph found under <folder>` with what to do.
+3. The map is drawn right after start (in the background) when it is missing or older than the code, and again on the next call after a `.py` or infra file changes. The build is the app's: the project's `.venv` / `venv` / `$VIRTUAL_ENV` / `LGS_PYTHON` imports the graph with outbound network blocked and placeholder keys, and without one (or when only `uv run` would work, which would create `.venv` and download) the map comes from static analysis, as in the app. `PYTHONDONTWRITEBYTECODE` keeps `__pycache__` out of the repo, merge history comes from local git only (no `gh` call), and the build's output stays in `.langgraph-swagger/`.
+4. `compare_versions` draws both commits by static analysis from `git archive` (unpacked under `.langgraph-swagger/mcp-versions/`, removed after; the last 8 maps are kept), so old code is never imported.
+
+| Tool | Answers |
+|---|---|
+| `overview` | graphs and sub-graphs with counts, call totals, HTTP routes, coverage, imported or static-only |
+| `get_graph` | one graph's nodes, edges, conditions, state schema, parent and sub-graphs |
+| `get_node` | file:line, docstring, state reads / writes, LLM / tool / HTTP calls, routes out |
+| `find_path` | shortest route between two nodes |
+| `search` | nodes, fields, tools matching text |
+| `state_field_usage` | who reads and writes a field |
+| `who_uses_tool` | who binds or calls a tool, its endpoints |
+| `list_llm_calls` | every LLM / embedding / decision call site |
+| `list_entry_points` | HTTP routes, whether they invoke the graph, state they fill |
+| `get_infra` | resources, tables, env names (never values) and which node uses them |
+| `list_versions` | merges or commits on a ref (local git) |
+| `compare_versions` | commits, files and map difference between two refs |
+| `get_refactor` | Refactoring candidates, or `gaps: true` for what the map could not draw |
+| `get_inspection` | Inspection findings with CWE and standard tags, filter by `severity` / `rule` |
+| `read_source` | up to 200 lines of a repo file, secrets refused or masked |
+| `rebuild_map` | draw the map now |
+
+Answers are capped at 60,000 characters. With `--app` (how the app's chat starts it) the server does not build the map itself and adds the screen tools (`highlight`, `focus`, `open_view`, `show_code`).
+
+### Claude Code
+
+```bash
+langgraph-swagger install-claude --hook    # adds .claude/skills/langgraph-swagger and a UserPromptSubmit hook
+langgraph-swagger serve --open
+```
+
+![Ask Claude: the question and the exact context Claude Code will receive](assets/ask-claude.png)
+
+On the page, **Ask Claude** on a node, field, tool or graph opens a box that shows the exact context Claude Code will receive. Sending it appends the question to `.langgraph-swagger/inbox.jsonl`. On your next prompt the hook adds it to the conversation, so "look at what I just sent" is enough. Without the hook, `langgraph-swagger inbox` prints it. If you open `index.html` directly instead of using `serve`, the button copies the ref and the `show` command to paste.
+
+After the agent changes code, **Re-analyze** on the page (or the command saved in `build.json`) rebuilds the map, and open pages show a reload banner.
+
+| Command | What it does |
+|---|---|
+| `build <module:attr>` | Analyze the graph and write the map |
+| `show [summary\|graphs\|llm\|audit\|gaps\|refactor\|inspection\|all\|<ref>\|<name>]` | Print part of the map as markdown |
+| `inspect [path] [--json\|--csv\|--html\|--md\|--sarif\|--sbom FILE] [--osv FILE] [--side] [--fail-on high\|medium\|low]` | Inspection on a folder, no map needed; `--fail-on` exits 1 for CI |
+| `inspect --selftest` | Run the rules on the bundled test corpus: hits, false positives, rules fired (exit 1 on any miss) |
+| `osv-import <all.zip>` | Import the OSV PyPI dump for offline open-source checks |
+| `find <text>` | Search nodes, state fields, tools and calls |
+| `serve [--open] [--port]` | Host the page on localhost with Ask Claude and Re-analyze |
+| `inbox [--peek\|--all\|--hook]` | Read what the page sent |
+| `install-claude [--hook] [--dir]` | Install the Claude Code skill, and optionally the hook |
+| `watch [--branch dev] [--checkout] [--setup CMD]` | Rebuild the map whenever a remote branch moves |
+
+Refs:
+
+```
+lgs://graph/<graph>
+lgs://node/<graph>#<node>
+lgs://field/<StateSchema>.<field>
+lgs://tool/<tool>
+lgs://audit/<section>
+lgs://refactor/gaps
+lgs://refactor/<all | rule id>
+```
+
+The chat and `lgs mcp` have the same as the `get_refactor` tool (`gaps: true` for the gap list).
+
+## Keep the map current
+
+`watch` follows a branch and rebuilds the map whenever it moves, for example after every merge to `dev`. Give it a checkout that exists only for the map, so it can move that checkout freely:
+
+```bash
+git worktree add --detach ../my-agent-map origin/dev
+langgraph-swagger build my_agent.graph:create_graph --root ../my-agent-map
+langgraph-swagger serve --dir ../my-agent-map/.langgraph-swagger --live &
+langgraph-swagger watch --dir ../my-agent-map/.langgraph-swagger --branch dev --checkout --setup "uv sync --frozen"
+```
+
+Every `--interval` seconds (default 300) it fetches `origin/dev`. When the commit changed it moves the checkout there, runs `--setup` if a lock file or `pyproject.toml` changed, and rebuilds. With `serve --live`, open pages reload by themselves and the header shows which commit the map is from. It refuses to move a checkout that has uncommitted changes. `--once` does a single check, for cron or CI.
+
+## Inspection (자체 점검)
+
+Inspection (`⌘5`, the old Refactoring slot; `#tab=refactor` links still work) is a pre-check for what a customer's source-code security review, SCA and config review usually flag, run while the code is still being written. It reads code, config and lock files only, like Refactoring: no import of your code for these rules, no run, no LLM, no network. Every finding has `file:line`, the rule that fired and criterion tags for the rule and the standard items it maps to.
+
+**This is a self-check (자체 점검 결과), not an official diagnosis.** It does not replace the 행안부 소프트웨어 보안약점 진단 or a financial-sector security review. The mapping to standard items is ours.
+
+### Applied standards (적용 기준)
+
+A strip at the top of Inspection, and the cover of the HTML report, names every criterion with its edition:
+
+| Criterion | Edition | How it is used |
+|---|---|---|
+| **LGS 자체 규칙** (our own rules) | the app version, e.g. v1.30.0 · 29 rules (+ 13 Refactoring rules) | What no standard covers: LangGraph / LLM-agent checks (graph structure, State, tool / LLM call patterns, checkpointer `thread_id`, refactoring). Every finding carries `LGS-<rule id>`, so each one has at least one criterion tag. Evidence: the published rule test below |
+| KISA Python 시큐어코딩 가이드 | 2023 개정 | item mapping (46 implementation-phase items) |
+| 행안부 SW 보안약점 진단가이드 | 2021 | item mapping (49 = the KISA 46 + 3 C memory items) |
+| CWE | 5.1 (coverage against the CWE Top 25 2025) | item mapping, the shared key for other tools and SARIF |
+| OWASP Top 10 | 2025 | category mapping (a linked category is not a fully checked category) |
+| OWASP Top 10 for LLM Applications | 2025 | item mapping (the 2026 list renumbers items, so the edition is always written: `LLM05:2025`) |
+
+Referenced only (no item links): OWASP ASVS 5.0.0, CIS Docker Benchmark 1.8.0, 개인정보의 안전성 확보조치 기준, ISMS-P 인증기준, NIST SSDF (SP 800-218). The table ships inside the package (`standards.json`, table version `2026.12`) and changes only with a release; nothing is fetched while checking. Only item numbers and short titles are bundled, never guide text (the KISA guide is 공공누리 출처표시·상업적 이용금지·변경금지); each standard links to its original.
+
+**기준 대응표** (button in the strip; each edition chip opens its row) shows, per standard, the items with at least one rule (규칙 연결), items a static rule could check but none exists yet (규칙 없음), and items code alone cannot decide (판정 불가), with every item listed and its rules. "Linked" means a rule exists for the item, not that every case is found; the three numbers are always shown together (KISA 46 → 17 · 21 · 8). The mapping of `shared_thread_id` is CWE-488 only: the KISA item also cites CWE-543 (singleton without synchronization), which is a different problem.
+
+Tabs: **전체 · 보안약점 · LLM·에이전트 · 오픈소스 · 설정/IaC · 개인정보 · 품질/리팩토링** (empty categories are hidden). 품질/리팩토링 is the Refactoring view below, unchanged. **전체** lists every category, the 품질/리팩토링 candidates included (each with its 삭제 후보 / 수정 후보 mark; picking one opens the Refactoring detail with its patch). Their severity: 수정 후보 = 중간 (a defect that shows at run time: an always-empty field, a HITL that cannot resume, an HTTP error that fails the graph, duplicated code), 삭제 후보 = 낮음 (code that never runs); 높음 stays for exploitable security findings. The severity filter, search, 기준 항목 (`LGS-<rule>`), selection, GitHub issues and every export (CSV, HTML, Markdown, SARIF) use the same mapping, and **판단 기준** shows it as a table. Filters: severity (높음 · 중간 · 낮음), search (file, rule or any tag: `CWE-89`, `KISA 1-1`, `A05`, `LGS-sql_injection`), **기준 항목** (one tag, grouped by standard, with counts), **테스트·스크립트 N건** (findings under `tests/`, `scripts/`, `examples/`, `docs/`, `bench/`, off by default), **제외 N건 보기**.
+
+Each row and the detail show the criterion tags: `LGS-<rule>` first, then e.g. `KISA 1-1` (절-항 of the KISA guide), `CWE-89`, `OWASP A05:2025`, `LLM01:2025`. A tag opens **판단 기준** at that rule with the standard's row marked. The detail adds the sentence the rule proves, the evidence, the code around it and **고치는 법**. **판단 기준** (and the **?** next to a finding) opens one page for every rule, Inspection and Refactoring together: it starts with the applied standards and our rules' test result, and each rule shows its criterion table (standard · edition, item, official title, relation 같음 / 일부 / 관련).
+
+### Rules (29)
+
+Only class-a rules are in this version: the code's shape alone settles them. When a rule is not sure, it stays quiet.
+
+| Category | Rule | KISA Python (2023) | CWE | OWASP |
+|---|---|---|---|---|
+| 보안약점 | SQL 삽입: a value slot of an SQL string filled by f-string / `+` / `%` / `.format` (table-name slots, `IN ({placeholders})` and bound parameters are left out) | 입력데이터 검증 및 표현 1 | 89 | A05 |
+| 보안약점 | 코드 삽입: `eval` / `exec` with a non-constant argument | 입력 2 | 94, 95 | A05 |
+| 보안약점 | OS 명령어 삽입: `shell=True` or `os.system` / `os.popen` with a variable | 입력 5 | 78 | A05 |
+| 보안약점 | XML 외부 개체 참조: `XMLParser(resolve_entities=True)`, sax `feature_external_ges` on | 입력 8 | 611 | A02 |
+| 보안약점 | 잘못된 권한 설정: `chmod` with world-writable bits, `umask(0)` | 보안기능 3 | 732 | A02 |
+| 보안약점 | 취약한 암호 알고리즘: DES, 3DES, RC4, Blowfish, IDEA, CAST5, ECB mode | 보안기능 4 | 327 | A04 |
+| 보안약점 | 하드코드된 중요정보: known token formats, or a secret-named variable holding a 12+ character value (placeholders, env reads, `PUBLIC`/`ANON` names left out) | 보안기능 6 | 259, 321, 798 | A07 |
+| 보안약점 | 충분하지 않은 키 길이: RSA / DSA under 2048 bits | 보안기능 7 | 326 | A04 |
+| 보안약점 | 부적절한 전자서명 확인: `jwt.decode` with `verify_signature: False`, `verify=False` or `"none"` | 보안기능 10 | 347 | A08 |
+| 보안약점 | 부적절한 인증서 검증: `verify=False`, `_create_unverified_context`, `CERT_NONE`, `check_hostname = False` | 보안기능 11 | 295 | A04 |
+| 보안약점 | 신뢰할 수 없는 데이터 역직렬화: pickle, dill, marshal, jsonpickle, shelve, `yaml.load` without SafeLoader, `torch.load` without `weights_only=True`, `pickle_fallback=True` | 코드오류 3 | 502 | A08 |
+| 보안약점 | 남은 디버그 코드: `FastAPI(debug=True)`, `app.run(debug=True)`, `breakpoint()`, `pdb.set_trace()` | 캡슐화 2 | 489 | A02 |
+| 보안약점 | 취약한 API 사용: `tempfile.mktemp`, telnetlib, `ftplib.FTP`, `ssl.wrap_socket`, SSLv2/3 · TLSv1/1.1 | API 오용 2 | 242, 676 | A06 |
+| LLM·에이전트 | LLM 응답 실행: a model's `invoke` result passed to eval / exec / shell / SQL in the same function | 입력 2·5 | 94, 78 | LLM05 |
+| LLM·에이전트 | 종료되지 않는 반복: `recursion_limit` over 1000 | 시간 및 상태 2 | 674, 835 | LLM10 |
+| LLM·에이전트 | 잘못된 세션에 의한 정보 노출: a constant `thread_id` inside a function (tests, `__main__` blocks left out) | 캡슐화 1 | 488 | LLM02 |
+| LLM·에이전트 | timeout 없는 HTTP 호출: `requests.get/post/...` without `timeout` (requests waits forever by default) | (46개 밖) | 400 | LLM10 |
+| LLM·에이전트 | jinja2 프롬프트 템플릿: `template_format="jinja2"` with a non-constant template | (46개 밖) | 1336 | LLM01 |
+| 오픈소스 | 알려진 취약점이 있는 패키지: a pinned version listed by the imported OSV DB (aliases of one flaw count once; the first fixed release is shown) | (SCA) | 1395 | A03, LLM03 |
+| 오픈소스 | 버전 고정 없음: no lock file and requirements without `==` | (SCA) | 1357 | A03 |
+| 오픈소스 | GPL 계열 라이선스: an installed, pinned package under GPL / AGPL (LGPL left out) | (SCA) | | A03 |
+| 설정/IaC | 무결성 검사 없는 코드 다운로드: Dockerfile `curl … \| sh`, `ADD http…` | 보안기능 15 | 494 | A08 |
+| 설정/IaC | CORS 전체 허용 + 쿠키: `allow_origins=["*"]` with `allow_credentials=True` | (46개 밖) | 942 | A02 |
+| 설정/IaC | 디버그 로그 레벨 고정: `basicConfig(level=DEBUG)` / `setLevel(DEBUG)` as a constant | 캡슐화 2 | 489, 532 | A09 |
+| 설정/IaC | root 로 실행되는 컨테이너: no non-root `USER` in the last Dockerfile stage | 보안기능 3 | 250 | A02 |
+| 설정/IaC | 고정되지 않은 베이스 이미지: `FROM` without a tag or `:latest` | (46개 밖) | 1357 | A03 |
+| 설정/IaC | git 에 올라간 비밀 파일: `.env`, `*.pem`, `id_rsa`, ... tracked by git (never opened) | 보안기능 6 | 538 | A07 |
+| 개인정보 | 주민등록번호: a resident registration number whose check digit is right | 보안기능 5 | 359 | LLM02 |
+| 개인정보 | 카드번호: 13–19 digits passing Luhn (public test numbers left out) | 보안기능 5 | 359 | LLM02 |
+
+Not checked in this version, listed under the list and in the report so zero never reads as safe: the 22 class-b items of the KISA list (path traversal, XSS, SSRF, CSRF, weak hashes, exception handling, ...), the 8 class-c items (authorization, login throttling, ...), values that flow through more than one function, Terraform / compose / Kubernetes, and graph cycles with no path to END.
+
+Rule test (published, reproducible): the package ships a corpus with 59 planted lines and 38 look-alike safe lines; `langgraph-swagger inspect --selftest` scans it in a temp folder and prints `rules fired 27/29 · expected 59 · hit 59 · must-not 38 · false 0 · unexpected 0` (osv_vuln and gpl_license need the DB / installed packages). CI runs it on every PR, and the numbers appear in the strip, the criteria page and every report. These are our own examples, a self-test, not a detection rate. Four public LangGraph repos (open_deep_research, executive-ai-assistant, local-deep-researcher, langgraph itself): 7 findings outside tests, all correct (one, `pickle.loads` in langgraph's serializer, is there by design behind an opt-in). langgraph's 490 files take about 2–3 seconds.
+
+### Open-source check without internet (OSV DB)
+
+The open-source rules use the OSV PyPI dump, brought in as a file:
+
+1. On any machine with internet, download `https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip` (about 40 MB, updated daily).
+2. Move it by USB or an internal share.
+3. In the app: **취약점 DB** (top right of Inspection) → pick the file (macOS) or paste its path → **가져오기**, then **다시 분석**. On the command line: `langgraph-swagger osv-import all.zip`.
+
+The app keeps a 2 MB index in its folder (`osv/osv-pypi.json.gz`). The DB date is shown in the header and in every report; after 30 days the button turns into a warning. Without a DB only the open-source category is skipped and says so. Lock files read: `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt` (`==` pins). `--sbom out.json` writes a CycloneDX 1.5 SBOM of the pinned packages.
+
+### Excluding a finding
+
+**제외** asks for a reason (required; a reviewer will read it) and writes the key, reason, author (`git config user.name`) and date to `.langgraph-swagger/inspection-ignore.json` in the repo. Commit it to share it (the build's `.langgraph-swagger/.gitignore` lets it through; if your repo ignores `.langgraph-swagger/`, use `git add -f`). Keys look like `sql_injection:app/db.py@1a2b3c4d`: the rule, the file and a hash of the flagged line, so they survive lines moving above it.
+
+```json
+{"ignore": [{"key": "docker_root:Dockerfile@58ab8610", "reason": "로컬 개발용 이미지, 운영 배포는 별도 Dockerfile 사용", "by": "Minji Park", "at": "2026-12-18"}]}
+```
+
+### GitHub issues: pick, preview, then register
+
+Nothing is filed until you pick findings, see the drafts and press the final button.
+
+- **Pick**: tick findings (the checkboxes are on every row), or **전체 선택** on a severity header or in the selection bar above the list (it shows **N건 선택됨**, **선택 해제** and a partly-ticked state). The bar's button reads **선택한 N건 Issue 등록…** and is disabled at 0. On one finding, **이 항목 Issue 등록…** in the detail.
+- **One finding**: the editable preview, as in Refactoring: title and Markdown body, **Issue 등록** to file it. If GitHub already has an open issue for it (found by the hidden marker), the dialog shows it first with **기존 Issue 열기** / **그래도 새로 만들기**.
+- **Several**: **GitHub Issue 등록 미리보기 · N건** with two ways:
+  - **항목마다 1개**: one row per draft (title, location, state); open a row (or **모두 펼치기**) to read and edit its title and body. **N건 등록** files them about one second apart, each row showing 등록 전 → 만드는 중 → 만듦 #N. Findings already filed show **이미 있음 · 건너뜀**. A 403 / 429 (GitHub's secondary rate limit) waits for `Retry-After` (else 2, 4, 8 s) and retries three times; what still fails stays **실패** with the reason, and **실패한 N건 다시** sends only those. Issues already made are kept even if you close the dialog. Past 30 findings the dialog suggests the summary.
+  - **요약 1개 (체크리스트)**: one issue with a `- [ ]` line per finding, editable, filed with **요약 1건 등록 (N건 체크리스트)**.
+
+Titles look like `[Inspection][높음] SQL 삽입: app/db.py:14`; the body has the location linked at the analysed commit, the criterion table (LGS rule, KISA, 행안부, CWE, OWASP with editions), the evidence, the code and the fix. Every body passes the secret filter, gets one hidden marker per finding (`<!-- lgs:inspection <key> -->`) so the next run skips them, and the labels `lgs:inspection` and `severity:high|medium|low` (created when missing, skipped without permission). Not connected to GitHub: **브라우저에서 열기** opens GitHub's new-issue page with the draft (one finding) or the summary. GitLab or no remote: **Markdown 복사** or **CSV 저장**.
+
+### Reports
+
+**내보내기** writes to the Downloads folder and shows the file: **HTML 보고서** (one self-contained file for a security review: a cover with the applied standards and editions, our rules' version and test result, KISA coverage and the OSV DB date; then counts, findings with criterion tags, excluded items with reasons, what was not checked, the out-of-scope checklist, the rule table and **부록 A** the per-standard coverage table), **CSV** (first line = the same stamp, then a 기준 항목 column), **Markdown 체크리스트** (an 적용 기준 line) or **SARIF 2.1.0**. Secrets are masked in all of them. Without the app: `langgraph-swagger inspect . --html report.html --sarif report.sarif --csv report.csv --md report.md`; add `--fail-on high` in CI to fail the job while a high finding remains.
+
+SARIF: `ruleId` is our rule id; each rule's `properties.tags` carry `external/cwe/cwe-89`, `owasp/A05:2025`, `owasp-llm/LLM01:2025`, `kisa/…`, `mois/…`, `lgs/<rule>`, plus `security-severity` (높음 8.0, 중간 5.0, 낮음 2.0); levels are error / warning / note; the item key is `partialFingerprints["lgsKey/v1"]` so a re-upload does not duplicate; excluded findings are kept as `suppressions` with their reason; the run's properties hold the rules version, table version, editions and review status. The app only writes the file. Upload it from your own CI: GitHub code scanning (`github/codeql-action/upload-sarif`; private repos need GitHub Code Security) or SonarQube (`sonar.sarifReportPaths`; SonarQube cannot mark imported findings as false positives, so keep exclusions in `inspection-ignore.json`).
+
+## Trace gaps and Refactoring
+
+Both are computed during the build from `model.json` and the source AST. Nothing runs and no model is called.
+
+### Trace gaps (`show gaps`)
+
+An independent sweep reads every source file and compares it with the analysis: model and graph calls (`.invoke / .ainvoke / .stream / ...create(...)`), `StateGraph(...)` definitions, expressions the analyzer could not resolve, route files that were not imported, and call chains cut by `--max-depth`. What is left after that is a gap. Code the agent never uses is not a gap and is left out of the count:
+
+- a file nothing in the agent imports (a disabled sub-agent, a script, another app's routes),
+- a function nothing calls, or that only such code calls. A method is judged by its class: a regex `.search()` or another object's `search()` inside the class is not a caller, and methods calling each other do not keep each other alive.
+
+Calls made by API code itself (not by a node) move to Entry points. Each remaining gap says why, and the ones decided at runtime say so: a router that returns a state value (with the mapped destinations as candidates), `Command(goto=<state value>)`, `Send` to a list read from state, and a tool looked up by the name the model picked (with the tools bound in that graph). These cannot reach zero without running the agent. A map built in static mode (the import failed) does not follow calls, so it lists no per-call gaps and says so.
+
+### Refactoring
+
+Every candidate comes from one rule, and a rule only shows an item when every guard passes: a wrong item is worse than a missed one. The list groups **삭제 후보** (remove) and **수정 후보** (fix); HTTP without error handling carries a red **위험** chip. Each item shows the sentence the rule proves, what was searched and found zero, the code around it, **지도에서 보기** and a hide button.
+
+| Rule | What it proves | Guards (the item is not shown when) |
+|---|---|---|
+| 도달 불가 노드 | No edge, branch, `Command(goto)` or `Send` from START reaches the node | the graph has a computed goto, a `Send` from state or an unresolved branch |
+| 미사용 tool | Bound by no model, called by no node, its name nowhere in code or config | the name is in a string, YAML, JSON or TOML file, or the module collects tools with `globals()` |
+| 미사용 state 필드 | Declared, and never read or written anywhere (attribute, `["x"]`, `.get("x")`, getattr, dict key, kwarg, config) | a dynamic key (`f"s{k}"`) could make the name |
+| 읽기 없는 state 필드 | Written, never read (API responses count as reads) | the API returns or dumps the whole state of that graph; reducer fields |
+| 쓰기 없는 state 필드 | Read, never written, no API input, no default: always empty | the name is a string or in config |
+| 반환되지 않는 분기 키 | A path-map key no `return` of the router produces | a return reads state, is unresolved or delegates to code that could not be followed |
+| 중복 노드 함수 · 프롬프트 | Identical function body (AST) or identical prompt string of 120+ characters | one character differs; bodies under two statements |
+| 통과 전용 노드 | Body is only `return {}`, `pass` or `return None`, no calls | branch source, `interrupt_before/after` anchor, join target, a hook a subclass overrides |
+| 미연결 sub-agent | The file with this `StateGraph` is imported by nothing in the agent | an `importlib` prefix matches it; the repo has `langgraph.json` |
+| 재개 불가 HITL | `interrupt()` with no checkpointer anywhere (keyword, `**opts` dict, config) | the repo has `langgraph.json` (the platform adds one) |
+| 예외 처리 없는 HTTP | The HTTP call is outside every `try/except` on its call path | the node has a `RetryPolicy`, the call is in a `ToolNode` tool, a retry decorator or `contextlib.suppress` |
+| 항상 거짓인 조건 | `if False`, or an upper-case constant set to a false value once and never changed | assigned elsewhere (`global`, attribute), read from the environment, `TYPE_CHECKING`, named in config |
+| 호출되지 않는 함수 | No call, reference or string anywhere in the project | decorated, in `__all__`, used by tests or scripts, a getattr name prefix matches |
+
+When a repo's shape keeps a rule from judging (the API streams the whole state out, a getattr with a variable name, a static-mode map without the runtime picture), the view says so in one line per rule, so zero does not read as "nothing to do". Static-mode maps skip the rules that need tool bindings and edges (unreachable node, unused tool, dead route key, pass-through node, HTTP).
+
+Each item also shows the change it suggests, drawn like a PR's Files changed (the same diff view as Versions, with **통합** / **나란히** for unified or side-by-side). It is computed from the AST with exact line spans; nothing is written to your files.
+
+| Kind | Rules | What the diff holds |
+|---|---|---|
+| 삭제 패치 | 호출되지 않는 함수, 미사용 tool, 미사용 state 필드, 미연결 sub-agent, 도달 불가 노드, 통과 전용 노드, 반환되지 않는 분기 키, 항상 거짓인 조건 | the function with its decorators and the comment above it, plus imports only it used; the `add_node` / `add_edge` lines and path-map entries of the node (a pass-through node's incoming paths are re-pointed to its one next node); the dead `if` block (an `else` body moves one level out; a constant only that test read goes too); the field declaration (an emptied class keeps `pass`); the whole sub-agent file |
+| 제안 패치 | 예외 처리 없는 HTTP | the statement wrapped in `try:` / `except Exception: raise` with a placeholder comment: behaviour stays the same until you fill it in |
+| 확인할 위치 | 중복, 읽기 없는 / 쓰기 없는 state 필드, 재개 불가 HITL | the current code with the lines to look at highlighted, and why no patch is offered |
+
+A patch is offered only if every edited file still parses; a node or key whose name also appears as a string elsewhere, a chained builder call or a join edge falls back to 확인할 위치 with the reason. **패치 복사** copies a `git apply`-able patch (apply it at the map's root), **코드 보기** opens the plain code view, and, in the app, **이 상태를 만든 머지 #N** (git blame on the item's line, matched to Versions' merge list) opens that merge in Versions at the hunk. The 코드 button next to 위치 scrolls to the diff.
+
+Each patch was checked by applying it to a copy of the project and rebuilding (the build imports the agent) on the demo agent, the Infra example, a synthetic graph and fixtures with planted items: every generated patch applied, compiled, rebuilt, and its item was gone after the rebuild.
+
+**판단 기준** (next to the 전체 / 삭제 후보 / 수정 후보 tabs) opens one page for all 13 rules: what each finds, why it is certain, what it deliberately leaves out, what to do, with a small drawing of the pattern. The **?** next to an item's rule name opens the same page at that rule. `Esc` closes it.
+
+**GitHub Issue 등록** (in the app, next to 지도에서 보기) turns an item into an issue in the analysed repo. A preview shows the title (`[Refactoring] <rule>: <symbol>`) and the markdown body: the rule, the location linked at the analysed commit (the default branch when that commit is not on the remote), the evidence table, the suggested patch as a `diff` block, the 삭제 전에 확인 note and the app version. Edit both, then confirm; nothing is filed without it. The body passes the secret filter twice (draft and file), gets a hidden marker `<!-- lgs:refactor <item key> -->` and the label `lgs:refactor` (created when missing; skipped when you may not create labels). Before filing, the app looks for an open issue with the same marker and offers to open it instead. The button then reads **Issue #N 보기** (kept in the app folder, per repo). It uses the GitHub connection from Settings › GitHub (github.com, GitHub Enterprise Server, ssh host aliases). Not connected: **브라우저에서 열기** opens GitHub's prefilled new-issue page and copies the full text. GitLab or no remote: **Issue 내용 복사** copies the markdown.
+
+Hide an item you keep on purpose: in the app, **이 항목 숨기기** writes its key to `.langgraph-swagger/refactor-ignore.json` in the repo; elsewhere the view shows the key to add by hand. Commit the file and the whole team shares the list (the build's own `.langgraph-swagger/.gitignore` lets this one file through; if your repo's `.gitignore` lists `.langgraph-swagger/`, add it with `git add -f`):
+
+```json
+{"ignore": ["unused_tool:legacy_lookup", "function_nothing_calls:search_index"]}
+```
+
+Measured on fixtures with planted answers and traps (rules and traps written separately), the rules showed 25 of 27 planted items with no wrong item; the two misses are guarded on purpose. Recall on real repos is not measured.
+
+## How it works
+
+1. The target is imported, in a build process of its own. The map is read from live graph objects, and importing runs your module-level code, so many agents build their LLM client right there (`llm = AzureChatOpenAI(...)`). Those constructors only check that a key *exists*; they do not call out. So before importing, the build process (and only it) loads your `.env` if there is one, fills well-known SDK variables that are still unset with obvious placeholders (`OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_ENDPOINT=https://lgs-placeholder.invalid`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, LangSmith, Cohere, Mistral, Groq and others; tracing is forced off), and blocks outbound network, so import-time code that does try to connect fails at once instead of hanging. Values you set always win. The build log lists the placeholder names, never values. A recorder on `StateGraph.__init__` remembers where each builder is created. Nothing else in your code is patched, and the graph is never run.
+   If the import fails anyway (often a project's own required setting, e.g. `app-llm-base-url` read through its config class), the build tries once more in a fresh process where every unset config-looking key (`*_URL`, `*_KEY`, `*-model-name`, ...) that *your project code* asks for answers with a fake value; libraries and flags such as `DEBUG` or `ENABLE_X` keep the real environment, network stays blocked. If that works the map is a normal live map with a small note listing the filled names.
+   If even that fails, the map is drawn by static analysis instead: `StateGraph` builders, `add_node` / `add_edge` / `add_conditional_edges`, the node functions and the state keys they read and return, and LLM / tool / HTTP / interrupt calls guessed from the node functions and the project functions they call, all from source text. The page then shows "정적 분석 모드" with the exact cause in one line and the full traceback folded under it. The error screen appears only when even the source has no graph.
+2. The compiled graph gives nodes, edges, branches and the state schema. Node callables are unwrapped (bound methods, `functools.partial`, `RunnableCallable`, `RunnableBinding`, decorators) to the real function, so subclass overrides resolve correctly.
+3. Each node function is walked as an AST with abstract values: "this is the state", "this is a chat model bound to these tools", "this is the string `/api/fares`". Names are looked up against the live function (locals, closure cells, globals, function-local imports), and calls into project code are followed with memoisation.
+4. Patterns covered: LLM wrappers that hold a chat model, LCEL pipes, `bind_tools` / `with_structured_output` chains, dict registries of executors, closures and `RunnableLambda` wrappers around sub-graphs, lazy module singletons (`_x = None`, built later under `global _x`), instances of classes never seen alive (constructor arguments flow into `self.attr`), callbacks handed to `asyncio.to_thread` / `run_in_executor`, `httpx` / `requests` clients with `base_url`, raw OpenAI / Anthropic SDK clients, recursion, `interrupt()`, `Command`, `Send`.
+
+`examples/demo_agent` uses every one of these patterns.
+
+## Privacy and security
+
+- Building and showing a map calls no LLM and no data leaves your machine. The page makes no network request: Mermaid and the fonts (Pretendard, JetBrains Mono) ship in the package (`vendor/`, licences included) and load from next to the page.
+- The app's optional chat sends your question, a JSON summary of what is on screen and the map facts its tools return to the provider you picked, through your own Claude Code or Codex CLI login. Source lines go only when **소스 읽기 허용** is on for that repo (at most 200 lines per call, inside the repo, secret files refused and secret-looking values masked). To suggest a default, the app asks the GitHub API whether the repo's `origin` is public.
+- Map comments go only to the repo's own GitHub (Discussions or Issues) with your token, which stays in the macOS Keychain. Comments are cached on this Mac (`collab/` in the app folder) and dropped when you lose access to the repo. A map file opened outside the app never contains comments. A region image goes only to the same repo's `lgs-assets` branch, never to a gist or an outside image host. In a public repo the composer says so and asks once before the first comment. The AI chat never gets the token or any GitHub write tool: issues, replies and resolving happen only on your button press.
+- `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph, outbound network is blocked while it runs, and missing SDK keys are filled with fake placeholders in that process only.
+- `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
+- Trace replay reads a trace you import (a file, or your own Langfuse via its public API with keys from the macOS Keychain). Traces stay in the app folder, are never written into a map, and reach the AI chat only when you turn that on for a trace.
+- The Claude Code hook only reads a local file. It does not call any model or service.
+- The update check reads `api.github.com/repos/WontaeKim89/langgraph-swagger/releases/latest`; 지금 업데이트 runs the published `install.sh` (`LGS_FROM_APP=1`, so it leaves the running app alone until the app restarts itself). Every download trusts the OS certificate store (company TLS-inspecting proxies work): `install.sh` runs uv with `UV_SYSTEM_CERTS=1` (`UV_NATIVE_TLS=1` on uv before 0.9), the app and zip come down with curl, and the app's own HTTPS calls (release check, GitHub comments and PR info, Langfuse trace fetch) verify with the OS verifier through `truststore` (a fallback on the system keychain/store accepts a company CA without an Authority Key Identifier, which Python 3.13 rejects by default). `HTTPS_PROXY` / `NO_PROXY`, `SSL_CERT_FILE` (or `REQUESTS_CA_BUNDLE`) and `UV_INDEX_URL` (or `PIP_INDEX_URL`) are honoured. If uv still fails, `install.sh` retries once with uv's own certificates, then installs the release wheel downloaded with curl; if that fails too, the installed version is put back as it was and the app shows the cause, the log under **자세한 기록**, and a **수동 업데이트** command to copy.
+
+### Secrets never leave
+
+Since v1.14.2 everything the map shows or hands to an AI goes through one filter (`redact.py`):
+
+- **Files never opened**: real `.env` files (`.env`, `.env.local`, `prod.env`; `.env.example` / `.sample` / `.template` are fine), keys and certificates (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`), `credentials*`, `.netrc`, `.pgpass`, `.npmrc`, `*.tfvars`, `*.tfstate`, `secrets.yaml|json|toml`, and anything under `.ssh`, `.aws`, `.azure`, `.kube`. The code view says it will not open them; the chat's `read_source` refuses them.
+- **Values masked** in files that are shown, in `model.json` / the HTML, in `show` / Copy for Claude and in every chat tool answer: well-known key formats (`sk-…`, `ghp_…`, `AKIA…`, `xox…-`, `AIza…`, `hf_…`, JWTs, private key blocks), passwords in URLs (`postgres://app:«redacted»@db`), `AccountKey=` / `SharedAccessKey=` / `sig=` in connection strings, `password = "…"` / `API_KEY=…` / `token: …` style assignments, and the values under `data:` / `stringData:` in `kind: Secret` manifests. Names, keys and line numbers stay, so the code still reads.
+
+It is a heuristic on purpose: a false positive only hides a value from view.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| 업데이트를 눌러 다시 시작해도 버전이 그대로이고 `업데이트 있음` 이 계속 남음 (v1.23.0 → v1.23.1) | `install.sh` installed the moving tag `v1`, which v1.23.1 was released without moving, so it reinstalled v1.23.0 and reported success. Fixed in v1.23.2: `install.sh` installs the latest release's tag and checks the installed version, the release workflow moves `v1`, and the restarted app compares its version with the one it installed (a mismatch shows 업데이트 실패 with the log). Press 업데이트 once more: the old app runs the fixed `install.sh`. The whole log of the last install is in `~/Library/Application Support/langgraph-swagger/update.log` |
+| 사이드바 `확인 불가 · 인증서 확인 실패` (`Missing Authority Key Identifier`) | v1.22.0 on Python 3.13 behind a TLS-inspecting proxy whose CA lacks the Authority Key Identifier extension. Fixed in v1.22.1: run the 수동 업데이트 command once (`curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh \| UV_NATIVE_TLS=1 sh`) |
+| 업데이트하지 못했습니다 · `invalid peer certificate: UnknownIssuer` (or `unable to get local issuer certificate`) | The company network re-signs HTTPS with its own certificate (a TLS-inspecting proxy). Fixed in v1.19.2: updates trust the OS certificate store. The app's 업데이트 button runs the published `install.sh`, so older app versions get the fix too: press 다시 시도. If it still fails, run once in Terminal: `curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh \| UV_NATIVE_TLS=1 sh`. If your company's CA is only in a file, add `SSL_CERT_FILE=<ca.pem>`; behind a proxy that needs an address, add `HTTPS_PROXY=http://<proxy>:<port>` |
+| `ModuleNotFoundError` for your package | Run `build` with your project's interpreter (`.venv/bin/python -m langgraph_swagger build ...`) and point `--root` at the folder that contains the package |
+| "Missing credentials … `AZURE_OPENAI_API_KEY`" (or another SDK key) | Fixed in v1.5.2: the build fills placeholder keys for import, so you need no real secrets. Nothing is ever called with them |
+| The page says "정적 분석 모드" | Importing your project failed even with fake config values, so the map comes from source text only (call chips are guesses). The bell (분석 상태) shows the cause; "전체 오류 보기" has the traceback. Outside the app (`lgs serve`, Pages) a banner on the Map says the same. Common causes: a package missing from the environment, a project-specific setting your code checks at import (put any value in `.env`; it is never used for a call), or a network call at import |
+| `lgs: blocked network call to <host> from <module>` | That module connects to something while being imported (a config server, Key Vault, a model list). The build blocks all outbound network on purpose; move the call into a function, or accept the static map |
+| The app says "파일 읽기가 멈춰 있습니다" | The project is in an iCloud-synced folder and some files are not downloaded. In Finder, right-click the folder → Download Now, or move the project out of Desktop/Documents. |
+| The app does nothing after the first double-click | It may still be installing uv and the package; wait for the notification. The log is `~/Library/Application Support/langgraph-swagger/app.log` |
+| 원격 레포 열기 says "저장소를 찾지 못했어요" for a repo you can read | With several GitHub accounts, `git@github.com:` may use the key of an account without access. The dialog tries every `Host` in `~/.ssh/config` whose `HostName` is github.com (and https), shows which account each key is, and offers to open the repo through the one that works. `~/.ssh` is never changed |
+| "LangGraph Swagger is damaged" | The zip was changed after download. Download it again, or use the `install.sh` one-liner |
+| Clicking 열기 / dropping a folder does nothing (v1.3.0 and earlier) | Those versions opened the folder dialog behind the window, and each try held a connection until the page stopped answering. Update with the `install.sh` one-liner: the native app (v1.4.0) has a real dialog and drop |
+| macOS asks "LangGraph Swagger이(가) 데스크탑 폴더의 파일에 접근하려고 합니다" | Allow it once: the app reads the project you pick. Without it, projects in Desktop or Documents cannot be mapped |
+| `did not resolve to a compiled LangGraph` | Point the target at the graph, the `StateGraph`, or a factory function, for example `pkg.graph:build_graph` |
+| The page shows "Mermaid could not load" | The page was copied without the `vendor/` folder next to it. Copy the folder too, or rebuild with `--mermaid-js <file>` to inline Mermaid |
+| A call you know exists is missing | Run `show gaps`, then open an issue with the pattern |
+| Huge graph is hard to read | **크게 보기** (`F`) puts the flow over the whole window; 자동/세로/가로 picks the direction that fits; **전체** shows all of it at once |
+
+## Limits
+
+- It is static analysis over live objects. Paths chosen purely by runtime data (a tool name read from a database, `getattr(obj, name)` with a computed name) show up as dispatch over the known candidates or as unresolved, not as one answer.
+- A branch that returns a value read from state is shown as "any mapped destination, decided by `state.<field>`".
+- The functional API (`@entrypoint`) and graphs without a `StateGraph` builder fall back to `get_graph()` structure only.
+
+## 용어 기준 (Terminology)
+
+화면, 자동 생성 문장, 문서의 한국어는 아래 기준을 따른다. 한 개념에는 한 용어만 쓴다. 개발자가 영어로 쓰는 말(node, state, sub-agent, tool, PR, trace, checkpointer)은 그대로 둔다.
+
+**문장 형태**
+
+- 자동 생성 사실(Versions): 명사형으로 끝낸다. `ask_clarify 노드 신규 생성`, `supervisor → clarify 경로 삭제`, `collect 노드 LLM 입력 문구 변경 (+"…")`.
+- 화면 안내 문구: `~합니다` / `~입니다`, 또는 명사구. 확인 질문은 `~할까요?`, 지시는 `~하세요`. `~해요`·`~예요`·`~했다` 같은 구어체는 쓰지 않는다.
+
+**변경 종류**
+
+| 개념 | 용어 | 쓰지 않음 |
+|---|---|---|
+| 독립 대상이 생김 (노드, 경로, tool, state 필드, 프롬프트, 인프라 리소스, DB 테이블) | 신규 생성 | 새로 생겼다 |
+| 독립 대상이 사라짐 | 삭제 | 없어졌다, 지웠다 |
+| 기존 대상에 붙는 항목이 생김 (호출, state 읽기·쓰기, LLM 의 tool, 열, 리소스 사용) | 추가 | 새로 한다, 새로 쓴다 |
+| 기존 대상에 붙는 항목이 빠짐 | 제거 | 더 이상 하지 않는다 |
+| 내용이 달라짐 | 변경 | 바뀌었다, 바뀜 |
+| 이름만 달라짐 | 이름 변경 (추정이면 `이름 변경 추정`) | 이름이 바뀐 것으로 보인다 |
+| 위치만 달라짐 | 이동 (`내용 동일`) | 옮겨졌다 |
+| 예전 상태로 돌아감 | 되돌림 (Revert) | 돌아갔다 |
+| 달라지지 않음 | 동일 | 그대로, 같다 |
+
+**그래프·코드**
+
+| 개념 | 용어 | 쓰지 않음 |
+|---|---|---|
+| 노드 사이 연결 (edge) | 경로 | 간선, 엣지 |
+| 조건에 따라 갈리는 경로 | 조건 분기 | 갈라짐 |
+| 함수·LLM·HTTP 를 부름 | 호출 | 부른다 |
+| state 의 한 항목 | state 필드 | 필드(단독) |
+| 지도가 실행 없이 확정하지 못한 지점 | 미해석 지점 | 지도가 못 그린 곳 |
+| 근거의 확실성 | 확인됨 · 추정 · 미확인 | 확인 안 됨 |
+| 키·토큰·비밀번호 | 시크릿 | 비밀 값 |
+| 인프라 구성 요소 | 리소스 | 자원 |
+
+**Refactoring·협업**
+
+| 개념 | 용어 | 쓰지 않음 |
+|---|---|---|
+| Refactoring 묶음 | 삭제 후보 · 수정 후보 | 지울 후보 · 고칠 후보 |
+| 규칙 이름 | 도달 불가 노드, 미사용 tool, 미사용 state 필드, 읽기 없는 state 필드, 쓰기 없는 state 필드, 반환되지 않는 분기 키, 중복 노드 함수·프롬프트, 통과 전용 노드, 미연결 sub-agent, 재개 불가 HITL, 예외 처리 없는 HTTP, 항상 거짓인 조건, 호출되지 않는 함수 | 안 쓰는 ~, 못 하는 ~, 아무도 안 부르는 ~ |
+| 의견 위치 판정 | 동일 · 변경 · 삭제됨 | 그대로 · 바뀜 · 사라짐 |
+| 버튼 | 수정 · 삭제 · 선택 | 고치기 · 지우기 · 고르기 |
+| PR 을 만든 사람 / 머지한 사람 | 작성자 / 머지한 사람 | |
+| 바뀐 내용 목록 | 변경 사항 | 바뀐 점 |
+| 업데이트 서버에 닿지 않음 | 확인 불가 | 확인 실패 |
+
+## Contributing
+
+Issues and pull requests are welcome, especially new code patterns the analyzer misses (a minimal example in `examples/demo_agent` is the best bug report).
+
+```bash
+uv sync
+uv run ruff check src examples
+uv run ruff format src examples
+uv run langgraph-swagger build demo_agent.graph:create_graph --root examples --import demo_agent.api
+```
+
+Repository layout:
+
+```
+src/langgraph_swagger/
+  analyzer.py      abstract interpretation of functions
+  model.py         graphs, nodes, edges, schemas, tools, entry points
+  audit.py         independent source sweep and coverage checks
+  refactor.py      trace gaps and the 13 Refactoring rules (model.json + source AST)
+  inspection.py    Inspection rules (secure coding, LLM, config, personal data), criterion tags, coverage, self-test, ignore file, HTML/CSV/MD/SARIF reports
+  standards.json   applied standards: editions, item ids + titles, rule -> item mapping, review status (no guide text)
+  fixtures/selftest.json  rule test corpus for `inspect --selftest`
+  osv.py           lock files, OSV all.zip import and exact-version match, SBOM
+  inspection_issue.py  findings as GitHub issues (one per finding or one summary, duplicates, retry)
+  inspection_view.js   Inspection view: tabs, selection, exclude, bulk issues, export (+ inspection_view.css)
+  suggest.py       the suggested change per Refactoring item (AST line spans -> unified diff)
+  refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
+  diffview.js      GitHub-like Files changed, shared by Versions and Refactoring (+ diffview.css)
+  views.py         markdown views behind `show`, `find` and Ask Claude
+  bridge.py        `serve`, the inbox and the Claude Code hook payload
+  watch.py         follow a branch and rebuild
+  render.py        HTML output
+  infra.py         Infra view: repo file scanner, node links
+  infra_view.js    Infra view in the page (+ infra_view.css, infra_icons.json)
+  redact.py        secret files refused, secret-looking values masked
+  template.html    the page
+  notify.js        the app's notification center: one store and the top-bar bell (+ notify.css)
+  cli.py           commands
+  claude_skill.md  skill installed by `install-claude`
+examples/demo_agent/  an agent that uses every supported pattern
+examples/travel_infra/ the same agent with Terraform, compose, k8s, CI, Alembic and models (Infra view)
+assets/               screenshots for the README and this guide
+```
+
+## Credits
+
+Credits: the technology marks in the Infra view (Terraform, Docker, Kubernetes, PostgreSQL, Redis, MySQL, MongoDB, Elasticsearch, OpenSearch, Qdrant, RabbitMQ, MinIO, SQLite, Helm, GitHub Actions) come from [Simple Icons](https://simpleicons.org) 16.41.0 (CC0 path data; each checked to carry no separate licence), drawn unmodified in their published colour on a white tile only to name the technology; they are trademarks of their owners. The Claude and OpenAI marks in the chat panel come from [Simple Icons](https://simpleicons.org) (CC0 path data; `claude` from simple-icons 16.41.0, `openai` from simple-icons 15.22.0, the last release that ships it). They are trademarks of Anthropic and OpenAI, used unmodified only to identify the connected service.
