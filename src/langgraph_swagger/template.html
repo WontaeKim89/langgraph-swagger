@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="__LGS_VENDOR__jetbrains-mono/jetbrains-mono.css">
 <style>
 :root {
+  color-scheme: light;
   --body: "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", system-ui, "Noto Sans KR", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, "Pretendard Variable", monospace;
   --bg: #F4F6FA; --surface: #FFFFFF; --surface-2: #EEF2F8; --line: #DDE3EE; --line-2: #C9D2E3;
@@ -35,6 +36,7 @@
   --card-sh-up: drop-shadow(0 2px 3px rgb(15 26 46 / .07)) drop-shadow(0 10px 22px rgb(15 26 46 / .13));
 }
 :root[data-theme="dark"] {
+  color-scheme: dark;  /* scrollbars and form controls follow the theme, not the OS */
   --bg: #0B1020; --surface: #121829; --surface-2: #192036; --line: #263049; --line-2: #34405E;
   --ink: #E6EBF5; --muted: #9AA6BD; --accent: #5B9CFF; --accent-ink: #8AB8FF; --on-accent: #06101F; --tint: #15264A;
   --ai: #F0A070; --ai-bg: #3A2418;
@@ -501,7 +503,7 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .panel-h { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 46px; }
 .panel-h h2 { font-size: 14px; font-weight: 700; margin: 0; white-space: nowrap; }
 .panel-h .act { margin-left: auto; display: flex; gap: 6px; align-items: center; }
-.scroll { overflow: auto; flex: 1; min-height: 0; }
+.scroll { overflow: auto; flex: 1; min-height: 0; scrollbar-gutter: stable; }  /* a mouse on macOS shows a 15px scrollbar: reserve it, or a node whose detail overflows shifts the panel */
 .legend { display: flex; gap: 2px; flex-wrap: wrap; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--surface); font-size: 11.5px; color: var(--muted); }
 .legend .lg.e + .lg.n { margin-left: 6px; position: relative; }
 .legend .lg.e + .lg.n::before { content: ""; position: absolute; left: -5px; top: 6px; bottom: 6px; width: 1px; background: var(--line); }
