@@ -199,6 +199,10 @@ What the app does:
 - **Light by default**, with **라이트 / 다크 / 시스템** in the footer and in the project menu. The choice is remembered (in the app folder) and the map page follows it.
 - **종료 / Quit** in the window, `⌘Q` or Quit from the Dock stops the local server. The window remembers its size and place.
 
+### What's new (업데이트 내역, since v1.38.0)
+
+Click the version at the bottom of the sidebar (`v1.38.0`), the version in the home screen's footer, or **업데이트 내역** in the bell's 업데이트 section to see what each version added (새 기능), improved (개선) and fixed (수정), newest first, with dates. The text ships inside the package (`changelog.json`), so it works offline. After an update the dialog opens by itself once per launch; ✕ or `Esc` closes it for now, **다시 보지 않기** stops it for that version. A fresh install does not open it. The English text is [CHANGELOG.md](CHANGELOG.md), and each GitHub Release uses the same entry as its notes.
+
 ### Notification center
 
 Nothing about the project's state is shown as a banner over the screens any more. Every notice goes to the bell in the top bar (next to 종료); only things you must answer (a confirm dialog, the progress of a job you started) stay on the screen, and short toasts still confirm direct actions.
@@ -291,7 +295,16 @@ Files over 1.5 MB are not rendered. The server only serves files inside the proj
   - **ChatGPT** = the [OpenAI Codex CLI](https://github.com/openai/codex) signed in with a ChatGPT account (`codex login status`; **로그인** runs `codex login` in the browser). Signed in with an API key does not count; the card asks for the ChatGPT login. Not installed: the card shows `npm install -g @openai/codex` / `brew install --cask codex`.
   - The app never reads, copies or stores either CLI's tokens. It only starts the CLI and reads its JSON output.
 - **Header and model menu**: the header shows the active provider's mark and account. The model sits under the input (`[mark] Sonnet ▾`): the menu lists Claude and ChatGPT models with their marks, plus 다른 provider 연결 and 연결 해제 (also in `⋯`, as 다른 모델로 바꾸기 / 연결 해제). Switching provider starts a new conversation; each provider keeps its own history.
-- **Cost**: Claude questions run on your subscription's Agent SDK monthly credit (programmatic use of Claude Code). ChatGPT questions count against your ChatGPT plan's Codex usage. The model is remembered per repo and provider.
+- **Claude accounts (since v1.38.0)**: keep a work and a personal Claude login side by side and switch without logging out. The chip next to the input (and the account in the chat header) shows the active account as a colour dot and a name; click it for the account menu, or press `⌘⇧A` for the next account (two accounts = back and forth; `1`, `2`, … pick one while the menu is open).
+  - The first account is **기본**, the Claude Code CLI's own login (`~/.claude`, what the terminal uses). **계정 추가** asks for a name, a colour, the login type (Claude 구독 Pro·Max or 회사 SSO) and an optional email to prefill, then runs `claude auth login` in a new config folder (`<app>/accounts/claude/<id>`, passed as `CLAUDE_CONFIG_DIR`, the documented way to keep [several logins](https://code.claude.com/docs/en/authentication)). The account is kept only once that browser login succeeds; the other logins are not touched.
+  - Tokens stay in each CLI's own store (macOS Keychain, one entry per config folder). The app keeps only the name, colour, folder, the last usage the CLI reported and whether you confirmed it, in `<app>/chat/accounts.json`.
+  - Each account keeps its own conversations; switching stops the running engine and shows that account's history. Switching is blocked while an answer is being written.
+  - The menu shows each account's email, plan, where its use is billed (personal Pro / Max / Ultra: **구독 한도에서 차감**, the same limits as claude.ai and Claude Code; Team / Enterprise: **조직 계약으로 청구**) and, after a question, the usage the CLI reports (`5시간 한도 37% · 2시간 뒤 초기화`). No question yet, or no such event from the CLI: no bar.
+  - **이 레포는 항상 ○○ 계정** makes that account the repo's default: opening the repo starts with it, and if you are on another account a note above the input offers to switch back.
+  - The first question from each account shows a confirmation card (account, plan, where it is billed, what is sent) before anything leaves; once per account.
+  - **이름·색 바꾸기** renames or recolours an account; for an added account it also has **이 계정 제거** (`claude auth logout` in its folder, then the folder is deleted). The default login is never logged out by the app.
+  - A managed Mac that only allows one organisation's login makes adding another account fail: the card shows the CLI's message and the app does not work around it.
+- **Cost**: with a plan login, Claude questions (`claude -p`) draw from that account's subscription usage limits, shared with claude.ai and Claude Code ([details](https://support.claude.com/en/articles/15036540)). ChatGPT questions count against your ChatGPT plan's Codex usage. The model is remembered per repo and provider.
 - **What it can do**: Claude runs one `claude` process per open repo with every built-in tool off. ChatGPT runs `codex exec --json` per question (resumed by thread id) with the shell, image and web tools off, a read-only sandbox and your own `~/.codex/config.toml` ignored. Either way the model may only call `lgs mcp`, a local server with map queries (`get_node`, `find_path`, `who_uses_tool`, `state_field_usage`, `search`), `read_source` and the screen tools (`highlight`, `focus`, `open_view`, `show_code`).
 - **소스 읽기 허용**: asked once per repo on the first chat (suggested on for public GitHub repos, off for anything else). On: the AI reads only the lines it asks for, at most 200 at a time, inside the repo, never a secret file (see [Secrets](#secrets-never-leave)). Off: it answers from the map structure alone and no code is sent. Change it in the chat's `⋯` menu.
 - **History**: conversations are kept per repo and provider (clock icon; `⌘N` starts a new one). Removing a repo from the recent list also deletes its chats and their Claude Code / Codex sessions.
@@ -306,6 +319,7 @@ Files over 1.5 MB are not rendered. The server only serves files inside the proj
 | `Enter` / `⇧Enter` | Send / new line |
 | `Esc` | Stop the answer, then clear the AI's marks on the map, then close. With the chat closed, `Esc` works as before |
 | `⌘N` | New conversation |
+| `⌘⇧A` | Next Claude account (two accounts = back and forth) |
 
 ### Comments, mentions and issues (app only)
 
