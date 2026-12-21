@@ -4,6 +4,15 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.38.1 · 2026-12-21
+
+**Node detail panel no longer shifts**
+
+### Fixed
+
+- On macOS with a mouse, switching nodes no longer makes the right detail panel shift sideways as its scrollbar comes and goes: the scrollbar space is always reserved.
+- The map's scrollbars follow the app theme (light / dark) instead of the OS.
+
 ## v1.38.0 · 2026-12-21
 
 **Switch Claude accounts · What's new**
