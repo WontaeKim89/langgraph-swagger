@@ -1,6 +1,43 @@
 {
  "versions": [
   {
+   "version": "1.39.0",
+   "date": "2026-12-21",
+   "title": {"ko": "노드 패널 개편 · 모델 이름 · 데이터 계보", "en": "Node panel redesign · model names · data lineage"},
+   "ko": {
+    "new": [
+     "노드 패널: 앞뒤 노드, 목적, 특이사항, 입출력이 맨 위에 먼저 보입니다. 입출력은 받음 → 호출 → 돌려줌을 코드 모양(state.x: 타입, return {…}, Command(goto=…))으로 보여줍니다.",
+     "모델·도구 호출에 LLM·Embedding·Decision 모델마다 어떤 모델인지와 모델 이름(코드에 적힌 값, 설정값이면 키 이름)을 보여줍니다.",
+     "입출력 줄 끝에 데이터 계보를 보여줍니다: 이 값을 써 준 노드(← rewrite)와 다음에 읽는 노드(→ dispatch). 노드가 쓰지 않는 값은 입력값, 아무도 안 읽는 값은 읽는 노드 없음으로 표시합니다.",
+     "특이사항에 읽는 노드 없는 씀과 이 노드의 품질 지적(Refactoring)이 함께 뜹니다.",
+     "필요할 때 보기에 들어오는 경로(조건식 포함), 품질 지적, 외부 의존(sub-agent·tool을 거쳐 닿는 API까지), 프롬프트 첫 문장·변수가 추가됐습니다."
+    ],
+    "improved": [
+     "호출·경로·프롬프트·코드 위치 같은 상세는 한 줄 미리보기로 접히고, 마우스를 올리면 내용이 뜨고 누르면 펼쳐집니다. 펼친 줄은 다른 노드에서도 유지됩니다.",
+     "docstring이 없는 노드는 읽음·호출·씀·분기 수로 무엇을 하는지 보여줍니다."
+    ],
+    "fixed": [
+     "정적 분석 모드로 그린 지도에서 노드를 눌러도 상세 패널이 비어 있던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Node panel: the nodes before and after, what it is for, what to watch and its inputs and outputs come first. Inputs and outputs read like code: reads, calls, then return {…} or Command(goto=…).",
+     "Model and tool calls name each LLM, embedding and decision model: what it is and the model name written in the code (or the config key when it comes from config).",
+     "Each field line ends with its lineage: the node that wrote it (← rewrite) and the nodes that read it next (→ dispatch). A value no node writes says input, one nobody reads says 읽는 노드 없음.",
+     "What to watch now also lists fields no node reads and the Refactoring findings on the node.",
+     "The fold-out rows add incoming routes with conditions, quality findings, external dependencies (APIs reached through tools and sub-agents) and the prompt's first sentence and variables."
+    ],
+    "improved": [
+     "Calls, routes, prompts and the code location fold into one-line previews: hover to see them, click to keep them open (also for the next node).",
+     "A node without a docstring says what it does from its reads, calls, writes and branches."
+    ],
+    "fixed": [
+     "The node panel stayed empty on a map drawn in static mode."
+    ]
+   }
+  },
+  {
    "version": "1.38.0",
    "date": "2026-12-21",
    "title": {"ko": "Claude 계정 전환 · 업데이트 내역", "en": "Switch Claude accounts · What's new"},

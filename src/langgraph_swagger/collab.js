@@ -306,8 +306,8 @@
         const s = nm(lk.dataset.s), t = nm(lk.dataset.t); return s && t ? { kind: "edge", g, edge: [s, t] } : null; }
       const pick = e.target.closest("#rp [data-pick], #detail [data-pick]");
       if (pick) return { kind: "node", g: G[S.graph], node: pick.dataset.pick };
-      const it = e.target.closest("#detail .chip, #detail .ev, #detail .route");
-      if (it && S.node) return { kind: "item", g: G[S.graph], node: S.node, item: { type: it.classList.contains("route") ? "route" : it.classList.contains("ev") ? "call" : "field", name: it.innerText.trim().split("\n")[0].slice(0, 80) } };
+      const it = e.target.closest("#detail .chip, #detail .ev, #detail .route, #detail .mcard, #detail .erow:not(.cmt)");
+      if (it && S.node) return { kind: "item", g: G[S.graph], node: S.node, item: { type: it.classList.contains("route") ? "route" : it.matches(".ev, .mcard, .erow.call") ? "call" : "field", name: ($(".ecx", it) || it).innerText.trim().split("\n")[0].slice(0, 80) } };
       const tr = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr");
       if (tr) return { kind: "view", g: G[S.graph] || M.graphs[0], view: S.tab, view_name: `${VIEW_TITLE[S.tab] || S.tab} · ${tr.innerText.split("\t").slice(0, 2).join(" · ").trim().slice(0, 80)}` };
       return null;
