@@ -127,6 +127,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .nupd.run .uic .d { animation: nupd-pulse 1.4s var(--ease) infinite; }
 @keyframes nupd-pulse { 50% { opacity: .3; } }
 .nupd .tx { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 1.3; }
+.nupd .tx .ver { justify-self: start; max-width: 100%; border: 0; background: none; padding: 0 3px; margin: 0 -3px; border-radius: 4px; font: inherit; font-size: 12px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; cursor: pointer; text-decoration: underline dotted var(--line-2); text-underline-offset: 3px; }
+.nupd .tx .ver:hover { background: var(--surface); color: var(--accent); text-decoration-color: currentColor; }
+.nupd .tx .ver:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nupd .tx b { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nupd .tx span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nupd .tx span[data-u] { cursor: pointer; }
@@ -1505,7 +1508,7 @@ function navUpd() {
     act = `<button class="ub ico" data-u="check" title="업데이트 확인" aria-label="업데이트 확인">${icon("redo")}</button>`;
   }
   const html = `<button class="uic" data-u="${L || run ? "show" : "check"}" title="v${esc(u.current)} · ${esc(tip)}" aria-label="v${esc(u.current)} · ${esc(tip)}">${icon("upd")}<span class="d"></span></button>
-    <div class="tx"><b>v${esc(u.current)}</b>${line}</div>${act}`;
+    <div class="tx">${U.news ? `<button class="ver" data-u="news" title="업데이트 내역 (버전별로 추가·수정된 것)">v${esc(u.current)}</button>` : `<b>v${esc(u.current)}</b>`}${line}</div>${act}`;
   if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
   box.className = `nupd ${cls}`; box.hidden = false;
 }
@@ -1513,7 +1516,7 @@ $("#navUpd").addEventListener("click", (e) => {
   const b = e.target.closest("[data-u]"), U = parent.lgsUpdate; if (!b || !U || b.disabled) return;
   const r = $("#navUpd").getBoundingClientRect(), f = frameElement?.getBoundingClientRect() || { left: 0, top: 0 };
   const at = { x: f.left + r.right + 10, y: f.top + r.bottom };  // the detail card opens beside this block (parent coords)
-  ({ start: () => U.start(at), show: () => U.show(at), check: () => U.check(), why: () => { navUpd.why = !navUpd.why; } })[b.dataset.u]?.();
+  ({ start: () => U.start(at), show: () => U.show(at), check: () => U.check(), news: () => U.news(), why: () => { navUpd.why = !navUpd.why; } })[b.dataset.u]?.();
   setTimeout(navUpd, 50);
 });
 if (IN_APP) { navUpd(); setInterval(navUpd, 1000); }
@@ -1584,6 +1587,7 @@ document.addEventListener("keydown", e => {
   const mod = e.metaKey || e.ctrlKey;
   if (IN_APP && mod && e.code === "KeyP") { e.preventDefault(); parent.postMessage({ lgs: "quick" }, location.origin); return; }
   if (IN_APP && mod && e.code === "KeyK" && parent.lgsChat) { e.preventDefault(); parent.lgsChat.toggle(); return; }
+  if (IN_APP && mod && e.shiftKey && e.code === "KeyA" && parent.lgsChat?.nextAccount?.()) { e.preventDefault(); return; }
   if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
   if (mod && (e.code === "KeyB" || e.code === "Backslash")) { e.preventDefault(); toggleNav(); return; }
   if (mod && !e.altKey && !e.shiftKey && /^Digit[1-6]$/.test(e.code) && VIEWS[+e.code.slice(5) - 1]) { e.preventDefault(); go({ tab: VIEWS[+e.code.slice(5) - 1][0] }); return; }

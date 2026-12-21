@@ -592,7 +592,7 @@ wheels = [
 
 [[package]]
 name = "langgraph-swagger"
-version = "1.37.3"
+version = "1.38.0"
 source = { editable = "." }
 dependencies = [
     { name = "truststore" },

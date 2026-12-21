@@ -279,7 +279,9 @@
         <button class="it" data-c="switch">${ic("refresh")}<span class="t"><b>다른 모델로 바꾸기</b><span>Claude ↔ ChatGPT · 새 대화로 시작합니다</span></span></button>
         <button class="it danger" data-c="disconnect">${ic("power")}<span class="t"><b>연결 해제</b><span>CLI 로그인은 그대로 둡니다</span></span></button>` : ""}</div>`;
     }
-    const who = P && !gate() ? `<span class="who" title="${esc(PROV[P].full)}${A.account ? " · " + esc(A.account) : ""}">${provIc(P)}<span class="acct">${esc(A.account || PROV[P].full)}</span>${A.plan ? `<span class="plan">${esc(A.plan)}</span>` : ""}</span>` : "";
+    const ca = curAcct();
+    const who = P && !gate() ? (ca ? `<button class="who wbtn" data-c="acct" title="계정 바꾸기 (${MOD}⇧A)">${dot(ca)}<b class="albl">${esc(ca.label)}</b><span class="acct">${esc(ca.account || "")}</span>${ca.plan ? `<span class="plan">${esc(planName(ca.plan))}</span>` : ""}${ic("chev")}</button>`
+      : `<span class="who" title="${esc(PROV[P].full)}${A.account ? " · " + esc(A.account) : ""}">${provIc(P)}<span class="acct">${esc(A.account || PROV[P].full)}</span>${A.plan ? `<span class="plan">${esc(A.plan)}</span>` : ""}</span>`) : "";
     morph(el.head, `${ic("spark", "spark")}<div class="ch-title"><b>화면에 묻기</b>${who || `<span>${esc(conv ? conv.title : mini ? "질문을 입력하세요" : "새 대화")}</span>`}</div>
       ${mini ? "" : `<button class="icon-btn" data-c="hist" aria-pressed="${C.pop === "hist"}" title="이전 대화" aria-label="이전 대화">${ic("clock")}</button>
       <button class="icon-btn" data-c="more" aria-pressed="${C.pop === "more"}" title="설정" aria-label="설정">${ic("dots")}</button>`}
@@ -297,10 +299,12 @@
       }
     }
     if (a.installed && !a.logged_in && curConv()) n.push(`<div class="cnote">${ic("key")}<span class="g"><b>${esc(PROV[C.st.provider]?.name || "")} 로그인이 풀렸습니다</b></span><button class="btn" data-login="${esc(C.st.provider)}">다시 로그인</button></div>`);
+    const rd = ACCTS().find((x) => x.id === C.st.settings.account);
+    if (rd && rd.id !== C.st.account) n.push(`<div class="cnote acct">${dot(rd)}<span class="g"><b>이 레포는 ${esc(rd.label)} 계정으로 지정돼 있습니다</b> · 지금 ${esc(curAcct()?.label || "")} 계정</span><button class="btn" data-acct="${esc(rd.id)}">${esc(rd.label)}로 바꾸기</button></div>`);
     if (C.st.settings.source === false) n.push(`<div class="cnote info">${ic("lock")}<span class="g"><b>이 레포는 소스 읽기가 꺼져 있습니다</b> · 지도 구조만으로 답합니다</span><button class="btn" data-c="src">켜기</button></div>`);
     el.notes.hidden = !n.length || C.mode === "mini" || gate();
     morph(el.notes, n.join(""));
-    el.ctx.hidden = C.mode === "mini" || !!gate();
+    el.ctx.hidden = C.mode === "mini" || !!gate() || !!C.adding || C.confirmQ != null;
   }
   const gate = () => {
     if (!C.st) return null;
@@ -382,10 +386,13 @@
     const g = gate();
     const conv = curConv();
     const stick = el.body.scrollHeight - el.body.scrollTop - el.body.clientHeight < 60;
-    if (g) morph(el.body, gateHTML(g));
+    if (C.adding) morph(el.body, addHTML());
+    else if (C.confirmQ != null && curAcct()) morph(el.body, confirmHTML(curAcct()));
+    else if (g) morph(el.body, gateHTML(g));
     else if (!conv || !conv.messages.length) morph(el.body, emptyHTML());
     else morph(el.body, conv.messages.map((m, i) => (m.role === "user" ? userHTML(m) : answerHTML(m, conv.id + ":" + i, i))).join(""));
-    if (stick || busy()) el.body.scrollTop = el.body.scrollHeight;
+    if (C.adding || C.confirmQ != null) el.body.scrollTop = 0;
+    else if (stick || busy()) el.body.scrollTop = el.body.scrollHeight;
   }
   const userHTML = (m) => `<div class="mu"><div class="bub">${esc(m.text)}</div>${m.shown?.where ? `<span class="seen">${ic("eye")}${esc(m.shown.where)}</span>` : ""}</div>`;
   const argText = (inp) => Object.values(inp || {}).map((v) => (Array.isArray(v) ? v.join(", ") : v)).filter((v) => v !== "" && v != null).join(" · ");
@@ -496,9 +503,13 @@
     el.send.disabled = !b && (!!g || !el.q.value.trim());
     const P = C.st?.provider;
     const pick = P ? `<button class="mpick" data-c="model" aria-haspopup="menu" aria-expanded="${C.pop === "model"}" title="${esc(PROV[P].name)} · 모델 바꾸기" ${b ? "disabled" : ""}>${provIc(P)}<span>${esc(modelName(P, C.st.settings.model))}</span>${ic("chev")}</button>` : "";
-    morph(el.meta, b ? `${pick}<span class="thinking"><span class="dots"><i></i><i></i><i></i></span>답하는 중</span><span class="sp"></span><span><kbd>Esc</kbd> 멈추기</span>`
-      : `${pick}<span>${srcOn() ? "소스 읽기 켜짐" : "지도만 사용"}</span><span class="sp"></span><span><kbd>Enter</kbd> 보내기</span><span><kbd>⇧Enter</kbd> 줄바꿈</span>`);
+    const ca = curAcct();
+    const achip = ca ? `<button class="apick" data-c="acct" aria-haspopup="menu" aria-expanded="${C.pop === "acct"}" title="${esc(ca.account || "")} · 계정 바꾸기 (${MOD}⇧A)" ${b ? "disabled" : ""}>${dot(ca)}<span>${esc(ca.label)}</span>${ic("chev")}</button>` : "";
+    const pickA = achip + pick;
+    morph(el.meta, b ? `${pickA}<span class="thinking"><span class="dots"><i></i><i></i><i></i></span>답하는 중</span><span class="sp"></span><span><kbd>Esc</kbd> 멈추기</span>`
+      : `${pickA}<span>${srcOn() ? "소스 읽기 켜짐" : "지도만 사용"}</span><span class="sp"></span><span><kbd>Enter</kbd> 보내기</span><span><kbd>⇧Enter</kbd> 줄바꿈</span>`);
     renderModelPop();
+    renderAcctPop();
     grow();
   }
   // the model menu (above the composer): models grouped by provider, then switch / disconnect
@@ -520,12 +531,109 @@
     if (!box) { box = document.createElement("div"); box.className = "cpop mpop"; box.setAttribute("role", "menu"); el.comp.appendChild(box); }
     morph(box, html);
   }
+  // ---- Claude accounts (one Claude Code config folder each; the app never sees a token)
+  const ACCTS = () => (C.st?.provider === "claude" ? C.st.accounts || [] : []);
+  const curAcct = () => ACCTS().find((a) => a.id === C.st?.account) || null;
+  const PERSONAL = /^(pro|max|ultra|free)/i;  // subscriptionType of a personal plan
+  const planName = (p) => ({ max: "Max", pro: "Pro", ultra: "Ultra", enterprise: "Enterprise", team: "Team" })[String(p || "").toLowerCase()] || p || "";
+  const dot = (a, cls = "") => `<i class="adot ${cls}" style="--ac:${esc(a?.color || "#888")}"></i>`;
+  const bill = (a) => PERSONAL.test(a?.plan || "")
+    ? `<span class="bill p" title="claude -p 사용량은 개인 구독의 사용 한도에서 차감됩니다 (Claude 웹·Claude Code 와 같은 한도)">구독 한도에서 차감</span>`
+    : a?.plan ? `<span class="bill o" title="조직 계약에 따라 청구됩니다 (사용량 기준 Enterprise 는 API 요금)">조직 계약으로 청구</span>` : "";
+  const usage = (a) => {
+    const u = a?.usage; if (!u || u.utilization == null) return "";
+    const pct = Math.round(u.utilization > 1 ? u.utilization : u.utilization * 100), left = u.resetsAt ? Math.max(0, Math.round((u.resetsAt * 1000 - Date.now()) / 3600e3)) : null;
+    return `<span class="use"><span class="bar" style="--p:${pct}%"></span>${u.rateLimitType === "seven_day" ? "주간" : "5시간"} 한도 ${pct}%${left != null ? ` · ${left}시간 뒤 초기화` : ""}</span>`;
+  };
+  function acctMenu() {
+    const list = ACCTS(), cur = C.st.account, rdef = C.st.settings.account;
+    const rows = list.map((a, i) => `<button class="it acct${a.id === cur ? " cur" : ""}" role="menuitemradio" aria-checked="${a.id === cur}" data-acct="${esc(a.id)}">${dot(a)}<span class="t">
+        <b>${esc(a.label)}<span class="em">${esc(a.account || "로그인 필요")}</span>${a.plan ? `<span class="plan">${esc(planName(a.plan))}</span>` : ""}</b>
+        <span class="row2">${bill(a)}${rdef === a.id ? `<span class="rdef">이 레포 기본</span>` : ""}${usage(a)}</span></span>${a.id === cur ? ic("check") : `<kbd>${i + 1}</kbd>`}</button>`).join("");
+    const ca = curAcct();
+    return `<div class="lbl">${provIc("claude")}Claude 계정<span class="sub">전환 <kbd>${MOD}⇧A</kbd></span></div>${rows}<hr>
+      <button class="it" data-c="acct-default" role="menuitemcheckbox" aria-checked="${rdef === cur}">${ic("pin")}<span class="t"><b>이 레포는 항상 ${esc(ca?.label || "")} 계정</b><span>이 레포를 열면 이 계정으로 시작합니다</span></span><span class="sw${rdef === cur ? " on" : ""}"></span></button>
+      <button class="it" data-c="acct-edit">${ic("sliders")}<span class="t"><b>${esc(ca?.label || "")} 계정 이름·색 바꾸기</b><span>${ca && ca.id !== "default" ? "이 계정 제거도 여기서 합니다" : "터미널 Claude Code 의 기본 로그인입니다"}</span></span></button>
+      <button class="it" data-c="acct-add">${ic("plus")}<span class="t"><b>계정 추가</b><span>다른 계정의 로그인은 그대로 둡니다</span></span></button>`;
+  }
+  function renderAcctPop() {
+    let box = $(".apop", el.comp);
+    if (C.pop !== "acct" || !ACCTS().length || gate()) { box?.remove(); return; }
+    if (!box) { box = document.createElement("div"); box.className = "cpop apop"; box.setAttribute("role", "menu"); el.comp.appendChild(box); }
+    morph(box, acctMenu());
+  }
+  function confirmHTML(a) {
+    const personal = PERSONAL.test(a.plan || "");
+    return `<div class="cgate aconf"><span class="badge" style="--ac:${esc(a.color)}">${dot(a, "lg")}</span><h3>${esc(a.label)} 계정으로 처음 묻습니다</h3>
+      <div class="afacts">
+        <div><span class="k">계정</span><span class="v"><b>${esc(a.account || "")}</b> <span class="plan">${esc(planName(a.plan))}</span></span></div>
+        <div><span class="k">사용량</span><span class="v">${personal ? `개인 구독의 <b>사용 한도</b>에서 차감됩니다. Claude 웹·터미널 Claude Code 와 같은 한도입니다.${usage(a) ? `<br>${usage(a)}` : ""}` : `조직 계약에 따라 청구됩니다. 사용량 기준 Enterprise 는 API 요금으로 회사에 청구됩니다.`}</span></div>
+        <div><span class="k">보내는 것</span><span class="v">질문, 지금 화면 정보(노드·필터)${srcOn() ? ", 필요한 소스 줄(.env·키 파일 제외)" : ""}이 이 계정으로 Anthropic 에 전송됩니다.</span></div>
+      </div>
+      ${C.confirmQ ? `<div class="aq">${ic("chat")}<span>${esc(C.confirmQ)}</span></div>` : ""}
+      <div class="abtns"><button class="btn primary lg" data-c="acct-ok">${esc(a.label)} 계정으로 보내기</button>${ACCTS().filter((x) => x.id !== a.id).map((x) => `<button class="btn lg" data-acct="${esc(x.id)}">${dot(x)}${esc(x.label)} 계정으로 바꾸기</button>`).join("")}</div>
+      <span class="fine">계정마다 한 번만 묻습니다. 앱은 CLI 의 토큰을 읽거나 저장하지 않습니다.</span></div>`;
+  }
+  function addHTML() {
+    const f = C.adding || {};
+    const sw = ["#e8833a", "#3b6cf6", "#16a34a", "#9b5de5", "#e5484d"];
+    const L = C.st.login || {}, l = f.id ? L["claude:" + f.id] : null;
+    const color = `<div class="fld"><span class="k">색</span><span class="sws">${sw.map((c) => `<button class="swc${(f.color || sw[0]) === c ? " on" : ""}" data-af-color="${c}" style="--ac:${c}" aria-label="색 ${c}"></button>`).join("")}</span></div>`;
+    const name = `<label><span class="k">이름</span><input class="inp" data-af="label" value="${esc(f.label ?? "개인")}" maxlength="20"></label>`;
+    if (f.edit) {  // rename / recolour / remove an account (the default login is only renamed)
+      const a = ACCTS().find((x) => x.id === f.edit) || {};
+      return `<div class="cgate aadd"><span class="badge" style="--ac:${esc(f.color || a.color)}">${dot({ color: f.color || a.color }, "lg")}</span><h3>계정 이름·색</h3>
+        <p>${esc(a.account || "")}${a.plan ? ` · ${esc(planName(a.plan))}` : ""}</p>
+        <div class="aform">${name}${color}</div>
+        <div class="abtns"><button class="btn primary lg" data-c="acct-save">저장</button>
+          ${a.id !== "default" ? `<button class="btn lg danger" data-c="acct-remove">${ic("trash")}이 계정 제거</button>` : ""}</div>
+        <span class="fine">${a.id === "default" ? "기본 계정은 터미널 Claude Code 의 로그인입니다. 앱에서 로그아웃하지 않습니다." : "제거하면 이 계정의 설정 폴더에서 로그아웃하고 폴더를 지웁니다. 다른 계정은 그대로입니다."} <a href="#" data-c="acct-cancel">취소</a></span></div>`;
+    }
+    const failed = l && !l.running && !l.kept;
+    return `<div class="cgate aadd"><span class="badge">${ic("plus")}</span><h3>Claude 계정 추가</h3>
+      <p>새 설정 폴더에 따로 로그인합니다. 지금 쓰는 계정의 로그인은 그대로 남습니다.</p>
+      <div class="aform">
+        ${name}${color}
+        <div class="fld"><span class="k">로그인</span><span class="segs"><button class="${!f.sso ? "on" : ""}" data-af-sso="0">Claude 구독 (Pro·Max)</button><button class="${f.sso ? "on" : ""}" data-af-sso="1">회사 SSO</button></span></div>
+        <label><span class="k">이메일</span><input class="inp" data-af="email" placeholder="로그인 화면에 미리 채움 (선택)" value="${esc(f.email || "")}"></label>
+      </div>
+      ${l?.running ? `<div class="await"><span class="spin"></span><span>브라우저에서 로그인을 마치면 자동으로 돌아옵니다${l.url ? ` · <a href="${esc(l.url)}" target="_blank" rel="noopener">로그인 페이지 열기</a>` : ""}</span></div>`
+        : `${failed ? `<div class="afail">${ic("alert")}<span>로그인을 마치지 못해 계정을 추가하지 않았습니다.${l.tail?.length ? ` ${esc(l.tail.join(" ").slice(0, 160))}` : ""}</span></div>` : ""}<button class="btn primary lg" data-c="acct-login">${ic("external")}${failed ? "다시 로그인" : "브라우저에서 로그인"}</button>`}
+      <span class="fine">로그인 정보는 Claude Code 가 계정마다 키체인에 따로 저장합니다. 앱은 이름·색·폴더 위치만 기억합니다. <a href="#" data-c="acct-cancel">취소</a></span></div>`;
+  }
+  async function watchAdd(id) {  // an added account's browser login: kept by the server only if it worked
+    for (let n = 0; n < 300 && C.adding?.id === id; n++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await load();
+      const l = C.st?.login?.["claude:" + id];
+      if (!l || l.running) continue;
+      if (l.kept) { const label = C.adding.label; C.adding = null; await useAcct(id, true); toast(`${label} 계정을 추가했습니다`); }
+      return render();
+    }
+  }
+  function nextAcct() {  // ⌘⇧A: the next account (two accounts = back and forth); false when there is none
+    const L = ACCTS(); if (!C.open || L.length < 2 || busy()) return false;
+    const i = L.findIndex((a) => a.id === C.st.account);
+    useAcct(L[(i + 1) % L.length].id); return true;
+  }
+  async function useAcct(id, quiet) {
+    const a = ACCTS().find((x) => x.id === id); if (!a || busy()) return;
+    C.pop = null;
+    const j = await post("/api/chat/account", { id });
+    if (j.error) { toast(j.error, "alert"); return; }
+    C.conv = null; C.fresh = false;
+    await load();
+    if (!quiet) toast(`${a.label} 계정으로 바꿨습니다 · ${a.account || ""}`);
+  }
   function grow() { el.q.style.height = "30px"; el.q.style.height = `${Math.min(132, el.q.scrollHeight)}px`; }
 
   // ---------------------------------------------------------------- actions
   async function send(text) {
     text = (text ?? el.q.value).trim();
     if (!text || busy() || gate() || C.sending) return;
+    const ca = curAcct();
+    if (ca && !ca.confirmed && !C.confirmOk) { C.confirmQ = text; el.q.value = ""; render(); return; }
+    C.confirmOk = false;
     C.sending = true;
     const p = repo();
     const ctx = context();
@@ -550,7 +658,7 @@
     await load(); watchLogin(p);
   }
   async function watchLogin(p) {  // the browser login finishes in the CLI; we only ask "logged in yet?"
-    p = p || Object.keys(C.st?.login || {}).find((k) => C.st.login[k].running);
+    p = p || Object.keys(C.st?.login || {}).find((k) => C.st.login[k].running && PROV[k]);  // "claude:<id>" = an added account (watchAdd)
     if (!p || watchLogin.on) return; watchLogin.on = true;
     for (let n = 0; n < 150 && C.path; n++) {
       await new Promise((r) => setTimeout(r, 2000));
@@ -629,6 +737,9 @@
     if (d.conv) { C.conv = d.conv; C.pop = null; C.applied = {}; if (C.aiMsg) clearAI(); return load(); }
     if (d.pick) { if (t.getAttribute("aria-disabled") !== "true") { C.pick = d.pick; renderBody(); } return; }
     if (d.login) return login(d.login);
+    if (d.acct) return useAcct(d.acct);
+    if (d.afColor) { C.adding.color = d.afColor; return renderBody(); }
+    if (d.afSso) { C.adding.sso = d.afSso === "1"; return renderBody(); }
     if (d.model) {
       C.pop = null;
       if (d.prov !== C.st?.provider) { await connect(d.prov); }
@@ -649,7 +760,7 @@
     if (d.copy) { navigator.clipboard?.writeText(d.copy); return toast("복사했습니다"); }
     const c = d.c;
     if (!c) return;
-    if (["hist", "model", "more"].includes(c)) { C.pop = C.pop === c ? null : c; renderHead(); return renderModelPop(); }
+    if (["hist", "model", "more", "acct"].includes(c)) { C.pop = C.pop === c ? null : c; renderHead(); renderAcctPop(); return renderModelPop(); }
     C.pop = null;
     if (c === "close") return toggle(false);
     if (c === "mini") return setMode("mini");
@@ -667,6 +778,30 @@
     if (c === "switch") { C.switching = true; C.pick = C.st?.provider === "claude" ? "codex" : "claude"; return render(); }
     if (c === "switch-cancel") { e.preventDefault(); C.switching = false; C.pick = null; return render(); }
     if (c === "disconnect") return disconnect();
+    if (c === "acct-add") { C.adding = { label: "개인", color: "#e8833a" }; return render(); }
+    if (c === "acct-cancel") { e.preventDefault(); C.adding = null; return render(); }
+    if (c === "acct-login") {
+      el.body.querySelectorAll("[data-af]").forEach((i) => { C.adding[i.dataset.af] = i.value.trim(); });
+      const j = await post("/api/chat/account", { add: true, ...C.adding });
+      if (j.error) return toast(j.error, "alert");
+      C.adding.id = j.id; await load(); return watchAdd(j.id);
+    }
+    if (c === "acct-edit") { const a = curAcct(); if (a) C.adding = { edit: a.id, label: a.label, color: a.color }; return render(); }
+    if (c === "acct-save") {
+      el.body.querySelectorAll("[data-af]").forEach((i) => { C.adding[i.dataset.af] = i.value.trim(); });
+      const j = await post("/api/chat/account", { edit: true, id: C.adding.edit, label: C.adding.label, color: C.adding.color });
+      if (j.error) return toast(j.error, "alert");
+      C.adding = null; return load();
+    }
+    if (c === "acct-remove") {
+      const a = ACCTS().find((x) => x.id === C.adding?.edit); if (!a) return;
+      if (!confirm(`${a.label} 계정을 제거할까요? 이 계정의 설정 폴더에서 로그아웃하고 폴더를 지웁니다.`)) return;
+      const j = await post("/api/chat/account", { remove: true, id: a.id });
+      if (j.error) return toast(j.error, "alert");
+      C.adding = null; C.conv = null; toast(`${a.label} 계정을 제거했습니다`); return load();
+    }
+    if (c === "acct-default") { const id = C.st.settings.account === C.st.account ? "" : C.st.account; return setSettings({ account: id }); }
+    if (c === "acct-ok") { const q = C.confirmQ; C.confirmQ = null; await post("/api/chat/account", { confirm: true, id: C.st.account }); C.confirmOk = true; await load(); return send(q); }
     if (c === "rebuild") return rebuildOrRefresh();
     if (c === "clear-ai") return clearAI();
   });
@@ -696,6 +831,8 @@
     const mod = e.metaKey || e.ctrlKey;
     if (!frame() || modalKind) return;
     if (mod && e.code === "KeyK") { e.preventDefault(); toggle(); return; }
+    if (C.pop === "acct" && !mod && /^[1-9]$/.test(e.key) && ACCTS()[+e.key - 1]) { e.preventDefault(); useAcct(ACCTS()[+e.key - 1].id); return; }  // account menu: 1, 2, …
+    if (mod && e.shiftKey && e.code === "KeyA" && nextAcct()) { e.preventDefault(); return; }
     if (mod && e.code === "KeyN" && C.open && el.chat.contains(document.activeElement)) { e.preventDefault(); newConv(); return; }
     if (e.key === "Escape" && (C.open || map()?.hasAI())) {
       if (esc_()) { e.preventDefault(); e.stopImmediatePropagation(); }
@@ -704,6 +841,7 @@
   // the map (iframe) calls these
   window.lgsChat = {
     toggle: () => toggle(),
+    nextAccount: () => nextAcct(),
     busy: () => busy() || !!C.sending,  // an answer is streaming: the app does not swap the map under it
     esc: () => (C.open || map()?.hasAI() ? esc_() : false),
     askAbout(name) { if (!C.open) toggle(true); C.pinned = null; C.removed.clear(); C.off = false; insertName(name); },

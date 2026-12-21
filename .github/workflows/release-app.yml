@@ -35,6 +35,9 @@ jobs:
         run: |
           VER=$(python3 -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           [ "v$VER" = "$TAG" ] || { echo "pyproject.toml says $VER, the tag is $TAG"; exit 1; }
+          # What's new: a release without its changelog entry (src/langgraph_swagger/changelog.json) stops here
+          PYTHONPATH=src python3 -m langgraph_swagger.changelog release "$TAG" /dev/null
+          PYTHONPATH=src python3 -m langgraph_swagger.changelog
           uv build --out-dir dist
           uvx twine check --strict dist/*
           ls -l dist
@@ -123,14 +126,11 @@ jobs:
           ls dist/*.whl
       - name: Attach to the release
         run: |
-          # the annotated tag's message is the changelog the app's update notice shows
-          # (subject = title, "- " lines = what changed)
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
-          SUBJECT=$(git tag -l --format='%(contents:subject)' "$TAG")
-          git tag -l --format='%(contents:body)' "$TAG" | sed '/BEGIN PGP/,$d' > changes.md
-          TITLE="$TAG"
-          [ -n "$SUBJECT" ] && [ "$SUBJECT" != "$TAG" ] && TITLE="$TAG · $SUBJECT"
-          { if [ -s changes.md ]; then echo "## 변경 사항 / What's new"; echo; cat changes.md; echo; fi; } > notes.md
+          # the release notes are this version's changelog entry, the same text the app's 업데이트 내역 shows
+          # (the update notice of older apps reads the first "- " lines)
+          SUBJECT=$(PYTHONPATH=src python3 -m langgraph_swagger.changelog release "$TAG" notes.md)
+          TITLE="$TAG · $SUBJECT"
+          echo >> notes.md
           cat >> notes.md <<'NOTES'
           ## macOS 앱 / macOS app
 
