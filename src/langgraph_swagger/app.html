@@ -255,7 +255,8 @@ body.dragging .well .when-idle { display: none; }
 
 .foot { flex: none; display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 16px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--muted); }
 .foot .mark { width: 16px; height: 16px; }
-.foot .v { font-variant-numeric: tabular-nums; }
+.foot .v { font-variant-numeric: tabular-nums; border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 5px; font: inherit; color: inherit; cursor: pointer; }
+.foot .v:hover { background: var(--surface-2); color: var(--accent); }
 .foot .btn { height: 26px; padding: 0 9px; font-size: 12px; }
 .foot .upd { display: inline-flex; align-items: center; gap: 8px; }
 .foot a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
@@ -759,7 +760,7 @@ body.dragging.in-project .dropmask { display: grid; }
 
 <footer class="foot" id="foot" hidden>
   <svg class="mark"><use href="#mark"/></svg>
-  <span class="v" id="ver">LangGraph Swagger</span>
+  <button class="v" id="ver">LangGraph Swagger</button>
   <span class="upd" id="upd"><button class="btn ghost" id="b-update"><svg class="i sm"><use href="#i-download"/></svg>업데이트 확인</button></span>
   <span class="grow"></span>
   <span id="theme-foot"></span>
@@ -1826,7 +1827,8 @@ function renderBar() {
   } else { pr.hidden = true; delete pr.dataset.est; }
 }
 function renderFoot() {  // home screen: the same states as the map's sidebar bottom (template.html navUpd)
-  $("#ver").textContent = `LangGraph Swagger v${S.version}`;
+  const vb = $("#ver"); vb.textContent = `LangGraph Swagger v${S.version}`;
+  vb.title = "업데이트 내역 (버전별로 추가·수정된 것)"; vb.onclick = () => window.lgsUpdate?.news();
   const u = $("#upd"), U = window.lgsUpdate?.state?.() || S.update || {};
   let html;
   if (["queued", "running", "restarting"].includes(U.phase)) html = `<button class="btn ghost" id="b-upd-show"><span class="pill run"><span class="dot"></span>업데이트 중</span></button>`;

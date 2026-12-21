@@ -1,0 +1,66 @@
+{
+ "versions": [
+  {
+   "version": "1.38.0",
+   "date": "2026-12-21",
+   "title": {"ko": "Claude 계정 전환 · 업데이트 내역", "en": "Switch Claude accounts · What's new"},
+   "ko": {
+    "new": [
+     "화면에 묻기: Claude 계정을 여러 개 두고 입력창 옆 계정 칩이나 ⌘⇧A 로 바로 바꿉니다. 계정마다 로그인과 대화가 따로 보관되고, 계정을 추가해도 다른 계정의 로그인은 그대로 남습니다.",
+     "레포마다 기본 계정을 정해 두면 그 레포를 열 때 그 계정으로 시작합니다. 계정마다 처음 보낼 때 한 번 확인합니다.",
+     "업데이트 내역: 사이드바 아래 버전이나 알림 센터의 업데이트 내역에서 버전별로 무엇이 추가·수정됐는지 봅니다. 업데이트한 뒤 한 번 자동으로 열립니다."
+    ],
+    "improved": [
+     "계정 메뉴에 이메일·요금제·사용량이 어디서 차감되는지(구독 한도 / 조직 계약)와 최근 사용량을 보여줍니다."
+    ],
+    "fixed": [
+     "CLAUDE_CONFIG_DIR 을 쓰는 환경에서 대화를 지워도 Claude Code 세션 파일이 남던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Ask about the screen: keep several Claude accounts and switch with the account chip next to the input or ⌘⇧A. Each account keeps its own login and conversations; adding one leaves the other logins alone.",
+     "Pick a default account per repo and the chat starts with it when you open that repo. The first question from each account asks for a confirmation once.",
+     "What's new: click the version at the bottom of the sidebar, or What's new in the notification center, to see what each version added and fixed. It opens once by itself after an update."
+    ],
+    "improved": [
+     "The account menu shows the email, plan, where usage is billed (subscription limits / organization contract) and the latest usage."
+    ],
+    "fixed": [
+     "With CLAUDE_CONFIG_DIR set, deleting a conversation left its Claude Code session file behind."
+    ]
+   }
+  },
+  {
+   "version": "1.37.3",
+   "date": "2026-12-18",
+   "title": {"ko": "결정 모델 추가 이름을 사용자 설정으로", "en": "Extra decision-model names move to user settings"},
+   "ko": {
+    "improved": [
+     "결정 모델(분류기) 호출을 이름으로 찾는 기본 규칙은 decision·classif 와 /decision·/classify 주소만 봅니다. 다른 이름은 사용자 설정 ~/.config/langgraph-swagger/config.toml 의 [model_calls] decision_words 에 적습니다. 프로젝트별 설정은 그대로입니다.",
+     "레포를 새 이력으로 다시 시작했습니다. 앱 업데이트와 install.sh 는 그대로 동작합니다."
+    ]
+   },
+   "en": {
+    "improved": [
+     "The built-in rule that finds decision-model (classifier) calls by name only looks at decision·classif and /decision·/classify URLs. Add your own names in the user settings ~/.config/langgraph-swagger/config.toml, [model_calls] decision_words. Per-project settings stay as they are.",
+     "The repository restarted with a fresh history. In-app updates and install.sh keep working."
+    ]
+   }
+  }
+ ],
+ "earlier": {
+  "ko": [
+   "지도: 그래프를 실행하지 않고 코드만 읽어 노드·State·LLM·tool·HTTP 호출과 숨은 서브그래프를 그립니다.",
+   "macOS 앱, Windows·Linux·폐쇄망용 브라우저 모드, 코딩 에이전트용 lgs mcp.",
+   "화면에 묻기(Claude·ChatGPT 구독 계정), 알림 센터, Code 보기, Versions(머지 이력과 그 시점 지도), trace 재생, 지도 의견.",
+   "Inspection(자체 점검), Refactoring 제안, Infra 보기, 비밀 값 차단."
+  ],
+  "en": [
+   "The map: nodes, State, LLM / tool / HTTP calls and hidden sub-graphs, read from the code without running the graph.",
+   "A macOS app, a browser mode for Windows, Linux and closed networks, and lgs mcp for coding agents.",
+   "Ask about the screen (Claude / ChatGPT plan logins), the notification center, the Code view, Versions (merge history and the map at that point), trace replay and map comments.",
+   "Inspection (self-check), Refactoring suggestions, the Infra view and secret blocking."
+  ]
+ }
+}

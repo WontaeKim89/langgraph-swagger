@@ -23,7 +23,7 @@ Tracing (LangSmith, Langfuse) shows what one request did. This shows everything 
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-This puts `LangGraph Swagger.app` in `~/Applications` and installs `lgs`. Run the same line again to update, or press the update button at the bottom of the app's sidebar. You can also download `LangGraph-Swagger-macOS.zip` from [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest); the app is not signed, so macOS asks you to allow it once (see [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#download-the-app-macos)).
+This puts `LangGraph Swagger.app` in `~/Applications` and installs `lgs`. Run the same line again to update, or press the update button at the bottom of the app's sidebar. Click the version there to see what each release added and fixed ([CHANGELOG.md](CHANGELOG.md)). You can also download `LangGraph-Swagger-macOS.zip` from [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest); the app is not signed, so macOS asks you to allow it once (see [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#download-the-app-macos)).
 
 **Windows and Linux** (same screens, in the browser; needs [uv](https://docs.astral.sh/uv/)), or the `lgs` command alone on any OS, from [PyPI](https://pypi.org/project/langgraph-swagger/):
 
@@ -156,7 +156,7 @@ Notices no longer sit on top of the screens. The bell in the top bar collects th
 
 ### Ask (optional)
 
-`⌘K` opens a chat that knows what you are looking at: the view, the selected node, the filters. Answers cite `file:line` and can highlight a path on the map. It uses the Claude Code CLI or the Codex CLI already logged in on your machine (your Claude or ChatGPT subscription); the app takes no API key and never reads the CLI's tokens. Whether source lines may be sent is a per-repo switch, off by default for private repos. Without either CLI, everything else works the same.
+`⌘K` opens a chat that knows what you are looking at: the view, the selected node, the filters. Answers cite `file:line` and can highlight a path on the map. It uses the Claude Code CLI or the Codex CLI already logged in on your machine (your Claude or ChatGPT subscription); the app takes no API key and never reads the CLI's tokens. Keep a work and a personal Claude account side by side and switch with the chip next to the input or `⌘⇧A`; each account has its own login folder and conversations, and a repo can have a default account. Whether source lines may be sent is a per-repo switch, off by default for private repos. Without either CLI, everything else works the same.
 
 ![The chat answering where the run goes after supervisor, with the path painted on the map](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-ask.webp)
 

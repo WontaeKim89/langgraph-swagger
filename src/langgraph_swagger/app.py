@@ -42,6 +42,7 @@ from urllib.parse import parse_qs, urlparse
 
 from langgraph_swagger import changes as changesmod
 from langgraph_swagger import (
+    changelog,
     chat,
     codehost,
     codeview,
@@ -595,6 +596,7 @@ class App:
         self.collab = collab.Collab(home, gitsync.gh_path)
         self.remotes: dict[str, codehost.Remote | None] = {}  # code root -> its code host repo
         self.updater = update.Updater(self, version())
+        self._whatsnew_mark()
         # left over if the app quit while forget() was deleting in the background
         threading.Thread(target=shutil.rmtree, args=(home / "trash", True), daemon=True).start()
         self.vbuild: dict[str, dict] = {}  # path -> the Versions screen's map build (sha, step, since)  # noqa: E501
@@ -605,6 +607,22 @@ class App:
     def save_prefs(self) -> None:
         with self.lock:
             _write_json(self.home / "prefs.json", self.prefs)
+
+    def _whatsnew_mark(self) -> None:
+        """After an update, 업데이트 내역 opens once (until closed): remember the version that runs.
+
+        An app folder from before v1.38.0 has no ``last_version`` but has a recent list: that is an
+        update too. A brand-new install shows nothing.
+        """
+        cur, last = version(), self.prefs.get("last_version")
+        if last is None and (self.home / "recent.json").exists():
+            last = "older"
+        if last == cur:
+            return
+        self.prefs["last_version"] = cur
+        if last and changelog.entry(cur):
+            self.prefs["whatsnew"] = cur
+        self.save_prefs()
 
     # ---- recent projects
     def save(self) -> None:
@@ -697,6 +715,8 @@ class App:
                 "sync_timeout": SYNC_TIMEOUT,
                 "update": self.updater.view(),
                 "auto_apply": self.prefs.get("auto_apply_remote", True),
+                # 업데이트 내역 to open by itself (the version just updated to), until it is closed
+                "whatsnew": self.prefs.get("whatsnew") if self.prefs.get("whatsnew") == version() else None,
             }
 
     # ---- actions
@@ -2168,6 +2188,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"app": "langgraph-swagger", "pid": os.getpid()})
         elif url.path == "/api/state":
             self._json(self.app.state())
+        elif url.path == "/api/changelog":  # 업데이트 내역: the changelog inside the package (offline)
+            self._json({**changelog.load(), "current": version()})
         elif url.path == "/map" and q.get("trace") and self._known(q.get("path", "")):
             page = self.app.trace_page(q["path"], q["trace"])
             if page:
@@ -2325,6 +2347,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(app.chat.connect(str(body.get("provider") or "")))
         elif route == "/api/chat/disconnect":
             self._json(app.chat.disconnect())
+        elif route == "/api/chat/account":  # Claude accounts: switch / add / edit / remove / confirm
+            c, aid = app.chat, str(body.get("id") or "")
+            if body.get("add"):
+                self._json(c.add_account(str(body.get("label") or ""), str(body.get("color") or ""),
+                                         bool(body.get("sso")), str(body.get("email") or "")))  # fmt: skip
+            elif body.get("edit"):
+                self._json(c.edit_account(aid, str(body.get("label") or ""), str(body.get("color") or "")))
+            elif body.get("remove"):
+                self._json(c.remove_account(aid))
+            elif body.get("confirm"):
+                self._json(c.confirm_account(aid))
+            else:
+                self._json(c.use_account(aid))
         elif (
             route == "/api/chat/ui"
         ):  # window layout, remembered (the port, so localStorage, changes)
@@ -2347,6 +2382,8 @@ class _Handler(BaseHTTPRequestHandler):
             elif route == "/api/chat/settings":
                 if isinstance(body.get("source"), bool):
                     r.set(source=body["source"])
+                if "account" in body:  # this repo's default Claude account ("" = none)
+                    r.set(account=str(body["account"] or "") or None)
                 if body.get("model"):
                     got = app.chat.set_model(r, str(body["model"]))
                     if got.get("error"):
@@ -2484,6 +2521,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"ok": True})
         elif route == "/api/check-update":
             self._json(app.updater.check())
+        elif route == "/api/changelog":  # 업데이트 내역 closed: it does not open by itself again
+            app.prefs.pop("whatsnew", None)
+            app.save_prefs()
+            self._json({"ok": True})
         elif route == "/api/update":  # the update notice: check / start / later / auto / client
             u, act = app.updater, body.get("action")
             if act == "client":

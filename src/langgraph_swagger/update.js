@@ -22,9 +22,48 @@
       text: (L.notes || []).slice(0, 2).join(" · ") || `지금은 v${u.current}`, acts: [["변경 사항", "upd:show"], ["업데이트", "upd:start", true]] });
     if (u.ok === false && !u.latest) xs.push({ id: "upd-check", sec: "update", level: "info", stamp: (u.why || []).join("|"), title: "업데이트 확인 불가",
       text: `${u.why?.[0] || ""} ${u.why?.[1] || "업데이트 서버에 연결할 수 없습니다 (오프라인·사내망)"}`.trim(), acts: [["다시 확인", "upd:check"]] });
+    const cur = W.log?.versions?.find((v) => v.version === W.log.current);
+    if (cur) xs.push({ id: "whatsnew", sec: "update", level: "info", unread: false, go: "upd:news", title: "업데이트 내역",
+      text: `v${cur.version} · ${cur.title?.ko || ""}`, acts: [["보기", "upd:news"]] });
     window.lgsNotify?.set("update", xs, null);
   }
-  window.lgsNotify?.on("upd", (a) => (a === "check" ? check() : a === "start" ? window.lgsUpdate.start() : window.lgsUpdate.show()));
+  window.lgsNotify?.on("upd", (a) => (a === "check" ? check() : a === "start" ? window.lgsUpdate.start() : a === "news" ? news() : window.lgsUpdate.show()));
+
+  // ---- 업데이트 내역 (What's new): the changelog inside the package, per version. Opened from the version in the
+  // sidebar / home footer or the bell; after an update it opens by itself once per launch until 다시 보지 않기.
+  const W = { log: null, auto: false, shown: false };
+  const SECS = [["new", "새 기능"], ["improved", "개선"], ["fixed", "수정"]];
+  document.body.insertAdjacentHTML("beforeend", `<div class="wn-back" id="wnBack" hidden><section class="wn" id="wn" role="dialog" aria-modal="true" aria-labelledby="wnT" tabindex="-1"></section></div>`);
+  const wnBack = $("#wnBack"), wn = $("#wn");
+  const changelog = () => W.log ? Promise.resolve(W.log) : fetch("/api/changelog").then((r) => r.json()).then((j) => (W.log = j)).catch(() => null);
+  function newsHTML(d, auto) {
+    const vs = d.versions || [], cur = d.current;
+    const one = (v) => `<article class="wv${v.version === cur ? " cur" : ""}"><h4><span class="vn">v${esc(v.version)}</span>${v.version === cur ? `<span class="now">지금 버전</span>` : ""}<time>${esc(v.date || "")}</time></h4>
+      ${v.title?.ko ? `<p class="wt">${esc(v.title.ko)}</p>` : ""}
+      ${SECS.filter(([k]) => v.ko?.[k]?.length).map(([k, l]) => `<div class="ws ${k}"><h5>${l}</h5><ul>${v.ko[k].map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</article>`;
+    const older = d.earlier?.ko?.length ? `<article class="wv old"><h4><span class="vn">이전 주요 기능</span></h4><ul>${d.earlier.ko.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article>` : "";
+    return `<header class="wh"><span class="uic">${ic("spark")}</span><div class="ut"><b id="wnT">업데이트 내역</b><span>${auto ? `v${esc(cur)} 으로 업데이트했습니다` : `지금 v${esc(cur)} · 버전별로 추가·수정된 것`}</span></div>
+      <button class="icon-btn" data-wn="close" title="닫기 (Esc)" aria-label="닫기">${ic("x")}</button></header>
+      <div class="wbody">${vs.length ? vs.map(one).join("") + older : `<p class="muted">이 버전에는 업데이트 내역이 없습니다.</p>`}</div>
+      <footer class="wf">${auto ? `<button class="btn ghost" data-wn="never">다시 보지 않기</button>` : ""}<span class="grow"></span><button class="btn primary" data-wn="close">확인</button></footer>`;
+  }
+  async function news(auto = false) {
+    const d = await changelog(); if (!d) return toast("업데이트 내역을 읽지 못했습니다", "alert");
+    if (auto) W.shown = true;
+    W.auto = auto; wn.innerHTML = newsHTML(d, auto); wnBack.hidden = false;
+    requestAnimationFrame(() => wn.focus());
+  }
+  async function newsClose(never) {
+    wnBack.hidden = true;
+    if (never) { await fetch("/api/changelog", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch(() => {}); if (S) S.whatsnew = null; }
+  }
+  wnBack.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-wn]");
+    if (b) return newsClose(b.dataset.wn === "never");
+    if (e.target === wnBack) newsClose(false);
+  });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !wnBack.hidden) { e.preventDefault(); e.stopImmediatePropagation(); newsClose(false); } }, true);
+  changelog().then(() => S?.update && notices(S.update));
 
   function body(u) {
     const L = u.latest || {};
@@ -93,6 +132,7 @@
     if (u.latest && U.seen && u.latest.version !== U.seen) U.open = null;  // a newer release than the one closed
     U.phase = u.phase; U.seen = u.latest?.version || U.seen;
     render();
+    if (S.whatsnew && S.whatsnew === S.version && !W.shown && wnBack.hidden && !working(u)) news(true);  // after an update: once
   }, 1000);
   // the app stays open for days: ask again when the window comes back (the server throttles)
   const nudge = () => document.visibilityState === "visible" && post({ action: "focus" });
@@ -101,6 +141,7 @@
   const check = () => { U.checking = Date.now(); return post({ action: "check" }).finally(() => setTimeout(() => { U.checking = 0; }, 1500)); };
   window.lgsUpdate = {
     check,
+    news: () => news(false),
     show: (at) => { U.open = true; U.at = at || null; render(); },
     start: async (at) => {
       U.at = at || null;

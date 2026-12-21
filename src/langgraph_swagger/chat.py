@@ -105,18 +105,19 @@ def codex_path() -> str | None:
     return shutil.which("codex") or next((str(p) for p in cands if p.exists()), None)
 
 
-def _run(cmd: list[str], timeout: float = 15) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_env(),
+def _run(cmd: list[str], timeout: float = 15, cfg: str | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_env(cfg),
                           stdin=subprocess.DEVNULL)  # fmt: skip
 
 
-def claude_status() -> dict:
+def claude_status(cfg: str | None = None) -> dict:
+    """One Claude Code login: the CLI's default one, or the one kept in config folder ``cfg``."""
     exe = claude_path()
     st: dict = {"installed": bool(exe), "logged_in": False, "install": INSTALL["claude"],
                 "models": CLAUDE_MODELS, "default": "sonnet"}  # fmt: skip
     if exe:
         try:
-            j = json.loads(_run([exe, "auth", "status"]).stdout or "{}")
+            j = json.loads(_run([exe, "auth", "status"], cfg=cfg).stdout or "{}")
             st.update(logged_in=bool(j.get("loggedIn")), method=j.get("authMethod"),
                       account=j.get("email"), plan=j.get("subscriptionType"))  # fmt: skip
         except (OSError, ValueError, subprocess.SubprocessError) as e:
@@ -195,15 +196,27 @@ def codex_status() -> dict:
 STATUS = {"claude": claude_status, "codex": codex_status}
 
 
-def _env() -> dict:
-    """The engines run on the account login (Claude / ChatGPT), never on a key from the env."""
+def _env(cfg: str | None = None) -> dict:
+    """The engines run on the account login (Claude / ChatGPT), never on a key from the env.
+
+    ``cfg``: an added account's Claude Code config folder (``CLAUDE_CONFIG_DIR``); Claude Code
+    keeps that account's login (its own Keychain entry), settings and sessions there.
+    """
     drop = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT",
             "OPENAI_API_KEY", "CODEX_API_KEY", "VIRTUAL_ENV", "LGS_CHAT_TOKEN"}  # fmt: skip
-    return {k: v for k, v in os.environ.items() if k not in drop}
+    env = {k: v for k, v in os.environ.items() if k not in drop}
+    if cfg:
+        env["CLAUDE_CONFIG_DIR"] = cfg
+    return env
 
 
 def repo_id(path: str) -> str:
     return hashlib.sha1(path.encode()).hexdigest()[:16]
+
+
+def _color(c: str) -> str:
+    """An account colour: ``#rgb`` / ``#rrggbb`` only (it ends up in a style attribute)."""
+    return c if re.fullmatch(r"#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?", c or "") else "#888888"
 
 
 def _read(p: Path, default):
@@ -220,9 +233,10 @@ def _write(p: Path, obj) -> None:
     os.replace(tmp, p)
 
 
-def claude_project_dir(cwd: Path) -> Path:
-    """Where Claude Code keeps the sessions of a working folder."""
-    return Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))
+def claude_project_dir(cwd: Path, cfg: str | None = None) -> Path:
+    """Where Claude Code keeps the sessions of a working folder (per config folder)."""
+    base = Path(cfg or os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    return base / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))
 
 
 # --------------------------------------------------------------------------- one engine
@@ -256,7 +270,7 @@ class Engine:
             else ["--session-id", conv["session"]]
         )
         self.proc = subprocess.Popen(
-            cmd, cwd=cfg.parent, env=_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            cmd, cwd=cfg.parent, env=_env(chat.cfg(conv.get("account") or "default")), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", bufsize=1,
             start_new_session=True,
         )  # fmt: skip
@@ -408,6 +422,7 @@ class Repo:
         self.live_conv: str | None = None
         self.ver = 0
         self.cond = threading.Condition()
+        self.opened = False  # its default account was applied in this app run
 
     @property
     def settings(self) -> dict:
@@ -440,6 +455,7 @@ class Chat:
         self.lock = threading.RLock()
         self._auth: dict[str, tuple[float, dict]] = {}
         self.logins: dict[str, tuple[subprocess.Popen, list[str]]] = {}
+        self.pending: dict[str, dict] = {}  # added accounts whose first login is still running
 
     def repo(self, path: str, code_root: str) -> Repo:
         with self.lock:
@@ -449,6 +465,122 @@ class Chat:
             r.code_root = code_root
             return r
 
+    # ---- Claude accounts: [{id, label, color, dir}] in chat/accounts.json; no tokens, ever.
+    # "default" = the CLI's own login (dir None). Others = a config folder each.
+    def accounts(self) -> list[dict]:
+        acc = _read(self.home / "chat" / "accounts.json", [])
+        return acc or [{"id": "default", "label": "기본", "color": "#3b6cf6", "dir": None}]
+
+    def cfg(self, acct: str | None = None) -> str | None:
+        """The Claude Code config folder of an account (None = the CLI's default login)."""
+        a = acct or self.account
+        if a in self.pending:
+            return self.pending[a]["dir"]
+        return next((x.get("dir") for x in self.accounts() if x["id"] == a), None)
+
+    def save_accounts(self, acc: list[dict]) -> None:
+        _write(self.home / "chat" / "accounts.json", acc)
+
+    @property
+    def account(self) -> str:
+        a = _read(self.home / "chat" / "provider.json", {}).get("account")
+        return a if any(x["id"] == a for x in self.accounts()) else "default"
+
+    def use_account(self, acct: str) -> dict:
+        if not any(x["id"] == acct for x in self.accounts()):
+            return {"error": "없는 계정입니다."}
+        if any(r.live for r in self.repos.values()):
+            return {"error": "답을 쓰는 중에는 계정을 바꿀 수 없습니다."}
+        if acct != self.account:
+            self._stop_all()  # each account keeps its own conversations
+            self._prov(account=acct)
+            self._auth.pop("claude", None)
+        return {"ok": True}
+
+    def add_account(self, label: str, color: str, sso: bool = False, email: str = "") -> dict:
+        """A new config folder + ``claude auth login`` in it; the other logins stay as they are.
+
+        The account is kept only once that login succeeds (see ``start_login``); a failed or
+        cancelled login leaves nothing behind.
+        """
+        aid = uuid.uuid4().hex[:8]
+        d = self.home / "accounts" / "claude" / aid
+        d.mkdir(parents=True, exist_ok=True)
+        self.pending[aid] = {"id": aid, "label": label.strip()[:20] or "새 계정",
+                             "color": _color(color), "dir": str(d)}  # fmt: skip
+        got = self.start_login("claude", aid, sso=sso, email=email.strip())
+        if got.get("error"):
+            self.pending.pop(aid, None)
+            shutil.rmtree(d, ignore_errors=True)
+        return {**got, "id": aid}
+
+    def _login_done(self, acct: str) -> None:
+        """An added account's login ended: keep it if it is logged in, else drop its folder."""
+        a = self.pending.pop(acct, None)
+        if not a:
+            return
+        if claude_status(a["dir"]).get("logged_in"):
+            self.save_accounts([*self.accounts(), a])
+        else:
+            shutil.rmtree(a["dir"], ignore_errors=True)
+
+    def edit_account(self, acct: str, label: str, color: str) -> dict:
+        acc = self.accounts()
+        for x in acc:
+            if x["id"] == acct:
+                x["label"], x["color"] = label.strip()[:20] or x["label"], _color(color)
+                self.save_accounts(acc)
+                return {"ok": True}
+        return {"error": "없는 계정입니다."}
+
+    def confirm_account(self, acct: str) -> dict:
+        acc = self.accounts()
+        for x in acc:
+            if x["id"] == acct:
+                x["confirmed"] = True
+        self.save_accounts(acc)
+        return {"ok": True}
+
+    def remove_account(self, acct: str) -> dict:
+        """Log out of an added account's folder (its own Keychain entry) and delete the folder.
+
+        The CLI's default login (``default``) is never touched: that one belongs to the terminal.
+        """
+        a = next((x for x in self.accounts() if x["id"] == acct), None)
+        if not a or not a.get("dir"):
+            return {"error": "기본 로그인은 앱에서 지우지 않습니다."}
+        if acct == self.account:
+            got = self.use_account("default")
+            if got.get("error"):
+                return got
+        exe = claude_path()
+        if exe:
+            try:
+                _run([exe, "auth", "logout"], cfg=a["dir"])
+            except (OSError, subprocess.SubprocessError):
+                pass
+        shutil.rmtree(a["dir"], ignore_errors=True)
+        self.save_accounts([x for x in self.accounts() if x["id"] != acct])
+        self._auth.pop("acct:" + acct, None)
+        return {"ok": True}
+
+    def account_states(self) -> list[dict]:
+        out = []
+        for a in self.accounts():
+            key = "acct:" + a["id"]
+            hit = self._auth.get(key)
+            if not hit or time.monotonic() - hit[0] >= AUTH_TTL:
+                hit = self._auth[key] = (time.monotonic(), claude_status(a.get("dir")))
+            st = hit[1]
+            out.append({**{k: a.get(k) for k in ("id", "label", "color", "usage", "confirmed")},
+                        "account": st.get("account"), "plan": st.get("plan"),
+                        "logged_in": st.get("logged_in")})  # fmt: skip
+        return out
+
+    def _prov(self, **kw) -> None:
+        _write(self.home / "chat" / "provider.json",
+               {**_read(self.home / "chat" / "provider.json", {}), **kw})  # fmt: skip
+
     # ---- which provider (the user's explicit choice; None until they pick one)
     @property
     def provider(self) -> str | None:
@@ -456,7 +588,7 @@ class Chat:
         return p if p in PROVIDERS else None
 
     def _set_provider(self, p: str | None) -> None:
-        _write(self.home / "chat" / "provider.json", {"provider": p})
+        self._prov(provider=p)  # keeps the chosen Claude account
 
     def connect(self, provider: str) -> dict:
         if provider not in PROVIDERS:
@@ -493,7 +625,7 @@ class Chat:
 
         def one(p: str) -> None:
             try:
-                st = STATUS[p]()
+                st = claude_status(self.cfg()) if p == "claude" else STATUS[p]()
             except Exception as e:  # a broken CLI must not break the chat
                 st = {"installed": False, "logged_in": False, "error": str(e)[:200],
                       "install": INSTALL[p], "models": []}  # fmt: skip
@@ -513,30 +645,44 @@ class Chat:
             url = next(
                 (m.group(0) for x in lines for m in [re.search(r"https://\S+", x)] if m), None
             )
-            out[p] = {"running": proc.poll() is None, "url": url}
+            running = proc.poll() is None or p[7:] in self.pending  # kept/dropped not yet decided
+            out[p] = {"running": running, "url": url}
+            if not running and p.startswith("claude:"):  # an added account: did it stay?
+                out[p]["kept"] = any(a["id"] == p[7:] for a in self.accounts())
+                out[p]["tail"] = [x for x in lines if x.strip() and "https://" not in x][-1:]
         return out
 
-    def start_login(self, provider: str | None = None) -> dict:
+    def start_login(self, provider: str | None = None, acct: str | None = None,
+                    sso: bool = False, email: str = "") -> dict:  # fmt: skip
         provider = provider or self.provider or "claude"
+        cfg = self.cfg(acct) if provider == "claude" else None
         exe = (claude_path if provider == "claude" else codex_path)()
         if not exe:
             return {"error": f"{NAMES.get(provider, provider)} CLI 가 설치돼 있지 않습니다."}
-        cur = self.logins.get(provider)
+        key = f"{provider}:{acct}" if acct else provider
+        cur = self.logins.get(key)
         if cur and cur[0].poll() is None:
             return {"ok": True}
         cmd = [exe, "auth", "login", "--claudeai"] if provider == "claude" else [exe, "login"]
+        if provider == "claude" and sso:
+            cmd.append("--sso")
+        if provider == "claude" and email:
+            cmd += ["--email", email]
         proc = subprocess.Popen(
             cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", env=_env(), start_new_session=True,
+            text=True, errors="replace", env=_env(cfg), start_new_session=True,
         )  # fmt: skip
         lines: list[str] = []
-        self.logins[provider] = (proc, lines)
+        self.logins[key] = (proc, lines)
 
         def pump() -> None:
             for line in proc.stdout:
                 lines.append(line.rstrip())
                 del lines[:-30]
             proc.wait()
+            if acct:
+                self._login_done(acct)
+                self._auth.pop(f"acct:{acct}", None)
             self._auth.pop(provider, None)
 
         threading.Thread(target=pump, daemon=True).start()
@@ -562,7 +708,14 @@ class Chat:
 
     def state(self, r: Repo, conv_id: str | None) -> dict:
         p = self.provider
-        convs = [c for c in r.convs if c.get("provider", "claude") == p]
+        want = r.settings.get("account")
+        if not r.opened:  # this repo's default Claude account, once per app run (then the user's choice)
+            r.opened = True
+            if p == "claude" and want and want != self.account:
+                self.use_account(want)
+        acct = self.account
+        convs = [c for c in r.convs if c.get("provider", "claude") == p
+                 and (p != "claude" or c.get("account", "default") == acct)]  # fmt: skip
         conv = next((c for c in convs if c["id"] == conv_id), None)
         if conv and r.live and r.live_conv == conv["id"]:
             conv = {**conv, "messages": conv["messages"][:-1] + [r.live]}
@@ -570,6 +723,8 @@ class Chat:
         return {
             "provider": p,
             "providers": auth,
+            "accounts": self.account_states() if p == "claude" else [],
+            "account": acct,
             "auth": auth.get(p) or {},
             "login": self.login_state(),
             "settings": {**r.settings, "model": self.model(r, p) if p else None},
@@ -605,7 +760,7 @@ class Chat:
             if not conv:
                 conv = {"id": uuid.uuid4().hex[:12], "session": str(uuid.uuid4()),
                         "title": text[:60], "created": now, "messages": [],
-                        "provider": p}  # fmt: skip
+                        "provider": p, "account": self.account}  # fmt: skip
                 convs.insert(0, conv)
             convs.remove(conv)
             convs.insert(0, conv)
@@ -670,7 +825,8 @@ class Chat:
             r.engine.stop()
         d = self.home / "chat" / repo_id(path)
         _forget_codex([c for c in _read(d / "convs.json", []) if c.get("provider") == "codex"])
-        shutil.rmtree(claude_project_dir(d / "engine"), ignore_errors=True)
+        for a in self.accounts():  # each account's Claude Code keeps its own session files
+            shutil.rmtree(claude_project_dir(d / "engine", a.get("dir")), ignore_errors=True)
         shutil.rmtree(d, ignore_errors=True)
 
     def delete_conv(self, r: Repo, conv_id: str) -> dict:
@@ -683,7 +839,8 @@ class Chat:
             if gone and gone.get("provider") == "codex":
                 _forget_codex([gone])
             elif gone:
-                (claude_project_dir(r.dir / "engine") / f"{gone['session']}.jsonl").unlink(
+                cfg = self.cfg(gone.get("account") or "default")
+                (claude_project_dir(r.dir / "engine", cfg) / f"{gone['session']}.jsonl").unlink(
                     missing_ok=True
                 )
         return {"ok": True}
@@ -694,6 +851,13 @@ class Chat:
         if not live or r.engine is not e:
             return
         t = ev.get("type")
+        if t == "rate_limit_event":  # plan usage, as the CLI reports it: shown on the account
+            acc, cur = self.accounts(), self.account
+            for x in acc:
+                if x["id"] == cur:
+                    x["usage"] = {**(ev.get("rate_limit_info") or {}), "at": time.time()}
+            self.save_accounts(acc)
+            return
         with self.lock:
             if t == "stream_event":
                 x = ev.get("event") or {}
@@ -864,5 +1028,17 @@ def _short(name: str | None) -> str:
 def _why(ev: dict) -> str:
     text = str(ev.get("result") or ev.get("subtype") or "error")
     if re.search(r"credit|usage limit|rate limit|quota", text, re.I):
-        return "이번 달 Agent SDK 크레딧(또는 사용 한도)을 다 썼습니다. " + text[:200]
+        return "이 계정의 사용 한도를 다 썼습니다(초기화 뒤 다시, 또는 다른 계정으로). " + text[:200]
     return text[:300]
+
+
+if __name__ == "__main__":  # self-check (no CLI, no network)
+    cwd = Path("/x/chat/abc/engine")
+    os.environ.pop("CLAUDE_CONFIG_DIR", None)
+    assert claude_project_dir(cwd) == Path.home() / ".claude/projects/-x-chat-abc-engine"
+    os.environ["CLAUDE_CONFIG_DIR"] = "/cfg/env"  # the bug before v1.38.0: this was ignored
+    assert claude_project_dir(cwd) == Path("/cfg/env/projects/-x-chat-abc-engine")
+    assert claude_project_dir(cwd, "/cfg/acct") == Path("/cfg/acct/projects/-x-chat-abc-engine")
+    assert _env("/cfg/acct")["CLAUDE_CONFIG_DIR"] == "/cfg/acct" and "ANTHROPIC_API_KEY" not in _env()
+    assert _color("#e8833a") == "#e8833a" and _color("red;x") == "#888888" and _color("#abc") == "#abc"
+    print("chat ok")
