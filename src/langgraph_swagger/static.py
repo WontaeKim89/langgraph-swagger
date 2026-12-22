@@ -224,6 +224,12 @@ def _dict_keys(p: Project, mod: str, d: ast.AST) -> tuple[set[str], bool]:
     return set(), True
 
 
+def _key_lines(p: Project, mod: str, d: ast.AST) -> list[tuple[str, int]]:
+    if isinstance(d, ast.Dict):
+        return [(p.const(mod, k), k.lineno) for k in d.keys if k is not None]
+    return [(k.arg, k.lineno) for k in d.keywords if k.arg] if _is_call(d, "dict") else []
+
+
 def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
     """reads / writes / mutations / gotos of one node function, from its own body."""
     state = _state_param(fn)
@@ -233,6 +239,8 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
     gotos: set[str] = set()
     partial = False
     local_dicts: dict[str, set[str]] = {}
+    local_lines: dict[str, list] = {}  # the same dicts: (key, line it is set on)
+    lines: list[tuple[str, int]] = []
     body = fn.body if isinstance(fn.body, list) else [fn.body]
     nodes = [n for st in body for n in ast.walk(st)]
     for n in nodes:  # dicts built up in a local before being returned
@@ -240,6 +248,7 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
             keys, _ = _dict_keys(p, mod, n.value)
             if isinstance(n.value, ast.Dict) or _is_call(n.value, "dict"):
                 local_dicts.setdefault(n.targets[0].id, set()).update(keys)
+                local_lines.setdefault(n.targets[0].id, []).extend(_key_lines(p, mod, n.value))
         if (
             isinstance(n, ast.Assign)
             and isinstance(n.targets[0], ast.Subscript)
@@ -249,6 +258,7 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
             k = p.const(mod, n.targets[0].slice)
             if k:
                 local_dicts[n.targets[0].value.id].add(k)
+                local_lines[n.targets[0].value.id].append((k, n.lineno))
     for n in nodes:
         if (
             state
@@ -293,6 +303,7 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
             upd, goto = _arg(v, 99, "update"), _arg(v, 99, "goto")
             if upd is not None:
                 keys, part = _dict_keys(p, mod, upd)
+                lines += _key_lines(p, mod, upd)
                 writes |= keys
                 partial |= part
             for g in (
@@ -303,12 +314,15 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
                     gotos.add(name)
         elif isinstance(v, ast.Name) and v.id in local_dicts:
             writes |= local_dicts[v.id]
+            lines += local_lines[v.id]
         elif isinstance(v, ast.Name) and v.id == state:
             writes |= set(mutations)
+            lines += [(k, ln) for k, v in mutations.items() for ln in v]
         elif isinstance(v, ast.Constant) and v.value is None:
             continue
         else:
             keys, part = _dict_keys(p, mod, v)
+            lines += _key_lines(p, mod, v)
             writes |= keys
             partial |= part
     return {
@@ -317,6 +331,7 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
         "mutations": sorted(mutations),
         "mutation_sites": {k: sorted(v) for k, v in mutations.items()},
         "writes": sorted(writes),
+        "write_sites": {f: sorted({ln for k, ln in lines if k == f}) for f in writes if any(k == f for k, _ in lines)},
         "writes_partial": partial,
         "gotos": sorted(gotos),
     }
@@ -858,6 +873,7 @@ def _demo() -> None:
         nodes = {n["name"]: n for n in g["nodes"]}
         assert nodes["plan"]["reads"] == ["n", "question"], nodes["plan"]
         assert nodes["plan"]["writes"] == ["plan", "steps"], nodes["plan"]
+        assert nodes["plan"]["write_sites"] == {"plan": [8], "steps": [8]}, nodes["plan"]
         assert {(e["source"], e["target"]) for e in g["edges"]} >= {
             (START, "plan"),
             ("plan", "answer"),

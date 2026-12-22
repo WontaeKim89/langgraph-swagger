@@ -1,5 +1,5 @@
 /* Code (code_view.js): the app's read-only source view inside the map. Every class is cd-* or under #v-code (one iframe, many css files). */
-#v-code { --cd-faint: color-mix(in srgb, var(--muted) 72%, var(--bg)); }
+:is(#v-code, #cdDock) { --cd-faint: color-mix(in srgb, var(--muted) 72%, var(--bg)); }
 #v-code.on { min-height: 0; }
 .cd-wrap { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(220px, 21vw, 300px) minmax(0, 1fr); gap: var(--gap); }
 .cd-side, .cd-main { min-height: 0; min-width: 0; }
@@ -70,11 +70,11 @@
 .cd-rows .r.hit { background: color-mix(in srgb, var(--warn) 9%, transparent); }
 ::highlight(cd-find) { background-color: color-mix(in srgb, #F0B04A 42%, transparent); }
 ::highlight(cd-cur) { background-color: #F0A020; color: #10131C; }
-#v-code .tk { color: #1D47B3; font-weight: 600; } #v-code .ts { color: #0B7A57; } #v-code .tc { color: #7D879E; font-style: italic; } #v-code .tn { color: #B25A00; }
-#v-code .tf { color: #A1347A; font-weight: 600; } #v-code .tb { color: #0A7894; } #v-code .td { color: #8A5A00; } #v-code .tv { color: #B4433A; font-style: italic; }
-:root[data-theme="dark"] #v-code .tk { color: #8AB8FF; } :root[data-theme="dark"] #v-code .ts { color: #7FD8AE; } :root[data-theme="dark"] #v-code .tc { color: #6F7B96; }
-:root[data-theme="dark"] #v-code .tn { color: #F0B04A; } :root[data-theme="dark"] #v-code .tf { color: #FF9BCF; } :root[data-theme="dark"] #v-code .tb { color: #6CCFEA; }
-:root[data-theme="dark"] #v-code .td { color: #E8BE6A; } :root[data-theme="dark"] #v-code .tv { color: #FF948B; }
+:is(#v-code, #cdDock) .tk { color: #1D47B3; font-weight: 600; } :is(#v-code, #cdDock) .ts { color: #0B7A57; } :is(#v-code, #cdDock) .tc { color: #7D879E; font-style: italic; } :is(#v-code, #cdDock) .tn { color: #B25A00; }
+:is(#v-code, #cdDock) .tf { color: #A1347A; font-weight: 600; } :is(#v-code, #cdDock) .tb { color: #0A7894; } :is(#v-code, #cdDock) .td { color: #8A5A00; } :is(#v-code, #cdDock) .tv { color: #B4433A; font-style: italic; }
+:root[data-theme="dark"] :is(#v-code, #cdDock) .tk { color: #8AB8FF; } :root[data-theme="dark"] :is(#v-code, #cdDock) .ts { color: #7FD8AE; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tc { color: #6F7B96; }
+:root[data-theme="dark"] :is(#v-code, #cdDock) .tn { color: #F0B04A; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tf { color: #FF9BCF; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tb { color: #6CCFEA; }
+:root[data-theme="dark"] :is(#v-code, #cdDock) .td { color: #E8BE6A; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tv { color: #FF948B; }
 .cd-empty { height: 100%; align-content: center; }
 .cd-empty > svg.i { width: 34px; height: 34px; color: var(--accent); }
 .cd-empty b { color: var(--ink); font-size: 15px; }
@@ -84,6 +84,17 @@
 .cd-pill { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 999px; background: var(--tint); color: var(--accent-ink); font-size: 11.5px; font-weight: 650; vertical-align: 1px; }
 .cd-pill .i { width: 11px; height: 11px; }
 .cd-main { position: relative; }
+/* beside the node panel, over the Flow (code_view.js dock) */
+.work > .lp { position: relative; }
+.cd-main.cd-dock { position: absolute; inset: 0; z-index: 8; display: flex; flex-direction: column; background: var(--surface); }
+.cd-dock .cd-crumbs { min-height: 46px; container-type: inline-size; }
+.cd-dock .cd-crumbs .path { justify-content: flex-end; } .cd-dock .cd-crumbs .path > :last-child { margin-right: auto; }  /* too long: the front is cut, not the file name */
+.cd-dock .cd-find { top: 54px; }
+.cd-dock .cd-crumbs :is(.cd-nodes, [data-creveal]) { display: none; }  /* the path first; the Code view has them */
+.cd-dock .cd-crumbs .btn { white-space: nowrap; }
+@container (max-width: 440px) { .cd-dock .cd-crumbs a.btn { display: none; } }
+body.big.big-drawer .cd-dock { right: 454px; }
+body.big.big-drawer.big-sub .cd-dock { right: calc(min(52vw, 820px) + 14px); }
 .cd-find { position: absolute; top: 90px; right: 22px; z-index: 3; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--e2); }
 .cd-find input { width: 220px; height: 26px; border: 0; outline: 0; background: none; color: var(--ink); font-family: var(--mono); font-size: 12px; }
 .cd-find .cnt { min-width: 54px; text-align: right; padding-right: 4px; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -92,4 +103,4 @@
 .cd-find .i { width: 14px; height: 14px; }
 .cd-find .i.up { transform: rotate(180deg); }
 /* infra_view.css has a global .tb (resource card); the tokenizer's builtin class is .tb too */
-#v-code .cd-rows .tb { position: static; z-index: auto; background: none; border: 0; border-radius: 0; filter: none; overflow: visible; cursor: inherit; }
+:is(#v-code, #cdDock) .cd-rows .tb { position: static; z-index: auto; background: none; border: 0; border-radius: 0; filter: none; overflow: visible; cursor: inherit; }
