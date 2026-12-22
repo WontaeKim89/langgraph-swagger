@@ -29,6 +29,7 @@ entries in Korean (click the version at the bottom of the sidebar).
 - The same graph appeared twice in projects with a src folder, and the State screen stopped on graphs without a state schema.
 - Static maps missed nodes reached with Send and edges added by helper functions.
 - After installing the environment, Versions said that merges changing only dependencies added nodes.
+- On a Mac the first start no longer asks for access to the local network, which the app never uses.
 - Packages that let you choose the license were reported as GPL.
 
 ## v1.43.0 · 2026-12-22

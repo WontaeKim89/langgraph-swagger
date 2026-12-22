@@ -21,6 +21,7 @@ import platform
 import re
 import shutil
 import signal
+import socketserver
 import subprocess
 import sys
 import threading
@@ -183,7 +184,7 @@ def wait_map(env: dict, path: Path, seconds: float = 240) -> dict:
         time.sleep(1)
         st = api(env, "api/state")
         cur = st.get("current") or {}
-        if not (st.get("job") or {}).get("running") and (cur.get("error") or cur.get("last_build") or cur.get("map")):
+        if not (st.get("job") or {}).get("running") and (cur.get("error") or cur.get("map")):
             break
     return st
 
@@ -256,6 +257,7 @@ def fake_github() -> None:
 
         do_HEAD = do_GET
 
+    http.server.HTTPServer.server_bind = socketserver.TCPServer.server_bind  # no name lookup: macOS asks for the local network
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     FAKE = f"http://127.0.0.1:{srv.server_address[1]}"
