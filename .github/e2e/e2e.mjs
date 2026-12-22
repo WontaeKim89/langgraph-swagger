@@ -69,6 +69,15 @@ for (const [i, proj] of projects.entries()) {
     await shot(`${i + 1}-${name}-code-file`); step(`${name}: code file:line`, !want || hl, want ? `${want.file}:${want.line}` : "no project node");
   }
   await frame().evaluate(() => go({ tab: "map" })); await sleep(800);
+  if (await frame().evaluate(() => !!window.lgsCode)) {  // node panel: a row opens its own line beside the panel
+    const node = await frame().evaluate(() => { const n = G[S.graph].nodes.find((x) => Object.keys(x.read_sites || {}).length && Object.keys(x.write_sites || {}).length); if (n) lgsClick(mid(n.name)); return n?.name; });
+    let bad = [], n = 0;
+    if (node) { await sleep(500); const rows = frame().locator("#detail .erow.fld.jump"); n = await rows.count();
+      for (let k = 0; k < n; k++) { await rows.nth(k).locator(".enm").click(); await sleep(k ? 300 : 1500);
+        const r = await rows.nth(k).evaluate((x) => [x.querySelector(".ef").textContent.replace(/"/g, ""), document.querySelector("#cdDock #cdRows .hl .x")?.textContent || ""]); if (!r[1].includes(r[0])) bad.push(r.join(" @ ")); } }
+    await shot(`${i + 1}-${name}-row-code`); step(`${name}: node panel rows → code`, !node || (n > 1 && !bad.length), node ? `${node} ${n} rows ${bad.join("; ")}` : "no node with positions");
+    await p.keyboard.press("Escape"); await sleep(300);
+  }
   // the notification center: always in the top bar; sections only when they have entries
   await p.click("#nBell"); await sleep(800); await shot(`${i + 1}-${name}-bell`);
   const nc = await p.evaluate(() => ({ on: !!document.querySelector("#nPop.on"), secs: [...document.querySelectorAll("#nPop .nsec")].map((s) => s.dataset.sec), n: lgsNotify.items().length }));

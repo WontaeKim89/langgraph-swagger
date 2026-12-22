@@ -780,7 +780,11 @@ class Builder:
         writes: set[str] = set()
         partial = False
         gotos: list[str] = []
+        sites: dict[str, set] = {}
         for atom in result.ret:
+            d = atom.update if isinstance(atom, CommandVal) else atom
+            for k, at in d.sites if isinstance(d, DictKeys) else ():
+                sites.setdefault(k, set()).add(at)
             if isinstance(atom, DictKeys):
                 writes |= set(atom.keys)
                 partial |= atom.partial
@@ -795,11 +799,14 @@ class Builder:
                 # ``return state`` after in-place edits: the edited fields are the writes
                 node["returns_state"] = True
                 writes |= set(facts.mutations)
+                for k, v in facts.mutations.items():
+                    sites.setdefault(k, set()).update(v)
             elif isinstance(atom, Obj) and isinstance(atom.value, dict):
                 writes |= {str(k) for k in atom.value}
             else:
                 partial = True
         node["writes"] = sorted(writes)
+        node["write_sites"] = {k: sorted(v) for k, v in sites.items()}
         node["writes_partial"] = partial
         node["gotos"] = sorted(set(gotos))
         node["events"] = [self._event_json(e, gid) for e in facts.events if e.kind != "env"]

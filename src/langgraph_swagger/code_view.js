@@ -43,6 +43,39 @@
     if (!K.cache[file] || K.cache[file].error) { K.cache[file] = { loading: true }; paintMain(); K.cache[file] = await get("file", { file }); }
     if (K.active === file) { paintMain(); reveal(file); }
   }
+  // the same file pane over the Flow, beside the node panel: a panel row shows its line without leaving the map.
+  // It lives inside #v-map, so any full redraw of the map takes it away; the big Code view stays one button off
+  const docked = () => !!$("#cdDock");
+  async function dock(file, line) {
+    const lp = $("#v-map .lp");
+    if (!lp || getComputedStyle($("#work")).display !== "grid") return open(file, line);  // stacked (narrow) layout: no room beside the panel
+    if (!docked()) {
+      lp.insertAdjacentHTML("beforeend", `<section class="cd-main cd-dock" id="cdDock" aria-label="코드"><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane"></div><div id="cdFindBox"></div></section>`);
+      K.rendered = null;
+    }
+    const same = K.rendered === file && $("#cdRows");
+    K.active = file; K.line = +line || null;
+    if (same) {
+      $$("#cdRows .hl").forEach((r) => r.classList.remove("hl", "flash"));
+      const r = $("#cdL" + K.line), p = $("#cdPane");
+      paintCrumbs();
+      if (!r) return;
+      r.classList.add("hl", "flash");
+      const a = r.getBoundingClientRect(), b = p.getBoundingClientRect();
+      if (a.top < b.top + 60 || a.bottom > b.bottom - 60)  // already on screen: only the highlight moves
+        p.scrollTo({ top: p.scrollTop + a.top - b.top - b.height / 2, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      return;
+    }
+    K.jump = true;
+    if (!K.cache[file] || K.cache[file].error) { K.cache[file] = { loading: true }; paintMain(); K.cache[file] = await get("file", { file }); }
+    if (K.active === file && docked()) { K.jump = true; paintMain(); }
+  }
+  function undock() {
+    if (!docked()) return false;
+    closeFind(); $("#cdDock").remove(); K.rendered = null;
+    $$(".erow.at").forEach((r) => { r.classList.remove("at"); delete r.dataset.pin; });
+    return true;
+  }
   async function quick() {
     if (S.tab !== "code") await open();
     const q = $("#cdQ"); q?.focus(); q?.select();
@@ -59,6 +92,7 @@
       </aside>
       <section class="cd-main panel"><div class="cd-tabs" id="cdTabs"></div><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane"></div><div id="cdFindBox"></div></section>
     </div>`;
+    if (K.active && !K.tabs.includes(K.active)) K.tabs.push(K.active);  // last seen beside the panel
     wireQ();
     paintTree(); paintMain();
     setHash();
@@ -125,27 +159,33 @@
     for (const x of NODES[f] || []) (at[x.line] ||= []).push(x);
     return `<div class="cd-rows" id="cdRows">${d.lines.map((l, i) => `<div class="r${i + 1 === K.line ? " hl" : ""}" id="cdL${i + 1}"><span class="n">${i + 1}</span><span class="x">${l || " "}</span>${at[i + 1] ? `<span class="lens">${at[i + 1].map((x) => nodeBtn(x)).join("")}</span>` : ""}</div>`).join("")}</div>`;
   }
+  // the pane only: scrollIntoView would also scroll the clipped page around it
+  const center = (r) => { const p = $("#cdPane"); p.scrollTop = r.offsetTop - p.clientHeight / 2 + 10; };
   function paintMain() {
-    const tabs = $("#cdTabs"); if (!tabs) return;
+    const tabs = $("#cdTabs"), pane = $("#cdPane"); if (!pane) return;
     const f = K.active, d = f && K.cache[f];
-    tabs.innerHTML = K.tabs.map((t) => `<button class="cd-tab${PY(t) ? " py" : ""}${t === f ? " on" : ""}" data-ctab="${esc(t)}" title="${esc(t)}">${fic(t)}<span>${esc(t.split("/").pop())}</span><span class="tx" data-cclose="${esc(t)}" title="닫기" role="button" aria-label="${esc(t)} 닫기">${icon("x")}</span></button>`).join("");
-    const parts = f ? f.split("/") : [];
-    const nodes = (f && NODES[f]) || [];
-    $("#cdCrumbs").innerHTML = f ? `<span class="path">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `${esc(x)}<i>/</i>`)).join("")}${K.line ? `<span class="ln">:${K.line}</span>` : ""}</span>
-      ${nodes.length ? `<span class="cd-nodes" title="이 파일에 함수가 있는 노드">${nodes.slice(0, 6).map((x) => nodeBtn(x)).join("")}${nodes.length > 6 ? `<span class="cmore">+${nodes.length - 6}</span>` : ""}</span>` : ""}
-      ${d && d.abs ? `<a class="btn sm" href="vscode://file${encodeURI(d.abs)}${K.line ? ":" + K.line : ""}" title="${esc(d.abs)}">${icon("ext")}VS Code</a><button class="btn sm" data-creveal title="Finder에서 보기">${icon("ext")}Finder</button>` : ""}` : "";
-    $("#cdCrumbs").hidden = !f;
-    const pane = $("#cdPane"), same = K.rendered === f, top = pane.scrollTop;
+    if (tabs) tabs.innerHTML = K.tabs.map((t) => `<button class="cd-tab${PY(t) ? " py" : ""}${t === f ? " on" : ""}" data-ctab="${esc(t)}" title="${esc(t)}">${fic(t)}<span>${esc(t.split("/").pop())}</span><span class="tx" data-cclose="${esc(t)}" title="닫기" role="button" aria-label="${esc(t)} 닫기">${icon("x")}</span></button>`).join("");
+    paintCrumbs();
+    const same = K.rendered === f, top = pane.scrollTop;
     pane.innerHTML = paneHTML(d);
     $("#cdFindBox").innerHTML = K.find && d && d.lines ? findHTML() : "";
     if (K.jump && $("#cdRows")) {
       const r = K.line && $("#cdL" + K.line);
-      if (r) { r.classList.add("flash"); r.scrollIntoView({ block: "center" }); } else pane.scrollTop = 0;
+      if (r) { r.classList.add("flash"); center(r); } else pane.scrollTop = 0;
       K.jump = false;
     } else if (same) pane.scrollTop = top;
     K.rendered = d && !d.loading ? f : null;
     $$("#cdTree [data-cfile]").forEach((b) => b.classList.toggle("on", b.dataset.cfile === f && !b.classList.contains("hit")));
     if (K.find) wireFind();
+  }
+  function paintCrumbs() {
+    const f = K.active, d = f && K.cache[f];
+    const parts = f ? f.split("/") : [];
+    const nodes = (f && NODES[f]) || [];
+    $("#cdCrumbs").innerHTML = f ? `<span class="path">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `${esc(x)}<i>/</i>`)).join("")}${K.line ? `<span class="ln">:${K.line}</span>` : ""}</span>
+      ${nodes.length ? `<span class="cd-nodes" title="이 파일에 함수가 있는 노드">${nodes.slice(0, 6).map((x) => nodeBtn(x)).join("")}${nodes.length > 6 ? `<span class="cmore">+${nodes.length - 6}</span>` : ""}</span>` : ""}
+      ${d && d.abs ? `<a class="btn sm" href="vscode://file${encodeURI(d.abs)}${K.line ? ":" + K.line : ""}" title="${esc(d.abs)}">${icon("ext")}VS Code</a><button class="btn sm" data-creveal title="Finder에서 보기">${icon("ext")}Finder</button>` : ""}${docked() ? `<button class="btn sm" data-cbig title="Code 화면에서 열기 (파일 트리와 함께)">${icon("code")}Code 화면</button><button class="icon-btn" data-cundock title="코드 닫고 그래프 보기 (Esc)" aria-label="코드 닫기">${icon("x")}</button>` : ""}` : "";
+    $("#cdCrumbs").hidden = !f;
   }
 
   // ---------------------------------------------------------------- ⌘F (CSS Custom Highlight API, no DOM rewrites)
@@ -168,7 +208,7 @@
     if (hl) { hl.set("cd-find", new Highlight(...F.hits.map((h) => h.r))); hl.set("cd-cur", F.hits[F.i] ? new Highlight(F.hits[F.i].r) : new Highlight()); }
     else $$("#cdRows .r").forEach((r) => r.classList.toggle("hit", F.hits.some((h) => h.row === r)));
     const c = $("#cdCnt"); if (c) { c.textContent = q ? (F.hits.length ? `${F.i + 1}/${F.hits.length}` : "없음") : ""; c.classList.toggle("none", !!q && !F.hits.length); }
-    if (F.hits[F.i] && move !== undefined) F.hits[F.i].row.scrollIntoView({ block: "center" });
+    if (F.hits[F.i] && move !== undefined) center(F.hits[F.i].row);
   }
   function stepFind(d) { const F = K.find; if (!F || !F.hits.length) return; F.i += d; runFind(true); }
   function closeFind() { K.find = null; if (window.CSS && CSS.highlights) { CSS.highlights.delete("cd-find"); CSS.highlights.delete("cd-cur"); } $(".cd-find")?.remove(); }
@@ -181,9 +221,11 @@
 
   // ---------------------------------------------------------------- clicks and keys
   document.addEventListener("click", async (e) => {
-    if (S.tab !== "code") return;
-    const t = e.target.closest?.("[data-cdir],[data-cfile],[data-ctab],[data-cnode],[data-creveal],[data-cfd],#cdRows .n");
+    if (S.tab !== "code" && !docked()) return;
+    const t = e.target.closest?.("[data-cbig],[data-cundock],[data-cdir],[data-cfile],[data-ctab],[data-cnode],[data-creveal],[data-cfd],#cdRows .n");
     if (!t) return;
+    if (t.dataset.cbig !== undefined) return open(K.active, K.line);
+    if (t.dataset.cundock !== undefined) return undock();
     if (t.dataset.cdir !== undefined) { const d = t.dataset.cdir; if (K.open.has(d)) K.open.delete(d); else { K.open.add(d); if (!K.tree[d]) { paintTree(); await loadDir(d); } } return paintTree(); }
     if (t.dataset.cfile !== undefined) { if (t.classList.contains("hit")) { K.q = ""; $("#cdQ").value = ""; } return open(t.dataset.cfile); }
     if (t.dataset.ctab !== undefined) {
@@ -201,7 +243,7 @@
   document.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.code === "Digit8" && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); open(); return; }
-    if (S.tab !== "code") return;
+    if (S.tab !== "code" && !docked()) return;
     if (mod && e.code === "KeyF" && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); openFind(); return; }
     if (mod && e.code === "KeyG" && K.find) { e.preventDefault(); e.stopImmediatePropagation(); stepFind(e.shiftKey ? -1 : 1); return; }
     if (e.key === "Escape" && K.find && !document.activeElement?.closest?.("#cdQ")) { e.stopImmediatePropagation(); closeFind(); }
@@ -215,7 +257,7 @@
   const H = window.lgsHooks, nav0 = H.nav;
   H.views.code = view;
   H.nav = (row) => (nav0?.(row) || "") + row("code", "Code", "code", "", `${MODK}8`);
-  window.lgsCode = { open, quick, state: () => ({ file: K.active, line: K.line }) };
+  window.lgsCode = { open, quick, dock, undock, docked, state: () => ({ file: K.active, line: K.line }) };
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tab") === "code") open(h.get("file") || null, h.get("line")); else renderNavList();
   addEventListener("hashchange", () => {  // a pasted #tab=code link on an open map (the map itself only reads its hash at load)

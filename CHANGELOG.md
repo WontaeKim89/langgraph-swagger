@@ -4,6 +4,21 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.40.0 · 2026-12-22
+
+**From the node panel to the code**
+
+### New
+
+- Click an input/output line in the node panel (read, call, returned value, in-place edit) and the code opens where the graph was, with that line highlighted and the panel still beside it. Esc or ✕ brings the graph back.
+- While the code is open, resting on a line for a moment (0.15 s) previews its place. Passing over lines moves nothing, and leaving a line keeps the position.
+- A value read or returned on several lines shows 1/3; click again for the next one.
+
+### Improved
+
+- The number before each line is the real source line, not a counter. Maps now record where each returned value is set (older maps are redrawn when you open them).
+- The tooltip that repeated the name and type is gone. A small one beside the panel shows only what the width cuts off.
+
 ## v1.39.0 · 2026-12-22
 
 **Node panel redesign · model names · data lineage**

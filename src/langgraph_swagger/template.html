@@ -890,7 +890,7 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .editor { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* one flex line, so what gives way first is a shrink factor: the type, then the lineage, the field name last */
 .erow { display: flex; align-items: baseline; }
-.erow > .eno { flex: 0 0 30px; }
+.erow > .eno { flex: 0 0 auto; width: calc(var(--gut) * 1ch + 27px); }
 .erow.fld > .ecx { display: contents; }
 .enm { flex: 0 1 auto; min-width: 0; white-space: pre; overflow: hidden; }
 .enm:last-child { padding-right: 10px; }
@@ -921,10 +921,18 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .pfirst { margin: 4px 0 2px; font-size: 12.5px; color: var(--ink); }
 .pvars { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
 .pvars code { font-family: var(--mono); color: var(--k-llm); }
-.erow[data-tip] { cursor: help; }
-.erow:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.eno { border: 0; border-right: 1px solid var(--line); background: none; margin-right: 9px; padding: 0 7px 0 0; font: 11px/1.85 var(--mono); color: var(--muted); opacity: .6; text-align: right; user-select: none; }
-button.eno { cursor: pointer; } button.eno:hover { color: var(--accent-ink); opacity: 1; }
+/* a row with a known source line jumps there. Its gutter always holds the line number (and i/n when the field sits on
+   several lines); hover, focus and "shown in the code now" (.at) only add the icon and color, so nothing moves */
+.erow.jump { cursor: pointer; }
+.erow.jump:hover, .erow:has(> .eno:focus-visible) { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.eno { display: flex; justify-content: flex-end; align-items: baseline; gap: 3px; border: 0; border-right: 1px solid var(--line); background: none; margin-right: 9px; padding: 0 7px 0 0; font: 11px/1.85 var(--mono); color: var(--muted); user-select: none; }
+button.eno { cursor: pointer; }
+.eno svg.i { width: 12px; height: 12px; align-self: center; margin-right: auto; margin-left: 4px; opacity: 0; }
+.eno small { font-size: 9.5px; }
+.erow.jump:hover:not(:has(.elk:hover)) > .eno, .erow.at > .eno, .eno:focus-visible { color: var(--accent-ink); font-weight: 650; }
+.erow.jump:hover:not(:has(.elk:hover)) > .eno svg.i, .erow.at > .eno svg.i, .eno:focus-visible svg.i { opacity: 1; }
+.erow.at { box-shadow: inset 2px 0 0 var(--accent); }
+.eno:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .ecx { flex: 0 1 auto; min-width: 0; white-space: nowrap; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; }
 .erow.cmt .ecx { font: 650 11.5px/1.85 var(--body); color: var(--muted); }
 .erow.cmt:not(:first-child) { margin-top: 3px; }
@@ -1721,6 +1729,7 @@ document.addEventListener("keydown", e => {
     if (!$("#ntip").hidden) { hideTip(); return; }
     if (IN_APP && parent.lgsChat?.esc()) return;  // chat open (or AI marks shown): Esc is the chat's
     if (S.mopen) { S.mopen = null; render(); return; }
+    if (S.tab === "map" && window.lgsCode?.undock?.()) return;  // code beside the panel
     // the right panel closes from the inside out: drawer → sub-graph → selection, then the previous screen
     if (RP && S.tab === "map") { if (isBig()) setBig(false); return; }
     if (S.tab === "map" && S.sub && S.subNode) { S.subNode = null; mapHash(); renderSubNode(); return; }
@@ -3118,7 +3127,6 @@ function modelCard(e) {
   const more = [x.structured_output && `구조화 출력 ${x.structured_output}`, x.tools && `tool ${x.tools.length}개`, x.stream && "스트리밍", x.prompts && `프롬프트 ${x.prompts.join(", ")}`].filter(Boolean).join(" · ");
   return `<div class="mcard">${kcOf(e.kind)}<div class="mc"><span class="mw">${esc(m.what)}</span><b class="${m.name ? "mono" : "mnone"}">${esc(m.name || m.why)}</b><span class="ms">${esc(m.src)}${more ? ` · ${esc(more)}` : ""}</span><div>${loc(e.file, e.line)}</div>${chainHtml(e)}</div></div>`;
 }
-const callTip = (e) => { const x = e.extra || {}; return [callLabel(e), MODEL_KINDS.includes(e.kind) && `${modelOf(e).what} · ${modelShort(e)}`, x.structured_output && `구조화 출력 ${x.structured_output}`, x.tools && `tools ${x.tools.join(", ")}`, x.prompts && `프롬프트 ${x.prompts.join(", ")}`, x.candidates && `후보 ${x.candidates.join(", ")}`, x.labels && `보기 ${x.labels}`, e.file && `${e.file}:${e.line}`].filter(Boolean).join("\n"); };
 const nodeName = (t) => t === "__start__" ? "START" : t === "__end__" ? "END" : t;
 const condText = (e) => e.kind === "command" ? "Command(goto)" : (e.conds || []).length ? e.conds.map(c => c.conds.length ? c.conds.join(" and ") : "otherwise").join("\n") : "항상";
 
@@ -3188,43 +3196,88 @@ function nodeFlags(g, n, out) {
 }
 // reads -> calls -> returns, written like the code it came from
 function ioEditor(g, n) {
-  let no = 0;
-  // [file, line]; a static-mode map records the line only (the node's own file)
-  const at = (s) => s == null ? null : Array.isArray(s) ? s : [n.func?.file || "", s];
-  const L = (cls, html, tip, site, lin = "") => `<div class="erow ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${site?.[0] && IN_APP
-    ? `<button class="eno" data-code="${esc(site[0])}" data-line="${site[1] ?? ""}" title="코드 보기 (${esc(site.join(":"))})">${++no}</button>` : `<span class="eno">${++no}</span>`}<span class="ecx">${html}</span>${lin}</div>`;
+  // [file, line]; a static-mode map records the line only (the node's own file). The node's own body first, then its helpers
+  const own = (s) => s[0] !== n.func?.file ? 2 : s[1] < n.func.line ? 1 : 0;
+  const at = (list) => (list || []).map(s => Array.isArray(s) ? s : [n.func?.file || "", s]).filter(s => s[0] && s[1]).sort((a, b) => own(a) - own(b));
+  let gut = 3;
+  const L = (cls, html, sites = [], lin = "") => {
+    const s = sites[0], many = IN_APP && sites.length > 1 ? `1/${sites.length}` : "";
+    if (s) gut = Math.max(gut, String(Math.max(...sites.map(x => x[1]))).length + many.length);
+    const num = s ? `${many && `<small>${many}</small>`}<span>${s[1]}</span>` : "";
+    return `<div class="erow ${cls}${s && IN_APP ? " jump" : ""}">${s && IN_APP
+      ? `<button class="eno" data-sites="${esc(JSON.stringify(sites))}" aria-label="코드 보기 ${esc(s.join(":"))}">${icon("code")}${num}</button>` : `<span class="eno">${num}</span>`}<span class="ecx">${html}</span>${lin}</div>`;
+  };
   // lineage at the line's end: who wrote what this node reads, who reads what it writes
   const peers = (list, arrow, none, warn) => { const nm = list.slice(0, 2).map((p, i) => p.pick ? `<button class="elk p${i + 1}" data-pick="${esc(p.pick)}">${esc(p.txt)}</button>` : `<span class="ep p${i + 1}">${esc(p.txt)}</span>`);
     const n = list.length, more = `${n > 2 ? `<span class="n2">+${n - 2}</span>` : ""}${n > 1 ? `<span class="n1">+${n - 1}</span>` : ""}`;  // n1: when only the first node fits
-    return `<span class="elin${!list.length && warn ? " warn" : ""}" data-tip="${esc(list.length ? `${arrow === "←" ? "이 값을 쓰는 노드" : "이 값을 읽는 노드"}\n${list.map(p => p.txt).join("\n")}` : none)}"><span>${arrow}</span>${n ? nm.join("") + more : `<span>${esc(none.split("\n")[0])}</span>`}</span>`; };
+    return `<span class="elin${!list.length && warn ? " warn" : ""}" data-all="${esc(list.map(p => p.txt).join("\n"))}"><span>${arrow}</span>${n ? nm.join("") + more : `<span>${none}</span>`}</span>`; };
   const known = (f) => SCHEMA_OF(g)?.fields.some(x => x.name === f);
-  const linR = (f) => known(f) ? peers(fieldPeers(g, n, f, "writers"), "←", "입력값\n이 그래프의 노드는 쓰지 않습니다. 그래프 입력(API·호출자)이나 state 기본값으로 채워집니다") : "";
-  const linW = (f) => known(f) ? peers(fieldPeers(g, n, f, "readers"), "→", "읽는 노드 없음\n이 값을 읽는 노드가 없습니다", true) : "";
+  const linR = (f) => known(f) ? peers(fieldPeers(g, n, f, "writers"), "←", "입력값") : "";
+  const linW = (f) => known(f) ? peers(fieldPeers(g, n, f, "readers"), "→", "읽는 노드 없음", true) : "";
   const ty = (f) => { const t = fieldInfo(g, f).type; return t ? `<span class="ety">: ${esc(t)}</span>` : `<span class="ety none">: 타입 없음</span>`; };
   // a field line: name, type (or note) and tail are separate boxes, so CSS picks what is cut first
   const F = (pre, cls, f, note, tail = "") => `<span class="enm">${pre}<span class="ef ${cls}">${esc(f)}</span></span>${note}${tail ? `<span class="ecm">${tail}</span>` : ""}`;
-  const ftip = (f, sites, more = "") => { const i = fieldInfo(g, f); return `${f}\n타입 ${i.type || "없음"}${i.reducer ? ` · reducer ${i.reducer}` : ""}${sites?.[f] ? `\n위치 ${sites[f].map(s => at(s).join(":")).slice(0, 4).join(", ")}` : ""}${more}`; };
   const ev = (n.events || []).filter(e => e.kind !== "resource");
   const rows = [L("cmt", `# 받음 · state 에서 읽는 값 ${n.reads.length}${n.io_via_subgraph ? " · 안쪽 노드 기준" : ""}`)];
   if (!n.reads.length) rows.push(L("", `<span class="ety"># 없음${ev.some(e => e.kind === "interrupt") ? " · interrupt() 로 사람 응답을 받음" : ""}</span>`));
-  n.reads.forEach(f => rows.push(L("fld", F(`<span class="ekw">state</span>.`, "ef-r", f, ty(f)), ftip(f, n.read_sites), at(n.read_sites?.[f]?.[0]), linR(f))));
+  n.reads.forEach(f => rows.push(L("fld", F(`<span class="ekw">state</span>.`, "ef-r", f, ty(f)), at(n.read_sites?.[f]), linR(f))));
   rows.push(L("cmt", `# 호출 ${ev.length}`));
   if (!ev.length) rows.push(L("", `<span class="ety"># 모델·도구·HTTP 호출 없음</span>`));
-  ev.forEach(e => rows.push(L("call", `${kcOf(e.kind)}<span class="ecall">${esc(callLabel(e))}</span>${MODEL_KINDS.includes(e.kind) ? `<span class="ety">  # ${esc(modelShort(e))}</span>` : ""}`, callTip(e), e.file ? [e.file, e.line] : null)));
+  ev.forEach(e => rows.push(L("call", `${kcOf(e.kind)}<span class="ecall">${esc(callLabel(e))}</span>${MODEL_KINDS.includes(e.kind) ? `<span class="ety">  # ${esc(modelShort(e))}</span>` : ""}`, at([[e.file, e.line]]))));
   const isCmd = /Command/.test(n.func?.sig?.returns || "") || ev.some(e => e.kind === "command");
   rows.push(L("cmt", `# 돌려줌 ${n.writes.length}${n.writes_partial ? " · 일부 미해석" : ""}`));
   const goto = (n.gotos || []).length === 1 ? `"${esc(n.gotos[0])}"` : `[${(n.gotos || []).map(t => `"${esc(t)}"`).join(", ")}]`;
   if (n.returns_state) {
     rows.push(L("", `<span class="ekw">return</span> state  <span class="ety"># 고친 필드를 씀으로 봄</span>`));
-    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0state.", "ef-w", f, ty(f)), ftip(f), null, linW(f))));
+    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0state.", "ef-w", f, ty(f)), at(n.write_sites?.[f]), linW(f))));
   } else if (!n.writes.length && !isCmd) rows.push(L("", `<span class="ekw">return</span> {}  <span class="ety"># 쓰는 state 없음</span>`));
   else {
     rows.push(L("", isCmd ? `<span class="ekw">return</span> Command(goto=${goto}, update={` : `<span class="ekw">return</span> {`));
-    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0", "ef-w", `"${f}"`, ty(f), ","), ftip(f), null, linW(f))));
+    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0", "ef-w", `"${f}"`, ty(f), ","), at(n.write_sites?.[f]), linW(f))));
     rows.push(L("", isCmd ? "})" : "}"));
   }
-  (n.mutations || []).forEach(f => rows.push(L("fld mut", F(`<span class="ekw">state</span>.`, "ef-m", f, `<span class="ety"> # 반환 없이 직접 수정</span>`), ftip(f, n.mutation_sites, "\n반환 없이 직접 수정합니다"), at(n.mutation_sites?.[f]?.[0]))));
-  return `<div class="editor">${rows.join("")}</div>`;
+  (n.mutations || []).forEach(f => rows.push(L("fld mut", F(`<span class="ekw">state</span>.`, "ef-m", f, `<span class="ety"> # 반환 없이 직접 수정</span>`), at(n.mutation_sites?.[f]))));
+  return `<div class="editor" style="--gut:${gut}">${rows.join("")}</div>`;
+}
+/* rows -> code. Resting on a row (hover or focus) previews its line when the code is open beside the panel; a click or
+   Enter opens it there, or moves an open one at once. More clicks on the same row walk through its other lines. */
+const JUMP = { row: null, t: 0, x: 0, y: 0 };
+function jumpRow(row, open) {
+  const b = $(".eno", row), sites = JSON.parse(b.dataset.sites), last = row.dataset.k;
+  const k = open && last !== undefined && row.classList.contains("at") && row.dataset.pin ? (+last + 1) % sites.length : +(last || 0);
+  if (!open && !window.lgsCode?.docked?.()) return;
+  $$(".erow.at").forEach(r => { r.classList.remove("at"); if (r !== row) delete r.dataset.pin; });
+  row.classList.add("at"); row.dataset.k = k; if (open) row.dataset.pin = 1;
+  const [f, l] = sites[k];
+  $("span", b).textContent = l; if (sites.length > 1) $("small", b).textContent = `${k + 1}/${sites.length}`;
+  b.setAttribute("aria-label", `코드 보기 ${f}:${l}`);
+  if (window.lgsCode?.dock) lgsCode.dock(f, l); else parent.postMessage({ lgs: "code", file: f, line: l }, location.origin);  // a past version's map has no Code view of its own
+}
+function restRow(row) {
+  if (row === JUMP.row) return;
+  clearTimeout(JUMP.t); JUMP.row = row;
+  if (row) JUMP.t = setTimeout(() => row.isConnected && jumpRow(row, false), 150);
+}
+const jumpOf = (e) => e.target.closest?.(".elk, .ep") ? null : e.target.closest?.(".erow.jump") || null;
+// moves only: a panel redrawn or scrolled under a still mouse is not a visit
+document.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") restRow(jumpOf(e)); });
+document.documentElement.addEventListener("pointerleave", () => restRow(null));
+document.addEventListener("focusin", (e) => { if (e.target.matches?.(".eno:focus-visible")) restRow(jumpOf(e)); });
+document.addEventListener("pointerdown", (e) => Object.assign(JUMP, { x: e.clientX, y: e.clientY }));
+document.addEventListener("click", (e) => {
+  const row = jumpOf(e); if (!row) return;
+  if (e.detail && Math.hypot(e.clientX - JUMP.x, e.clientY - JUMP.y) > 4) return;  // text was dragged over, not clicked
+  clearTimeout(JUMP.t); JUMP.row = row; jumpRow(row, true);
+});
+/* the only tip a row has: what the width cuts off (a long type or call, nodes behind "+N"), beside the panel */
+function cutTip(row) {
+  const cut = $$(".ety, .ecall, .enm, .ecx", row).filter(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).textOverflow === "ellipsis").map(x => x.textContent.replace(/^[:#\s]+/, ""));
+  const lin = $(".elin[data-all]", row);
+  if (lin?.dataset.all) {
+    const seen = $$(".elk, .ep", lin).filter(x => x.offsetWidth && x.scrollWidth <= x.clientWidth + 1).map(x => x.textContent);
+    cut.push(...lin.dataset.all.split("\n").filter(t => !seen.includes(t)));
+  }
+  return cut.join("\n");
 }
 // mark the field lines whose name is cut at this width (CSS then shortens the lineage); runs on draw and on resize
 const IO_FIT = new ResizeObserver((es) => es.forEach(({ target: el }) => {
@@ -3288,13 +3341,21 @@ const dtip = Object.assign(document.createElement("div"), { className: "dtip", h
 dtip.setAttribute("role", "tooltip"); document.body.appendChild(dtip);
 const showDtip = (el) => {
   if (!el) { dtip.hidden = true; return; }
-  dtip.textContent = el.dataset.tip; dtip.hidden = false;
+  const row = el.matches(".erow"), text = row ? cutTip(el) : el.dataset.tip;
+  dtip.hidden = !text; if (!text) return;
+  dtip.textContent = text;
   const r = el.getBoundingClientRect(), w = dtip.offsetWidth, h = dtip.offsetHeight;
+  if (row) {  // left of the panel, level with the row; no room there: under the whole block. Never over a row
+    const E = el.parentElement.getBoundingClientRect(), side = E.left - w - 8 >= 8;
+    dtip.style.left = `${side ? E.left - w - 8 : E.left}px`;
+    dtip.style.top = `${side ? Math.min(r.top, innerHeight - h - 8) : E.bottom + 4}px`;
+    return;
+  }
   dtip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
   dtip.style.top = `${r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8}px`;
 };
-document.addEventListener("pointerover", (e) => showDtip(e.target.closest?.("[data-tip]")));
-document.addEventListener("focusin", (e) => showDtip(e.target.closest?.("[data-tip]")));
+document.addEventListener("pointerover", (e) => showDtip(e.target.closest?.("[data-tip], .erow")));
+document.addEventListener("focusin", (e) => showDtip(e.target.closest?.("[data-tip], .erow")));
 addEventListener("scroll", () => { dtip.hidden = true; }, true);
 
 // a node's detail: in the right panel (main graph) or in the drawer over an opened sub-graph (inSub)

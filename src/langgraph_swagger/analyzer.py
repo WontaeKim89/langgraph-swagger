@@ -181,6 +181,7 @@ class DictKeys:
     partial: bool = False
     values: tuple = ()
     kv: tuple = ()  # ((const_key, (tags...)), ...) for keys known at analysis time
+    sites: tuple = field(default=(), compare=False)  # ((const_key, (file, line)), ...) where each key is set
 
     def get(self, key: str | None) -> list:
         if key is not None:
@@ -1159,9 +1160,10 @@ class _Walker:
                                 atom.partial,
                                 vals,
                                 atom.kv + ((k, tuple(_keep(val))),),
+                                atom.sites + ((k, self.loc(target)),),
                             )
                             if k
-                            else DictKeys(atom.keys, True, vals, atom.kv)
+                            else DictKeys(atom.keys, True, vals, atom.kv, atom.sites)
                         )
                     new.append(atom)
                 self.env[target.value.id] = new
@@ -1251,6 +1253,7 @@ class _Walker:
             partial = False
             values: list = []
             kv: list = []
+            sites: list = []
             for k, v in zip(node.keys, node.values):
                 vv = self.ev(v)
                 if k is None:  # **spread
@@ -1261,6 +1264,7 @@ class _Walker:
                             partial |= sp.partial
                             values.extend(sp.values)
                             kv.extend(sp.kv)
+                            sites.extend(sp.sites)
                     else:
                         partial = True
                     continue
@@ -1271,7 +1275,8 @@ class _Walker:
                 else:
                     keys.add(ks)
                     kv.append((ks, tuple(_keep(vv))))
-            return [DictKeys(frozenset(keys), partial, tuple(values[:200]), tuple(kv))]
+                    sites.append((ks, self.loc(k)))
+            return [DictKeys(frozenset(keys), partial, tuple(values[:200]), tuple(kv), tuple(sites))]
         if isinstance(node, ast.Subscript):
             return self.ev_subscript(node)
         if isinstance(node, (ast.IfExp,)):
@@ -1389,7 +1394,7 @@ class _Walker:
             and isinstance(func.value, ast.Name)
             and any(isinstance(a, DictKeys) for a in self.env.get(func.value.id, []))
         ):
-            return self._dict_update(func.value.id, attr, args, kwargs)
+            return self._dict_update(func.value.id, attr, args, kwargs, node)
         if attr and (INVOKE_RE.match(attr) or attr == "create"):
             self.an.visited_sites.add((os.path.realpath(self.path), node.lineno))
 
@@ -1419,15 +1424,20 @@ class _Walker:
         fvals = self.ev(func)
         return self.call_value(fvals, node, args, kwargs, func)
 
-    def _dict_update(self, var: str, attr: str, args: list, kwargs: dict) -> list:
+    def _kw_sites(self, node: Any) -> tuple:
+        return tuple((k.arg, self.loc(k)) for k in getattr(node, "keywords", []) if k.arg)
+
+    def _dict_update(self, var: str, attr: str, args: list, kwargs: dict, node: Any) -> list:
         """``d.update({...})`` / ``d.setdefault(k, v)`` on a dict being built."""
         add_keys: set = set(kwargs)
         add_vals: list = [x for v in kwargs.values() for x in _keep(v)]
+        add_sites = self._kw_sites(node)
         partial = False
         if attr == "setdefault" and args:
             k = _const_str(args[0])
             if k:
                 add_keys.add(k)
+                add_sites += ((k, self.loc(node)),)
             partial = k is None
             if len(args) > 1:
                 add_vals.extend(_keep(args[1]))
@@ -1437,6 +1447,7 @@ class _Walker:
                     add_keys |= set(a.keys)
                     partial |= a.partial
                     add_vals.extend(a.values)
+                    add_sites += a.sites
                 else:
                     partial = True
         add_kv = tuple((k, tuple(_keep(v))) for k, v in kwargs.items())
@@ -1445,7 +1456,7 @@ class _Walker:
                 add_kv += a.kv
         self.env[var] = [
             DictKeys(
-                a.keys | add_keys, a.partial or partial, a.values + tuple(add_vals), a.kv + add_kv
+                a.keys | add_keys, a.partial or partial, a.values + tuple(add_vals), a.kv + add_kv, a.sites + add_sites
             )
             if isinstance(a, DictKeys)
             else a
@@ -1563,7 +1574,7 @@ class _Walker:
         if target is next and args:
             return elements(args[0])
         if target is dict:
-            return [DictKeys(frozenset(k for k in kwargs), False)]
+            return [DictKeys(frozenset(k for k in kwargs), False, sites=self._kw_sites(node))]
         if inspect.isclass(target):
             base_llm = _t("BaseLanguageModel")
             if base_llm is not None and issubclass(target, base_llm):
