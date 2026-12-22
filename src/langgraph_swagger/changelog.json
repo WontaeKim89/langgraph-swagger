@@ -1,6 +1,39 @@
 {
  "versions": [
   {
+   "version": "1.42.0",
+   "date": "2026-12-22",
+   "title": {"ko": "노드 상세 정리와 통합 검색", "en": "A clearer node panel and one search box"},
+   "ko": {
+    "new": [
+     "노드 상세의 입출력이 노드가 실제로 쓰는 값부터 나옵니다. 받은 state 필드 중 판단·LLM 입력·Tool 입력·HTTP 입력에 쓰인 것만 그 코드 줄과 함께 보여주고, 줄을 누르면 그 자리로 갑니다.",
+     "받는 state 전체는 한 줄 버튼으로 접었습니다. 누르면 그래프 자리에 목록이 열리고 받음 / 실제로 쓰는 값 / Output / 전체로 거릅니다.",
+     "검색창 하나로 지도 항목, 파일, 코드를 찾습니다. / 는 전체, ⌘P 는 파일, ⌘⇧F 는 코드(Windows·Linux 는 Ctrl)이고 Tab 으로 영역을 바꿉니다.",
+     "코드 검색은 한글, 대소문자 구분, 단어 단위, 정규식을 지원합니다. 결과를 누르면 코드가 그래프 자리에 열리고 오른쪽 목록에서 ↑↓ 로 다음 결과를 봅니다."
+    ],
+    "improved": [
+     "Output 은 다음 경로를 정하는 값, 새 값, 읽고 바꾼 값 순서로 나오고, 그 값을 읽는 노드가 옆에 붙습니다. 같은 Call 은 한 줄로 합치고 횟수를 적습니다.",
+     "화면 이름표를 바꿨습니다. 호출은 Call, 돌려줌은 Output 입니다.",
+     "쓰는 곳을 코드에서 찾지 못한 필드는 '쓰임 확인 안 됨'으로 표시합니다. 예전 지도는 열 때 자동으로 다시 그립니다.",
+     "코드를 실행하지 않고 그린 지도도 state 를 통째로 넘겨받은 함수 안의 읽기를 따라갑니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "The node panel now starts with the values the node really uses: only the received state fields that reach a decision or an LLM, tool or HTTP input, each with its code line. Click a line to go there.",
+     "The full received state is folded into one button. It opens a list in place of the graph, filtered by received, really used, Output or all.",
+     "One search box finds map items, files and code. / searches everything, ⌘P files and ⌘⇧F code (Ctrl on Windows and Linux); Tab switches the area.",
+     "Code search takes Korean text, match case, whole word and regular expressions. A result opens the code in place of the graph, and ↑ ↓ walk through the result list on the right."
+    ],
+    "improved": [
+     "Output lists the values that decide the next route first, then new values, then values read and changed, each with the nodes that read it. Identical calls are merged into one line with a count.",
+     "Two labels changed on every screen: 호출 is now Call and 돌려줌 is now Output.",
+     "A field whose use the map could not find in the code says so instead of guessing. Older maps are redrawn when you open them.",
+     "Maps drawn without running the code also follow reads inside functions that receive the whole state."
+    ]
+   }
+  },
+  {
    "version": "1.41.0",
    "date": "2026-12-22",
    "title": {"ko": "필드·스키마 찾기", "en": "Find a field or schema"},

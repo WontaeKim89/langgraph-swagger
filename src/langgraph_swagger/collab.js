@@ -62,7 +62,7 @@
     }
     function sigDiff(a, b) {
       const p = (s) => Object.fromEntries(String(s).split(" ").map((x) => [x.split(":")[0], x.slice(x.indexOf(":") + 1)]));
-      const A = p(a), B = p(b), L = { r: "읽는 state", w: "쓰는 state", calls: "호출", out: "나가는 경로" };
+      const A = p(a), B = p(b), L = { r: "받는 state", w: "Output", calls: "Call", out: "나가는 경로" };
       return Object.keys(L).filter((k) => A[k] !== B[k]).map((k) => `${L[k]} ${A[k] || "없음"} → ${B[k] || "없음"}`).join(" · ");
     }
     // where a thread's anchor is in this map: same / changed (what) / gone / none (anchor lost on GitHub web)

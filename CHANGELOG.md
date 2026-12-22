@@ -4,6 +4,24 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.42.0 · 2026-12-22
+
+**A clearer node panel and one search box**
+
+### New
+
+- The node panel now starts with the values the node really uses: only the received state fields that reach a decision or an LLM, tool or HTTP input, each with its code line. Click a line to go there.
+- The full received state is folded into one button. It opens a list in place of the graph, filtered by received, really used, Output or all.
+- One search box finds map items, files and code. / searches everything, ⌘P files and ⌘⇧F code (Ctrl on Windows and Linux); Tab switches the area.
+- Code search takes Korean text, match case, whole word and regular expressions. A result opens the code in place of the graph, and ↑ ↓ walk through the result list on the right.
+
+### Improved
+
+- Output lists the values that decide the next route first, then new values, then values read and changed, each with the nodes that read it. Identical calls are merged into one line with a count.
+- Two labels changed on every screen: 호출 is now Call and 돌려줌 is now Output.
+- A field whose use the map could not find in the code says so instead of guessing. Older maps are redrawn when you open them.
+- Maps drawn without running the code also follow reads inside functions that receive the whole state.
+
 ## v1.41.0 · 2026-12-22
 
 **Find a field or schema**

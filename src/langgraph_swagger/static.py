@@ -33,6 +33,7 @@ class Project:
         self.root = os.path.realpath(root)
         self.files: dict[str, str] = {}  # module -> path
         self.trees: dict[str, ast.Module] = {}
+        self._imp: dict[str, dict[str, tuple[str, str | None]]] = {}
         self.outputs: dict[str, dict] = {}  # LLM output class -> {fields, file, line}, as the live analyzer notes them
         for path in iter_source_files(self.root, exclude):
             rel = os.path.relpath(path, self.root)[:-3].replace(os.sep, ".")
@@ -62,7 +63,9 @@ class Project:
 
     def _imports(self, mod: str) -> dict[str, tuple[str, str | None]]:
         """local name -> (module, attr or None for ``import x``)."""
-        out: dict[str, tuple[str, str | None]] = {}
+        if mod in self._imp:
+            return self._imp[mod]
+        out = self._imp[mod] = {}
         pkg = mod if self.files.get(mod, "").endswith("__init__.py") else mod.rpartition(".")[0]
         for st in ast.walk(self.trees[mod]):
             if isinstance(st, ast.ImportFrom):
@@ -231,9 +234,9 @@ def _key_lines(p: Project, mod: str, d: ast.AST) -> list[tuple[str, int]]:
     return [(k.arg, k.lineno) for k in d.keywords if k.arg] if _is_call(d, "dict") else []
 
 
-def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
-    """reads / writes / mutations / gotos of one node function, from its own body."""
-    state = _state_param(fn)
+def node_io(p: Project, mod: str, fn: ast.AST, state: str | None = None) -> dict:
+    """reads / writes / mutations / gotos of one node function, from its own body (``state``: its name there)."""
+    state = state or _state_param(fn)
     reads: dict[str, list[int]] = {}
     mutations: dict[str, list[int]] = {}
     writes: set[str] = set()
@@ -294,6 +297,10 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
             k = p.const(mod, n.args[0])
             if k:
                 reads.setdefault(k, []).append(n.lineno)
+        elif state and isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("getattr", "hasattr") and len(n.args) > 1:
+            k = p.const(mod, n.args[1]) if getattr(n.args[0], "id", "") == state else None
+            if k:
+                reads.setdefault(k, []).append(n.args[1].lineno)
     returns = (
         [fn.body]
         if isinstance(fn, ast.Lambda)
@@ -336,6 +343,31 @@ def node_io(p: Project, mod: str, fn: ast.AST) -> dict:
         "writes_partial": partial,
         "gotos": sorted(gotos),
     }
+
+
+def helper_io(p: Project, mod: str, fn: ast.AST, io: dict, state: str | None = None, seen: tuple = ()) -> dict:
+    """``io`` plus what project functions given the whole state read and edit there, as the live analysis follows them."""
+    state = state or _state_param(fn)
+    for c in ast.walk(fn) if state and len(seen) < 6 else ():
+        args = [*enumerate(c.args), *((k.arg, k.value) for k in c.keywords)] if isinstance(c, ast.Call) else ()
+        for at, a in args:
+            if not (isinstance(a, ast.Name) and a.id == state):
+                continue
+            own = isinstance(c.func, ast.Attribute) and getattr(c.func.value, "id", "") in ("self", "cls")
+            hit = _self_method(p, mod, fn, c.func.attr) if own else p.resolve(mod, c.func)
+            if not hit or not isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef)) or hit[1] in (fn, *seen):
+                continue
+            names = [x.arg for x in hit[1].args.posonlyargs + hit[1].args.args][int(own):]
+            name = at if isinstance(at, str) else names[at] if at < len(names) else None
+            if not name:
+                continue
+            sub = helper_io(p, hit[0], hit[1], node_io(p, hit[0], hit[1], name), name, (*seen, fn))
+            for k in ("read_sites", "mutation_sites"):
+                for f, lines in sub[k].items():
+                    got = [s if isinstance(s, list) else [p.rel(hit[0]), s] for s in lines]
+                    io[k][f] = io[k].get(f, []) + [s for s in got if s not in io[k].get(f, [])]
+    io["reads"], io["mutations"] = sorted(io["read_sites"]), sorted(io["mutation_sites"])
+    return io
 
 
 INVOKE = {"invoke", "ainvoke", "stream", "astream", "batch", "abatch", "astream_events"}
@@ -699,7 +731,7 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
                 node["kind"], node["subgraph"] = "subgraph", sub
             elif hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                 node["func"] = _func_info(p, hit[0], hit[1])
-                node.update(node_io(p, hit[0], hit[1]))
+                node.update(helper_io(p, hit[0], hit[1], node_io(p, hit[0], hit[1])))
                 node["events"] = node_calls(p, hit[0], hit[1], by_def)
             else:
                 node["kind"] = "opaque"
@@ -760,9 +792,9 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
             }
             if hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                 branch["func"] = _func_info(p, hit[0], hit[1])
-                io = node_io(p, hit[0], hit[1])
+                io = helper_io(p, hit[0], hit[1], node_io(p, hit[0], hit[1]))
                 branch["reads"] = io["reads"]
-                branch["read_sites"] = {k: [[p.rel(hit[0]), ln] for ln in v] for k, v in io["read_sites"].items()}
+                branch["read_sites"] = {k: [s if isinstance(s, list) else [p.rel(hit[0]), s] for s in v] for k, v in io["read_sites"].items()}
                 branch["events"] = []
             pairs: list[tuple[str, str]] = []
             if isinstance(mapping, ast.Dict):

@@ -8,13 +8,19 @@ stdlib tokenizer; json/yaml/toml/md get a few regexes; the rest is plain text.
 
 from __future__ import annotations
 
+import ast
 import builtins
 import html
+import inspect
 import io
+import json
 import keyword
 import os
 import re
 import subprocess
+import sys
+import threading
+import time
 import tokenize
 from pathlib import Path
 
@@ -115,9 +121,181 @@ def read(root: str, rel: str) -> dict:
     data = p.read_bytes()
     if b"\0" in data[:8192]:
         return {**info, "binary": True}
-    text = redact.text(data.decode("utf-8", errors="replace").replace("\r\n", "\n"))
     lang = language(rel)
-    return {**info, "lang": lang, "lines": highlight(text, lang)}
+    return {**info, "lang": lang, "lines": highlight(_masked(data), lang)}
+
+
+def _masked(data: bytes) -> str:
+    return redact.text(data.decode("utf-8", errors="replace").replace("\r\n", "\n"))
+
+
+def plain(root: str, rel: str) -> str:
+    """The text ``read`` would show (same checks, same masking), without the highlighting; "" when it shows none."""
+    try:
+        p = safe(root, rel)
+        if not p or not p.is_file() or redact.denied(rel) or redact.denied(str(p)) or p.stat().st_size > MAX_BYTES:
+            return ""
+        data = p.read_bytes()
+    except OSError:
+        return ""
+    return "" if b"\0" in data[:8192] else _masked(data)
+
+
+# --------------------------------------------------------------------------- code search
+MAX_HITS, MAX_TEXT, SLOW = 500, 200_000_000, 2.0  # lines returned; text kept a project; seconds a regex may take
+_indexes: dict[str, Index] = {}
+
+
+def _scan(files, rx, cap, alive=lambda: True):  # type: ignore[no-untyped-def]  # its source also runs in the worker
+    """Lines of ``files`` ((name, text), ...) that match ``rx``: totals, and the first ``cap`` with their match spans."""
+    total, seen, hits = 0, 0, []
+    for name, text in files:
+        if not alive():
+            return None
+        n = 0
+        for i, line in enumerate(text.split("\n"), 1):
+            m = next((m for m in rx.finditer(line) if m.group()), None)
+            if m:
+                n += 1
+                if len(hits) < cap:
+                    base = len(line) - len(line.lstrip())
+                    at = m.start() - 24 if m.start() - base > 48 else base  # far along the line: from just before the match
+                    spans = [[max(0, x.start() - at), min(240, x.end() - at)] for x in rx.finditer(line[: at + 240]) if x.group() and x.end() > at]
+                    hits.append([name, i, line[at : at + 240].rstrip(), spans[:20], at > base])
+        total, seen = total + n, seen + bool(n)
+    return {"total": total, "files": seen, "hits": hits}
+
+
+# A pattern the user wrote can take forever ((a+)+$ on one long line) and a Python thread cannot be stopped: its own
+# process can, on every system.
+_WORKER = """import json, re, sys
+%s
+q = json.loads(sys.stdin.buffer.read())
+try:
+    out = _scan(q["files"], re.compile(q["rx"], q["flags"]), q["cap"])
+except (re.error, OverflowError, RecursionError):
+    out = {"error": "정규식이 올바르지 않습니다.", "kind": "regex"}
+sys.stdout.buffer.write(json.dumps(out).encode())
+"""
+
+
+class Index:
+    """One project's searchable text in memory: what the Code view shows, so a masked value is not in it."""
+
+    def __init__(self, root: str) -> None:
+        self.root, self.at = root, 0.0
+        self.files: dict[str, tuple] = {}  # name -> ((mtime, size), text)
+        self.defs: dict[str, tuple] = {}  # name -> (the same stamp, [(first line, def line, last line, function)])
+        self.partial = False
+        self.lock = threading.Lock()
+        self.turn: dict[str, int] = {}  # page -> its newest search
+        self.proc: dict[str, subprocess.Popen] = {}
+
+    def refresh(self) -> None:
+        """Read what is new or changed; every other file stays as it is."""
+        with self.lock:
+            if self.at and time.monotonic() - self.at < 2:
+                return
+            old, new, size, self.partial = self.files, {}, 0, False
+            for f in sorted(all_files(self.root), key=lambda f: (not f.endswith((".py", ".pyi")), f)):
+                try:
+                    st = os.stat(os.path.join(self.root, f))
+                except OSError:
+                    continue
+                stamp = (st.st_mtime_ns, st.st_size)
+                new[f] = old[f] if f in old and old[f][0] == stamp else (stamp, plain(self.root, f))
+                size += len(new[f][1])
+                if size > MAX_TEXT:
+                    self.partial = True
+                    break
+            self.files, self.at = new, time.monotonic()
+
+    def functions(self, f: str) -> list[tuple]:
+        stamp = self.files[f][0]
+        if f not in self.defs or self.defs[f][0] != stamp:
+            out = []
+            try:
+                tree = ast.parse(Path(self.root, f).read_bytes()) if f.endswith(".py") else ast.Module([], [])
+                for n in ast.walk(tree):
+                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        out.append((min([n.lineno, *(d.lineno for d in n.decorator_list)]), n.lineno, n.end_lineno, n.name))
+            except (OSError, SyntaxError, ValueError, RecursionError):
+                pass
+            self.defs[f] = (stamp, sorted(out))
+        return self.defs[f][1]
+
+    def warm(self) -> None:
+        self.refresh()
+        for f in list(self.files):
+            self.functions(f)
+
+    def search(self, q: str, case: bool, word: bool, regex: bool, page: str) -> dict:
+        mine = self.turn[page] = self.turn.get(page, 0) + 1
+        alive = lambda: self.turn[page] == mine  # noqa: E731
+        if page in self.proc:
+            self.proc[page].kill()
+        self.refresh()
+        if not alive():
+            return {"dropped": True}
+        rx = q if regex else re.escape(q)
+        if word:  # a side that is no word character ("interrupt(") has no word to end there
+            rx = ("" if not regex and not re.match(r"\w", q) else r"(?<!\w)") + f"(?:{rx})" + ("" if not regex and not re.search(r"\w$", q) else r"(?!\w)")
+        flags = 0 if case else re.IGNORECASE
+        files = [(f, t) for f, (_, t) in self.files.items() if t]
+        if regex:
+            got = self._worker(files, rx, flags, page)
+        else:
+            low = q.lower()
+            got = _scan(((f, t) for f, t in files if (q in t if case else low in t.lower())), re.compile(rx, flags), MAX_HITS, alive)
+        if not alive() or got is None:
+            return {"dropped": True}
+        if "error" in got:
+            return got
+        hits = []
+        for f, line, text, at, cut in got["hits"]:
+            inside = [d for d in self.functions(f) if d[0] <= line <= d[2]]
+            hits.append({"file": f, "line": line, "text": ("…" if cut else "") + text, "at": [[a + cut, b + cut] for a, b in at],
+                         "fn": inside[-1][3] if inside else "", "in": sorted({n for d in inside for n in d[:2]})})  # fmt: skip
+        return {**got, "hits": hits, "cut": got["total"] > len(hits), "partial": self.partial}
+
+    def _worker(self, files: list, rx: str, flags: int, page: str) -> dict | None:
+        code = _WORKER % inspect.getsource(_scan)
+        proc = self.proc[page] = subprocess.Popen(
+            [sys.executable, "-I", "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )  # fmt: skip
+        try:
+            out, _ = proc.communicate(json.dumps({"files": files, "rx": rx, "flags": int(flags), "cap": MAX_HITS}).encode(), timeout=SLOW)
+            return json.loads(out)
+        except subprocess.TimeoutExpired:
+            return {"error": "2초 안에 끝나지 않아 멈췄습니다. 정규식을 더 단순하게 써 보세요.", "kind": "slow"}
+        except (OSError, ValueError):  # killed by a newer search
+            return None
+        finally:
+            proc.kill()
+            proc.communicate()
+            if self.proc.get(page) is proc:
+                del self.proc[page]
+
+
+def index(root: str) -> Index:
+    if root not in _indexes:
+        while len(_indexes) > 2:  # the last few projects only: each keeps its text in memory
+            _indexes.pop(next(iter(_indexes)))
+        _indexes[root] = Index(root)
+    return _indexes[root]
+
+
+def warm(root: str) -> None:
+    """Read the project in the background, so the first search does not wait for it."""
+    if root not in _indexes:
+        threading.Thread(target=index(root).warm, daemon=True).start()
+
+
+def search(root: str, q: str, case: bool = False, word: bool = False, regex: bool = False, page: str = "") -> dict:
+    if len(q) < 2 or len(q) > 300:
+        return {"total": 0, "files": 0, "hits": [], "cut": False, "short": len(q) < 2}
+    return index(root).search(q, case, word, regex, page)
 
 
 # --------------------------------------------------------------------------- highlighting
@@ -264,4 +442,25 @@ if __name__ == "__main__":  # self-check
         )
         assert read(d, "a.py")["lines"][0].startswith("x = ")
         assert "error" in read(d, "out/hosts")
+        key = "sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2"
+        Path(d, "a.py").write_text(
+            f'@tool\ndef pick(x):\n    y = interrupt(x)  # 안내 문구\n    return interrupts\nKEY = "{key}"\n' + "z = '" + "a" * 5000 + "!'\n", encoding="utf-8")
+        Path(d, ".env").write_text("TOKEN_VALUE=hunter22\n")
+        Path(d, "big.txt").write_text("needle\n" * 300_000)
+        os.symlink("/etc/hosts", Path(d, "hosts.txt"))
+        find = lambda q, **k: [(h["file"], h["line"]) for h in search(d, q, **k)["hits"]]  # noqa: E731
+        assert find("interrupt") == [("a.py", 3), ("a.py", 4)] and find("INTERRUPT(") == [("a.py", 3)]
+        assert find("INTERRUPT", case=True) == [] and find("interrupt(", word=True) == [("a.py", 3)]
+        assert find("interrupt", word=True) == [("a.py", 3)] and find("안내") == [("a.py", 3)]
+        hit = search(d, "interrupt(")["hits"][0]
+        assert hit["fn"] == "pick" and hit["in"] == [1, 2] and hit["text"][slice(*hit["at"][0])] == "interrupt(", hit
+        # neither a masked value, a secret file, a too big one nor a link out of the project can be found
+        assert not find(key) and not find(key[3:9]) and not find("hunter22") and not find("needle") and not find("localhost")
+        assert find(r"^KEY\s*=", regex=True) == [("a.py", 5)]
+        assert search(d, "(((", regex=True)["kind"] == "regex"
+        t0 = time.monotonic()
+        assert search(d, "(a+)+$", regex=True)["kind"] == "slow" and time.monotonic() - t0 < 6
+        Path(d, "a.py").write_text("changed = 1\n")
+        index(d).at -= 5
+        assert find("changed") == [("a.py", 1)] and not find("interrupt")
     print("codeview ok")
