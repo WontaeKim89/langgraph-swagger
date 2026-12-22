@@ -32,7 +32,8 @@ STATE_DIR = ".langgraph-swagger"
 # 2 = the real app version in the stamps (installed apps' builds wrote "dev").
 # 3 = where each returned value is set. 4 = where each field and schema is declared, and branch reads.
 # 5 = what a node does with each field it receives (uses). 6 = in-place edits and sub-graph fields in static maps.
-SCHEMA = 6
+# 7 = what an API route is sent: full path, token, headers, request values (entrypoints[].request).
+SCHEMA = 7
 
 
 # --------------------------------------------------------------------------- helpers

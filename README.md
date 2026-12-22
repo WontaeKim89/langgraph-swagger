@@ -107,9 +107,13 @@ Everything the graphs call, one tab per kind: LLM, Embed, Decision, Tool, HTTP, 
 
 ### Entry points
 
-FastAPI routes that call the graph, which graph call they make and which state fields they set.
+What a caller has to send, read from your FastAPI code without sending a request. The map shows the route that runs the graph as a card above `start`; click it for the full address, token, headers, request values and a curl example. A request value shows the state field it goes into, and clicking it marks the nodes that read that field. Names the code does not show, such as headers that are passed on as a whole, are said to be unknown and never made up.
 
-![Entry points: POST /chat runs the graph and sets user_query](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-entry-points.webp)
+![The API card above start and its panel: token, headers, a note about headers passed on as a whole, and the request values, with the nodes that read the message marked](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-api-request.webp)
+
+The Entry points table lists every route side by side.
+
+![Entry points: each route with its token, headers, request values and the state fields it sets](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-entry-points.webp)
 
 ### Versions
 

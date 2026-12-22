@@ -125,6 +125,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fsame .ftag { margin-left: auto; } .fsame .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fxt { width: 100%; border-collapse: collapse; } .fxt :is(th, td) { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 12px; } .fxt th { color: var(--muted); font-weight: 600; } .fxt td { overflow-wrap: anywhere; } .fxt td:last-child { white-space: nowrap; } .fxt .ftag + .ftag { margin-left: 4px; }
 .fxt .linkbtn, .ftable .linkbtn { font-size: 12px; text-align: left; } .fxt .linkbtn:hover, .ftable .linkbtn:hover { text-decoration: underline; }
+/* an API route's request: the panel in the right panel's place */
+.qadr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .qadr b { font: 650 14px/1.45 var(--mono); overflow-wrap: anywhere; }
+.qpick { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; color: var(--muted); } .qpick select { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); color: var(--ink); font: 600 12px var(--mono); }
+.qt { width: 100%; border-collapse: collapse; } .qt :is(th, td) { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 12px; }
+.qt th { position: static; background: none; color: var(--muted); font-weight: 600; white-space: nowrap; } .qt :is(td, th):last-child { padding-right: 0; } .qt td { overflow-wrap: anywhere; } .qt td:first-child { min-width: 120px; } .qt .linkbtn { text-align: left; } .qt .ftag { display: inline-block; max-width: 124px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.qt .qn { font: 650 12.5px/1.5 var(--mono); text-align: left; } .qt small { display: block; margin-top: 2px; font: 400 12px/1.55 var(--body); color: var(--muted); overflow-wrap: anywhere; }
+.qt .sub td:first-child { padding-left: 14px; } .qt td.qc { width: 1%; white-space: nowrap; text-align: right; }
+.qt :is(tr[data-apiv], .jump), .qnote.jump { cursor: pointer; } .qt .jump.at td { background: var(--surface-2); } .qnote.at { border-color: var(--warn); } .qt tr[data-apiv]:hover td, .qt tr.on td { background: var(--tint); } .qt button.qn { color: var(--accent-ink); }
+.qnote { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--r-md); background: var(--warn-bg); font-size: 12.5px; line-height: 1.6; }
+.qnote > b { display: flex; align-items: center; gap: 6px; color: var(--warn); } .qnote p { margin: 4px 0 6px; } .qnote q { display: block; margin-bottom: 8px; quotes: none; white-space: pre-line; overflow-wrap: anywhere; } .qnote code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.qhelp { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); } .fsec h3 .btn { margin-left: auto; }
+.qcurl { margin: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.qreq { min-width: 1040px; } tr.qrow { cursor: pointer; } tr.qrow:hover td { background: var(--surface-2); } .qrow .linkbtn { font-size: 12.5px; text-align: left; overflow-wrap: anywhere; } .qrow .linkbtn:hover { text-decoration: underline; } .qlist { display: grid; gap: 2px; font-size: 12px; }
 @container (max-width: 330px) { .frow:not(.fdef) .fbt { grid-column: 1; grid-row: auto; margin-top: 3px; } }
 .qtabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 2px 2px 7px; border-bottom: 1px solid var(--line); }
 .qtabs[hidden] { display: none; }
@@ -733,6 +746,7 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .kd-llm { background: var(--k-llm); box-shadow: 0 0 0 3px var(--k-llm-bg); } .kd-tool { background: var(--k-tool); box-shadow: 0 0 0 3px var(--k-tool-bg); }
 .kd-http { background: var(--k-http); box-shadow: 0 0 0 3px var(--k-http-bg); } .kd-emb { background: var(--k-emb); box-shadow: 0 0 0 3px var(--k-emb-bg); }
 .kd-dec { --dc: var(--k-dec); width: 11px; height: 11px; box-shadow: none; } .kd-hitl { background: var(--k-hitl); border-radius: 50%; box-shadow: 0 0 0 3px var(--k-hitl-bg); }
+.kd-api { background: var(--accent); border-radius: 50%; box-shadow: 0 0 0 3px var(--tint); } .diagram .kc-api { background: none; color: var(--muted); font-weight: 600; } .diagram .kc-api::before { display: none; }
 .kd-sub { background: var(--k-agent); box-shadow: 0 0 0 3px var(--k-agent-bg); }
 /* diamond painted with four gradient corners: rotate() or clip-path inside an SVG foreignObject makes WebKit (the native app) paint it at the svg's top-left corner */
 .kc-decision::before, .kd-dec { border-radius: 0; background:
@@ -1547,6 +1561,7 @@ document.addEventListener("click", (e) => {
     "close-node": () => { S.node = null; dropFind(); mapHash(); renderRight(); markSelected(FLOW); },
     "close-sn": () => { S.subNode = null; dropFind(); mapHash(); renderSubNode(); },
     "close-find": closeFind,
+    "close-api": closeApi,
     "find-back": findBack,
     "close-sub": closeSub,
     "pin": () => { UI.pin = !UI.pin; saveUI(); renderSubNode(); },
@@ -1663,7 +1678,7 @@ function setBig(on) {
 // in 크게 보기 the right panel shows only as a drawer, when something is picked; it never hides the picked node
 function drawerState() {
   if (!isBig()) return;
-  const open = !!(S.node || S.sub || S.find);
+  const open = !!(S.node || S.sub || S.find || S.api);
   document.body.classList.toggle("big-drawer", open); document.body.classList.toggle("big-sub", !!S.sub);
   if (!S.node || !open) return;
   requestAnimationFrame(() => {
@@ -1839,6 +1854,7 @@ document.addEventListener("keydown", e => {
     if (S.tab === "map" && S.res) { closeRes(); return; }
     if (S.tab === "map" && closeRecv(true)) return;  // the received state over the graph
     if (S.tab === "map" && S.find && !RP) { closeFind(); return; }
+    if (S.tab === "map" && S.api && !S.node && !S.sub) { if (S.apiv) pickValue(null); else closeApi(); return; }
     // the right panel closes from the inside out: drawer → sub-graph → selection, then the previous screen
     if (RP && S.tab === "map") { if (isBig()) setBig(false); return; }
     if (S.tab === "map" && S.sub && S.subNode) { S.subNode = null; mapHash(); renderSubNode(); return; }
@@ -1852,7 +1868,7 @@ document.addEventListener("keydown", e => {
 /* ---------- navigation ---------- */
 // screens visited, so Esc / ⌘[ / the mouse back button return to the previous one
 const NAV = [];
-const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema });
+const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, api: S.api, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema });
 // old view names (links, the chat's open_view) -> the sidebar's views
 function upgrade(p) {
   const L = LEGACY[p.tab];
@@ -1952,7 +1968,8 @@ function autoDir(g, F = FLOW, expand = S.expand) {
   const walk = (n, r) => { if (on.has(n) || (rank[n] ?? -1) >= r) return; rank[n] = r; on.add(n); (out[n] || []).forEach(t => walk(t, r + 1)); on.delete(n); };
   walk("__start__", 0);
   g.nodes.forEach(n => { if (rank[n.name] == null) rank[n.name] = 1; });  // reached only by Command(goto)
-  const items = Object.entries(rank).filter(([n]) => n !== "__end__" && n !== "?").map(([n, r]) => ({ name: n === "__start__" ? "start" : n, r }));
+  const items = F !== FLOW || !apisOf(g).length ? [] : [{ name: "x".repeat(26), r: -1 }];  // the API card
+  items.push(...Object.entries(rank).filter(([n]) => n !== "__end__" && n !== "?").map(([n, r]) => ({ name: n === "__start__" ? "start" : n, r })));
   const seen = new Set();
   g.nodes.forEach(n => {
     const ts = agentTargets(n), k = ts.slice().sort().join("|");
@@ -2033,6 +2050,15 @@ function mermaidSource(g, F = FLOW, expand = S.expand) {
   const endEdge = (e) => e.target === "__end__" && ends[e.source];
   if (g.edges.some(e => e.source === "__start__")) L.push(`  __start__(["<span class='tm'>start</span>"]):::term`);
   if (g.edges.some(e => e.target === "__end__" && !endEdge(e))) L.push(`  __end__(["<span class='tm'>end</span>"]):::term`);
+  // the API that runs this graph: a card above `start` (a project without FastAPI has none)
+  const eps = F === FLOW ? apisOf(g) : [];
+  if (eps.length && g.edges.some(e => e.source === "__start__")) {
+    const ep = eps.find(e => apiKey(e) === S.api) || eps[0];
+    F.nodes.api_in = { name: ep.routes[0], kinds: {}, primary: "api", api: apiKey(ep) };
+    L.push(`  api_in["<span class='nh'><span class='kd kd-api'></span><span class='nn${dir === "LR" ? " lr" : ""}'>${apiLines(ep.routes[0], dir).map(l => mlabel(l).replace(/</g, "#lt;").replace(/>/g, "#gt;")).join("<br>")}</span></span><span class='kcs'><span class='kc kc-api'>${mlabel(apiSum(ep, eps.length))}</span></span>"]`, `  click api_in ${F.click}`);
+    cls.push("  class api_in apic");
+    link("api_in", "-->", "", "__start__", "api");
+  }
   const linked = new Set();
   const groups = new Map();  // dispatchers that invoke the same set of sub-agents share one cluster
   for (const n of g.nodes) {
@@ -2135,6 +2161,7 @@ function mermaidSource(g, F = FLOW, expand = S.expand) {
   const box = (name, fill, stroke, extra = "") => L.push(`  classDef ${name} fill:${fill},stroke:${stroke},stroke-width:1.25px,color:${v("--ink")}${extra}`);
   const card = (name, tintVar) => box(name, tintVar ? mix(v(tintVar + "-bg"), v("--card"), 0.5) : v("--card"), tintVar ? mix(v(tintVar), v("--card-line"), 0.32) : v("--card-line"), ",stroke-width:1px");
   for (const k of ["plain", "llm", "tool", "http", "emb", "dec"]) card(k);
+  L.push(`  classDef apic fill:${v("--tint")},stroke:${v("--accent")},stroke-width:1.25px,color:${v("--ink")}`);
   card("hitl", "--k-hitl"); card("sub", "--k-sub"); card("agent", "--k-agent");
   L.push(`  classDef called fill:${v("--surface-2")},stroke:${v("--k-sub")},stroke-dasharray:4 3,color:${v("--muted")}`);
   L.push(`  classDef term fill:${v("--ink")},stroke:${v("--ink")},color:${v("--card")}`);
@@ -2142,7 +2169,7 @@ function mermaidSource(g, F = FLOW, expand = S.expand) {
   return L.join("\n");
 }
 
-const mapHash = () => history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.sub ? { sub: S.sub, sn: S.subNode || "" } : {}), ...(S.find ? { find: S.find } : {}) }));
+const mapHash = () => history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.sub ? { sub: S.sub, sn: S.subNode || "" } : {}), ...(S.find ? { find: S.find } : {}), ...(S.api ? { api: S.api } : {}) }));
 // a graph inside the main one opens in the right panel; the left flow keeps the main graph
 function openSub(gid, node = null) {
   if (!G[gid]) return;
@@ -2150,7 +2177,7 @@ function openSub(gid, node = null) {
   const same = S.sub === gid;
   // a sub-agent opened while a field is marked keeps the field's panel only if the field is used in it
   if (node || (S.find && !finder().by.get(S.find).sites.some(s => s.g.id === gid))) dropFind();
-  S.sub = gid; S.subNode = node; S.node = null; S.res = null;
+  S.sub = gid; S.subNode = node; S.node = null; S.res = null; S.api = S.apiv = null;
   mapHash(); markSelected(FLOW);
   if (same) { renderSubNode(); return; }
   renderRight();
@@ -2160,6 +2187,7 @@ window.lgsClick = (id) => {
   if (RP) { rpClickNode(FLOW, id); return; }
   const g = G[S.graph];
   const info = FLOW.nodes[id];
+  if (info?.api) { showApi(info.api); return; }
   if (info?.group) { expandGroup(info.group); return; }
   if (info?.jump) { openSub(info.jump.graph, info.jump.node); return; }
   if (info?.card) { openSub(info.agent); return; }
@@ -2824,7 +2852,7 @@ function decorateFlow(svg, F = FLOW) {
     defs.appendChild(m); return `url(#${id})`;
   };
   const sid = svg.id;
-  const heads = { normal: marker(`${sid}-ah-n`, v("--edge")), conditional: marker(`${sid}-ah-c`, v("--edge")), command: marker(`${sid}-ah-x`, v("--k-hitl")), calls: marker(`${sid}-ah-s`, v("--k-sub")), invokes: marker(`${sid}-ah-a`, v("--k-agent")) };
+  const heads = { normal: marker(`${sid}-ah-n`, v("--edge")), conditional: marker(`${sid}-ah-c`, v("--edge")), command: marker(`${sid}-ah-x`, v("--k-hitl")), calls: marker(`${sid}-ah-s`, v("--k-sub")), invokes: marker(`${sid}-ah-a`, v("--k-agent")), api: marker(`${sid}-ah-n2`, v("--edge")) };
   // clusters: Mermaid gives each subgraph <g class="cluster" id="…cN_agents">
   svg.querySelectorAll(".cluster").forEach(cl => {
     const m = (cl.id || "").match(/(c\d+_agents|x\d+_\d+)$/);
@@ -2869,7 +2897,7 @@ function decorateFlow(svg, F = FLOW) {
       tg.innerHTML = `<title>END — ${esc(endConds(info.ends).join(" / "))}</title><rect width="32" height="15" rx="7.5"/><text x="16" y="7.5" dy=".35em" text-anchor="middle">END</text>`;
       el.appendChild(tg);
     }
-    el.setAttribute("tabindex", "0"); el.setAttribute("role", "button"); el.setAttribute("aria-label", info.name + (info.ends ? " (can end the run)" : ""));
+    el.setAttribute("tabindex", "0"); el.setAttribute("role", "button"); el.setAttribute("aria-label", (info.api ? "API 요청 정보 " : "") + info.name + (info.ends ? " (can end the run)" : ""));
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); window[F.click](id); } });
   });
   svg.classList.add("laid", F.dir === "LR" ? "dir-lr" : "dir-tb");
@@ -3026,13 +3054,13 @@ function showTip(el) {
   const F = TIP.F || FLOW, info = el && F.nodes[el.dataset.nid];
   if (!info || !el.isConnected) { hideTip(); return; }
   TIP.el = el;
-  if (!info.card) AI.hover = info.name;
+  if (!info.card && !info.api) AI.hover = info.name;
   const g = info.jump ? G[info.jump.graph] : G[F.gid];
   const n = !info.card && g?.nodes.find(x => x.name === info.name);
   if (info.group) tip.innerHTML = groupTipHtml(info);
   else if (info.card) tip.innerHTML = agentTipHtml(info);
   else if (n) tip.innerHTML = ioTipHtml(g, n, info);
-  else tip.innerHTML = `<div class="th"><b>${esc(info.name)}</b><p>${info.primary === "called" ? "graph invoked from inside a node — click to open it" : ""}</p></div>`;
+  else tip.innerHTML = `<div class="th"><b>${esc(info.name)}</b><p>${info.primary === "called" ? "graph invoked from inside a node — click to open it" : info.api ? "이 그래프를 부르는 API — 누르면 토큰, 헤더, 요청 값" : ""}</p></div>`;
   tip.hidden = false;
   // beside the node, never over it: right of it, or left when there is no room; kept inside the viewport
   const r = tip.getBoundingClientRect(), b = el.getBoundingClientRect(), pad = 10;
@@ -3129,7 +3157,7 @@ function dragFlow(box, svg, F) {
       box.addEventListener("click", eat, { capture: true, once: true });
       setTimeout(() => box.removeEventListener("click", eat, true), 0);
       const info = d.node && F.nodes[d.node.dataset.nid];
-      if (info && IN_APP && parent.lgsChat?.dropNode(...toParent(e), info.name)) {
+      if (info && !info.api && IN_APP && parent.lgsChat?.dropNode(...toParent(e), info.name)) {
         box.classList.remove("to-chat");
         moveNode(svg, d.node, d.dx, d.dy);  // dropped into the chat: the card goes back
       } else if (d.node) {
@@ -3182,7 +3210,7 @@ async function drawDiagram(src, F = FLOW) {
     });
     svgEl.addEventListener("contextmenu", (e) => {
       const info = F.nodes[e.target.closest(".node")?.dataset.nid];
-      if (!info || info.card || !IN_APP || !parent.lgsChat) return;
+      if (!info || info.card || info.api || !IN_APP || !parent.lgsChat) return;
       e.preventDefault(); hideTip(); parent.lgsChat.askAbout(info.name);
     });
     box.onclick = (e) => {  // empty canvas exits focus
@@ -3452,7 +3480,7 @@ function jumpRow(row, open) {
   const b = $("[data-sites]", row), sites = JSON.parse(b.dataset.sites), last = row.dataset.k;
   const k = open && last !== undefined && row.classList.contains("at") && row.dataset.pin ? (+last + 1) % sites.length : +(last || 0);
   if (!open && !window.lgsCode?.docked?.()) return;
-  $$(".erow.at, .frow.at").forEach(r => { r.classList.remove("at"); if (r !== row) delete r.dataset.pin; });
+  $$(".jump.at").forEach(r => { r.classList.remove("at"); if (r !== row) delete r.dataset.pin; });
   row.classList.add("at"); row.dataset.k = k; if (open) row.dataset.pin = 1;
   const [f, l] = sites[k];
   if (row.dataset.codes) $(".ucode", row).textContent = JSON.parse(row.dataset.codes)[k];
@@ -3465,14 +3493,14 @@ function restRow(row) {
   clearTimeout(JUMP.t); JUMP.row = row;
   if (row) JUMP.t = setTimeout(() => row.isConnected && jumpRow(row, false), 150);
 }
-const jumpOf = (e) => e.target.closest?.(".elk, .ep, [data-find], [data-fnode], [data-more], summary") ? null : e.target.closest?.(".erow.jump, .frow.jump") || null;
+const jumpOf = (e) => e.target.closest?.(".elk, .ep, [data-find], [data-fnode], [data-more], summary") ? null : e.target.closest?.(".erow.jump, .frow.jump, .qt .jump, .qnote.jump") || null;
 // moves only: a panel redrawn or scrolled under a still mouse is not a visit
 document.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") restRow(jumpOf(e)); });
 document.documentElement.addEventListener("pointerleave", () => restRow(null));
 document.addEventListener("focusin", (e) => { if (e.target.matches?.("[data-sites]:focus-visible")) restRow(jumpOf(e)); });
 document.addEventListener("pointerdown", (e) => Object.assign(JUMP, { x: e.clientX, y: e.clientY }));
 document.addEventListener("click", (e) => {
-  const row = jumpOf(e); if (!row) return;
+  const row = jumpOf(e); if (!row || (e.target.closest("[data-apiv]") && !e.target.closest("[data-sites]"))) return;  // a request value's row marks the graph
   if (e.detail && Math.hypot(e.clientX - JUMP.x, e.clientY - JUMP.y) > 4) return;  // text was dragged over, not clicked
   clearTimeout(JUMP.t); JUMP.row = row; jumpRow(row, true);
 });
@@ -3570,6 +3598,7 @@ function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), bo
   if (!head || !body) return;
   keepRecv();
   if (S.find) { renderFind(head, body, inSub); return; }
+  if (S.api && !inSub && !name) { renderApi(head, body); return; }
   const n = g.nodes.find(x => x.name === name);
   if (!n && !inSub) { ctxPanel(g); return; }
   if (!n) {
@@ -3882,18 +3911,98 @@ function groupedNodes(list, empty = `<span class="muted">—</span>`) {
     return `<button class="npill" data-goto='${esc(JSON.stringify(to))}' title="${esc(displayName(G[gid] || { name: gid }))} › ${esc(nd)}">${esc(nd)}</button>`; }).join("")}</div></div>`).join("")}</div>`;
 }
 
+/* ---------- API routes: what a caller sends (entrypoints[].request, FastAPI) ----------
+   Shown as read: a header name, a link to a state field or a path the code does not show is said to be unknown. */
+const API_OFF = !!TR || !!new URLSearchParams(location.search).get("embed");  // a replay and the version diff draw what ran or changed
+const apiKey = (e) => `${e.file}:${e.function}`;
+const API_BY = new Map(M.entrypoints.filter(e => e.request).map(e => [apiKey(e), e]));
+const apisOf = (g) => API_OFF ? [] : [...API_BY.values()].filter(e => (e.graphs || []).includes(g.id));
+const SCHEME = { bearer: "Bearer 토큰", basic: "Basic 인증", digest: "Digest 인증", apikey: "API 키", oauth2: "OAuth2 토큰", openid: "OpenID 토큰" };
+const topVals = (q) => q.values.filter(v => !v.name.includes(".") || !q.values.some(p => v.name.replace("[]", "").startsWith(p.name + ".")));
+const apiSum = (e, n = 1) => { const q = e.request, v = topVals(q).length;
+  return [...new Set(q.auth.map(a => SCHEME[a.scheme])), q.headers.length && `헤더 ${q.headers.length}`, v && `요청 값 ${v}`, n > 1 && `외 ${n - 1}개`].filter(Boolean).join(" · ") || "요청 값 없음"; };
+// a path wraps at "/" and is never cut: the card is where the full address is read
+function apiLines(route, dir) {
+  const max = dir === "LR" ? 22 : TB_MAX, out = [""];
+  for (const w of route.split(/(?<= )|(?=\/)/)) { if (out.at(-1) && (out.at(-1) + w).length > max) out.push(""); out[out.length - 1] += w; }
+  return out;
+}
+const stateItem = (x) => finder().fields.find(i => i.kind === "state" && i.name === x.field && i.sids.includes(x.schema));
+function valueSites(ep, name) {  // where the nodes read the state fields this value goes into
+  const v = ep?.request.values.find(x => x.name === name);
+  return (v?.state || []).flatMap(x => stateItem(x)?.sites.filter(s => s.sid === x.schema && "rb".includes(s.role)) || []);
+}
+function showApi(key) {
+  const ep = API_BY.get(key), g = G[S.graph]; if (!ep) return;
+  const at = ep.graphs?.includes(S.graph) ? S.graph : ep.graphs?.find(x => G[x] && !graphParent(G[x])) || S.graph || g.id;
+  const redraw = S.tab === "map" && at === S.graph && FLOW.nodes.api_in && apisOf(G[at]).includes(ep) && FLOW.nodes.api_in.api !== key;
+  showAt({ graph: at, api: key });
+  if (redraw) renderMap();  // the card names the chosen route
+}
+function closeApi() { dropFind(); mapHash(); renderRight(); markSelected(FLOW); $('#diagram .node[data-nid="api_in"]')?.focus({ preventScroll: true }); }
+function pickValue(name) {
+  S.apiv = S.apiv === name ? null : name;
+  window.lgsCode?.undock?.();  // the marks are on the graph under the code
+  $$(".qt [data-apiv]").forEach(x => { const on = x.dataset.apiv === S.apiv; if (x.tagName === "TR") x.classList.toggle("on", on); else x.setAttribute("aria-pressed", on); });
+  markSelected(FLOW);
+  if (S.apiv) inView("#diagram .node.fm");
+}
+const needTag = (x) => x.required ? `<span class="ftag r">필수</span>` : x.default != null ? `<span class="ftag" title="보내지 않으면 쓰는 값: ${esc(x.default)}">${x.default.startsWith("lambda") ? "실행할 때 정해짐" : `기본 ${esc(x.default)}`}</span>` : x.required == null ? `<span class="ftag" title="코드에서 이름으로 읽습니다. 꼭 보내야 하는지는 선언되어 있지 않습니다">필수 여부 모름</span>` : `<span class="ftag">선택</span>`;
+const WHERE_IN = { query: "쿼리", path: "경로", cookie: "쿠키", form: "폼" };
+const BY = { middleware: "미들웨어", dependency: "의존성 함수", handler: "코드" };
+function renderApi(head, body) {
+  const ep = API_BY.get(S.api), q = ep.request, all = apisOf(G[S.graph]), main = topVals(q), kinds = new Set(q.values.map(v => v.in));
+  head.innerHTML = `${backBtn()}${icon("entry")}<h2>API 요청</h2><div class="act"><button class="icon-btn" data-act="close-api" title="닫기 (Esc)" aria-label="닫기">${icon("x")}</button></div>`;
+  const stateCell = (v) => {
+    if (!v.state.length) return `<span class="muted" title="state 필드로 이어지는 곳을 코드에서 확실히 찾지 못했습니다">${v.read ? "API 코드에서 읽음" : "—"}</span>`;
+    const n = nodesOf(valueSites(ep, v.name), "rb"), names = [...new Map(v.state.map(x => [x.field, x])).values()];
+    return `${names.map(x => { const it = stateItem(x); return it ? `<button class="linkbtn mono" data-find="${esc(it.id)}" title="필드 보기">${esc(x.field)}</button>` : `<span class="mono">${esc(x.field)}</span>`; }).join(", ")}<small>${n ? `읽는 노드 ${n}` : "읽는 노드 없음"}</small>`;
+  };
+  const row = (v) => {
+    const mark = v.state.length && valueSites(ep, v.name).length, sub = !main.includes(v), name = `${esc(v.name)}`;
+    return `<tr class="${sub ? "sub" : ""}${jumps(v.site)}${S.apiv === v.name ? " on" : ""}"${mark ? ` data-apiv="${esc(v.name)}"` : ""}><td>${mark ? `<button class="linkbtn qn" data-apiv="${esc(v.name)}" aria-pressed="${S.apiv === v.name}" title="이 값을 읽는 노드를 지도에 표시">${name}</button>` : `<span class="qn">${name}</span>`} <span class="mono muted">${esc(v.type || "타입 모름")}</span>${WHERE_IN[v.in] && kinds.size > 1 ? ` <span class="ftag">${WHERE_IN[v.in]}</span>` : ""}${v.description ? `<small>${esc(v.description)}</small>` : ""}</td><td>${needTag(v)}</td><td>${stateCell(v)}</td><td class="qc">${srcBtn(v.site)}</td></tr>`;
+  };
+  const token = (a) => `<tr class="${jumps(a.site)}"><td><span class="qn">${esc(a.name || "이름 모름")}</span><small>${a.scheme === "apikey" ? `API 키${a.in === "header" ? "" : ` (${a.in === "query" ? "쿼리" : "쿠키"})`}` : a.scheme === "basic" ? "Basic 인증 (사용자 이름, 비밀번호)" : `Bearer &lt;토큰&gt; 형식${a.scheme === "bearer" ? "" : ` · ${SCHEME[a.scheme]}`}`}${a.token_url ? ` · 토큰 받는 주소 <span class="mono">${esc(a.token_url)}</span>` : ""}${a.description ? `<br>${esc(a.description)}` : ""}</small></td><td>${needTag(a)}</td><td class="qc">${srcBtn(a.site, true)}</td></tr>`;
+  const header = (h) => `<tr class="${jumps(h.site)}"><td><span class="qn">${esc(h.name)}</span><small>${[h.description && esc(h.description), h.via === "read" && `${h.by === ep.function ? "" : `${esc(h.by)} `}${h.where === "handler" && h.by === ep.function ? "핸들러" : BY[h.where]}에서 읽음`].filter(Boolean).join(" · ")}</small></td><td>${needTag(h)}</td><td class="qc">${srcBtn(h.site, true)}</td></tr>`;
+  const note = (f) => `<div class="qnote${jumps(f.site)}"><b>${icon("warn")}이름을 알 수 없는 헤더가 더 있을 수 있습니다</b><p>${f.by_name ? `헤더 이름을 <code>${esc(f.to)}</code> 값으로 정합니다. 그 값은 코드에 없습니다.` : `${f.to ? `받은 헤더를 통째로 <code>${esc(f.to)}</code>에 넘깁니다.` : "받은 헤더를 통째로 씁니다."} 어떤 이름이 오는지는 코드에 없습니다.`}</p><p><code>${esc(f.code)}</code></p>${f.comment ? `<span class="muted">코드 주석</span><q>${esc(f.comment)}</q>` : ""}${srcBtn(f.site, true)}</div>`;
+  const src = q.source === "code" ? `<p class="qhelp">${M.meta.static ? "프로젝트를 import 하지 못해 코드만 읽었습니다. 라이브러리가 정하는 값은 빠져 있을 수 있습니다." : ep.routes[0].startsWith("WEBSOCKET") ? "WebSocket 은 FastAPI 문서에 나오지 않아 코드에서 읽었습니다." : "FastAPI 문서 정보 없이 코드에서 읽었습니다."}</p>` : "";
+  body.innerHTML = `<div class="fp" tabindex="-1">
+    ${all.length > 1 && all.includes(ep) ? `<label class="qpick">이 그래프를 부르는 API ${all.length}개<select class="sel" id="apiPick">${all.map(e => `<option value="${esc(apiKey(e))}"${e === ep ? " selected" : ""}>${esc(e.routes[0])}</option>`).join("")}</select></label>` : ""}
+    <div class="frow fdef${jumps([ep.file, ep.line])}"><div class="qadr">${ep.routes.map(r => `<b>${esc(r)}</b>`).join("")}${q.stream ? `<span class="ftag">스트리밍 응답</span>` : ""}</div><div class="fdl"><span>${ep.doc ? esc(ep.doc) : `<span class="muted">설명(docstring) 없음</span>`}</span>${srcBtn([ep.file, ep.line], true)}</div></div>
+    ${q.path_known ? "" : `<p class="qhelp">주소의 일부는 코드에서 정해지지 않았거나, 이 라우터를 붙인 앱을 찾지 못했습니다. 실제 주소는 앞부분이 다를 수 있습니다.</p>`}${src}
+    ${ep.graphs?.length ? "" : `<p class="qhelp">${ep.invokes_graph ? "그래프를 실행하지만, 지도의 어느 그래프인지는 찾지 못했습니다." : "이 API 는 그래프를 부르지 않습니다."}</p>`}
+    <section class="fsec"><h3>${icon("lock")}토큰</h3>${q.auth.length ? `<table class="qt"><tbody>${q.auth.map(token).join("")}</tbody></table>` : `<p class="qhelp">FastAPI 인증 선언이 없습니다.${q.headers.some(h => h.via === "read" && h.where !== "middleware") ? " 직접 만든 인증이 있다면 아래에 그 코드가 읽는 헤더만 나옵니다." : ""}</p>`}</section>
+    <section class="fsec"><h3>${icon("tokens")}헤더 <span class="muted num">${q.headers.length}</span></h3>${q.headers.length ? `<table class="qt"><tbody>${q.headers.map(header).join("")}</tbody></table>` : ""}${q.forwards.map(note).join("")}
+      <p class="qhelp">${q.headers.length || q.forwards.length ? "" : "코드에서 읽는 헤더가 없습니다. "}API 게이트웨이나 프록시가 붙이는 헤더는 이 레포에 없어 나오지 않습니다.</p></section>
+    <section class="fsec"><h3>${icon("state")}요청 값 <span class="muted num">${q.model ? `${esc(q.model.name)}${q.model.many ? " 목록" : ""} · ` : ""}${main.length}</span></h3>
+      ${q.values.length ? `<table class="qt"><thead><tr><th>이름</th><th>필수</th><th>들어가는 state</th><th></th></tr></thead><tbody>${q.values.map(row).join("")}</tbody></table>` : `<p class="qhelp">${q.raw ? "본문을 받지만 어떤 값이 있는지는 코드에 없습니다." : "보낼 값이 없습니다."}</p>`}${q.values.some(v => v.by_name) ? `<p class="qhelp">요청 모델이 없어 코드가 이름으로 꺼내 쓰는 값만 나옵니다.</p>` : ""}</section>
+    ${q.curl ? `<section class="fsec"><h3>${icon("code")}요청 예시 <button class="btn sm" data-curl>${icon("file")}복사</button></h3><pre class="qcurl" tabindex="0" aria-label="curl 요청 예시">${esc(q.curl)}</pre><p class="qhelp"><span class="mono">$BASE_URL</span> 은 서버 주소, <span class="mono">&lt;이름&gt;</span> 과 나머지 <span class="mono">$변수</span> 는 직접 채울 값입니다.</p></section>` : `<p class="qhelp">WebSocket 은 curl 예시를 만들지 않습니다.</p>`}</div>`;
+  if (body.dataset.api !== S.api) { body.dataset.api = S.api; body.scrollTop = 0; }
+  $("#apiPick") && ($("#apiPick").onchange = (e) => { showApi(e.target.value); $("#apiPick")?.focus(); });
+}
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-curl]"), v = e.target.closest("[data-apiv]"), r = e.target.closest("[data-api]");
+  if (c) { navigator.clipboard?.writeText(API_BY.get(S.api).request.curl).then(() => toast("요청 예시를 복사했습니다"), () => toast("복사하지 못했습니다")); return; }
+  if (v && !e.target.closest("[data-sites], [data-find]")) { pickValue(v.dataset.apiv); return; }
+  if (r && !e.target.closest(".loc, .code-btn, .code-act, button:not([data-api])")) showApi(r.dataset.api);
+});
+
 /* ---------- entry points ---------- */
 function renderEntry() {
-  const eps = M.entrypoints;
+  const eps = M.entrypoints, req = API_BY.size > 0, none = `<span class="muted">—</span>`;
+  const list = (xs) => xs.length ? `<div class="qlist">${xs.map(x => `<span>${x}</span>`).join("")}</div>` : none;
+  const cols = (ep) => { const q = ep.request; if (!req) return ""; if (!q) return `<td>${none}</td>`.repeat(3);
+    return `<td>${list([...new Set(q.auth.map(a => esc(SCHEME[a.scheme])))])}</td><td>${list([...q.headers.map(h => `<span class="mono">${esc(h.name)}${h.required ? "*" : ""}</span>`), ...(q.forwards.length ? [`<span class="ftag warn" title="받은 헤더를 통째로 넘기는 코드가 있습니다">이름 모름</span>`] : [])])}</td>
+        <td>${topVals(q).length ? `<span class="mono">${topVals(q).map(v => esc(v.name) + (v.required ? "*" : "")).join(", ")}</span>` : none}</td>`; };
   $("#v-entry").innerHTML = `
-    <div class="head"><div><h1>Entry points</h1><p>HTTP routes found in imported modules and how they feed the graph.</p></div></div>
+    <div class="head"><div><h1>Entry points</h1><p>${req ? "그래프를 부르는 API 와 요청에 필요한 정보입니다." + (API_OFF ? "" : " 줄을 누르면 지도와 요청 정보가 열립니다.") + " * 는 필수입니다." : "HTTP routes found in imported modules and how they feed the graph."}</p></div></div>
     ${eps.length ? "" : `<p class="callout warn">${icon("warn")}No routes were imported. Pass <span class="mono">--import your_app.api</span> so routers are loaded. Files with routes that were not imported are listed under Coverage.</p>`}
     <div class="panel" style="flex:1"><div class="panel-h">${icon("entry")}<h2>Routes</h2><span class="chip">${eps.length}</span></div>
-      <div class="scroll"><table><thead><tr><th>Route</th><th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
-      ${eps.map(ep => `<tr><td>${ep.routes.map(r => `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>
+      <div class="scroll"><table${req ? ` class="qreq"` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
+      ${eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r)}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}
         <td><span class="mono">${esc(ep.function)}</span><div>${loc(ep.file, ep.line)}</div><div class="muted">${esc(ep.doc)}</div></td>
-        <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || `<span class="muted">—</span>`}</td>
-        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : `<span class="muted">—</span>`}</td></tr>`).join("")}
+        <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || none}</td>
+        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : none}</td></tr>`).join("")}
       </tbody></table></div></div>
     ${apiCallsSec()}`;
 }
@@ -4068,12 +4177,12 @@ function findHome(it) {
   const root = [...n.keys()].find(g => !graphParent(g));
   return sub(root || [...n].reduce((a, b) => b[1].size > a[1].size ? b : a)[0]);
 }
-const hereNow = () => ({ graph: S.graph, sub: S.sub, node: S.node, subNode: S.subNode, find: S.find, label: S.find ? finder().by.get(S.find).name : S.subNode || S.node || "" });
+const hereNow = () => ({ graph: S.graph, sub: S.sub, node: S.node, subNode: S.subNode, find: S.find, api: S.api, label: S.api ? "API 요청" : S.find ? finder().by.get(S.find).name : S.subNode || S.node || "" });
 function showAt(p, fh = []) {
   window.lgsCode?.undock?.(); window.lgsHooks?.leave?.();
   if (UI.detailCollapsed) toggleDetail(false);
   if (S.tab !== "map" || p.graph !== S.graph) go({ tab: "map", node: null, ...p, fh });
-  else { Object.assign(S, { node: null, sub: null, subNode: null, find: null, res: null }, p, { fh }); mapHash(); renderRight(); markSelected(FLOW); inView("#diagram .node.sel"); inView("#diagram .node.fm"); }
+  else { Object.assign(S, { node: null, sub: null, subNode: null, find: null, res: null, api: null, apiv: null }, p, { fh }); mapHash(); renderRight(); markSelected(FLOW); inView("#diagram .node.sel"); inView("#diagram .node.fm"); }
   if (narrow.matches) $("#rp")?.scrollIntoView({ block: "start" });
   $(".fp")?.focus({ preventScroll: true });
 }
@@ -4086,8 +4195,8 @@ function showNode(gid, name) {  // a row's 노드 button: the node's own panel, 
   const fh = [...(S.fh || []), hereNow()], g = G[gid];
   showAt(graphParent(g) ? { graph: rootOf(g).id, sub: gid, subNode: name } : { graph: gid, node: name }, fh);
 }
-function findBack() { const fh = [...S.fh], p = fh.pop(); if (p) showAt({ graph: p.graph, sub: p.sub, node: p.node, subNode: p.subNode, find: p.find }, fh); }
-const dropFind = () => { S.find = null; S.fh = []; S.res = null; };
+function findBack() { const fh = [...S.fh], p = fh.pop(); if (p) showAt({ graph: p.graph, sub: p.sub, node: p.node, subNode: p.subNode, find: p.find, api: p.api }, fh); }
+const dropFind = () => { S.find = null; S.fh = []; S.res = null; S.api = null; S.apiv = null; };
 function closeFind() { dropFind(); mapHash(); renderRight(); markSelected(FLOW); }
 
 /* on the map: nodes that touch the field stay, marked Output / 읽음 / 분기; a sub-agent card or a sub-graph's node stands for the nodes inside */
@@ -4103,7 +4212,7 @@ function drawnAs(F, gid, name) {
 const MARK = { w: ["w", "Output"], m: ["w", "Output"], r: ["r", "읽음"], b: ["b", "분기"], c: ["r", "Call"] };
 function applyFind(F) {
   const svg = F.el?.querySelector("svg"); if (!svg) return;
-  const it = !RP && S.find?.[0] === "f" ? finder().by.get(S.find) : null, on = !!it?.sites.length;
+  const it = RP ? null : S.find?.[0] === "f" ? finder().by.get(S.find) : S.apiv ? { sites: valueSites(API_BY.get(S.api), S.apiv) } : null, on = !!it?.sites.length;
   if (!on && !svg.classList.contains("finding")) return;
   svg.classList.toggle("finding", on);
   svg.querySelectorAll(".fbadge").forEach(x => x.remove());
@@ -4115,9 +4224,10 @@ function applyFind(F) {
     if (s.role === "b" && s.g.id === F.gid) from.add(s.node === "__start__" ? s.node : mid(s.node));
   });
   const ids = new Set(marks.keys());
+  if (S.apiv) { ids.add("api_in"); ids.add("__start__"); }
   ids.forEach(id => { const m = id.match(/^([ax])(\d+)_(\d+)?/); if (m) { ids.add(`c${m[2]}_agents`); if (m[1] === "x") ids.add(`x${m[2]}_${m[3]}`); } });
   svg.querySelectorAll(".node, .cluster").forEach(el => {
-    if (!ids.has(el.dataset.nid)) return;
+    if (!ids.has(el.dataset.nid || nodeId(el))) return;
     el.classList.add("fm");
     const m = marks.get(el.dataset.nid), r = m && el.querySelector(":scope > rect.label-container, :scope > rect:not(.plate)"); if (!r) return;
     el.classList.add(`fm-${["w", "r", "b"].find(k => m.has(k))}`);
@@ -4931,6 +5041,7 @@ RESTORE = zv.length >= 3 ? { z: zv[0] === "" ? null : +zv[0], x: +zv[1] || 0, y:
 if (hp.get("sub") && G[hp.get("sub")]) { S.sub = hp.get("sub"); S.subNode = hp.get("sn") || null; }
 if (G[S.graph] && graphParent(G[S.graph])) Object.assign(S, toRoot({ graph: S.graph, node: S.node }));
 if (!RP && S.tab === "map" && !S.node && !S.subNode && finder().by.has(hp.get("find"))) S.find = hp.get("find");
+if (!RP && S.tab === "map" && !S.node && !S.sub && !S.find && API_BY.has(hp.get("api"))) S.api = hp.get("api");
 if (hp.get("panels") === "focus") { UI.navCollapsed = true; UI.detailCollapsed = true; }
 applyPanels();
 render();
