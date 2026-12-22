@@ -517,6 +517,16 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
 
   `Esc` closes from the inside out: the drawer, then the opened sub-agent, then the selection. Only when nothing is open does it go back to the previous screen (as `⌘[` does).
 
+- **Find a field or schema** (since v1.41.0): the search box at the top right (`/`) lists **필드** (state fields, LLM output fields, tool arguments), **스키마**, **노드** and **Tool**, with how many nodes write (씀) and read (읽음) a field and how many branch conditions (분기) use it. Exact names come first, then names that start with the text, then names that contain it, then descriptions. Case, `_`, `-` and spaces do not matter; `MainState.route` keeps to one schema, and `state.route` copied from code works. State fields with the same name and type in several schemas are one row (**스키마 N곳**). `↑` `↓` `Enter` `Esc` work, and an `Enter` that only finishes a Korean syllable does not pick anything.
+![The field panel for route: declaration, where it is written and the branch conditions, with the nodes marked on the map](assets/field-finder.png)
+
+  - **The field's panel** opens in the right panel: the line that declares it, one sentence on how it is used, and then **쓰는 곳**, **읽는 곳** and **분기 조건**, one row per code line. **노드** opens that node (the back button returns to the field); **코드** opens the line in place of the graph, with the same preview as the node panel. A line several sub-agents share is one row (`fare_agent 외 2`), and past five rows the rest folds.
+  - Flags: used in a branch, merged by a reducer, filled by the API, **읽는 노드 없음** (nodes only: code outside the graph may still read it from the result) and **안 쓰는 필드**. When a node reads the whole state, the panel says so instead of calling the field unread.
+  - **이름이 같은 항목** lists other schemas, LLM outputs and tool arguments with the same name. Only the name matches; it does not mean the value flows there.
+  - On the map the nodes that touch the field are marked and the rest dims. A field that lives in a sub-graph opens that sub-graph on the right with the panel in the drawer; switch sub-agents with the chips and the panel stays.
+  - A **schema** shows its declaration, the graphs that use it and its fields with counts. In the State table, click a field name for the same panel.
+  - Not searched: keys inside a dict and API request body models. A field whose declaration is not in the project's source (a library class, `TypedDict("T", {...})`) has no code button. An exported HTML file shows line numbers only.
+
 - **Node hover card**: rest the pointer on a node for 0.3 s and a card shows what goes in and what comes out: the state fields it reads and writes with the types declared in the graph's state class (`누적` marks a reducer such as `add_messages`), the function signature, the docstring's Args/Returns, the fields of a `with_structured_output(...)` model and the label set of a decision call. Everything comes from the code; a field the state class does not declare says **타입 없음** instead of a guess. Hover a field in the card to light up the other nodes that read or write it; click the card to pin the node in the panel. It works the same in the main flow and in an opened sub-agent. The same facts go into the app chat's screen context (which also says which node and which sub-agent are open on the right) and the published page.
 ![Hover card on rewrite: reads and writes with types, signature, structured output and decision labels](assets/node-hover.png)
 
@@ -558,10 +568,10 @@ Long lists end in a `+N` chip that expands in place (State's Read by / Written b
 | Fold the sidebar to icons, or unfold it | `⌘\` (or `⌘B`) | `Ctrl+\` (or `Ctrl+B`) |
 | Toggle the right panel | `⌥⌘B` | `Ctrl+Alt+B` |
 | Ask about the screen (app only) | `⌘K` | `Ctrl+K` |
-| Search | `/` | `/` |
+| Find a field, schema, node or tool (`↑` `↓` `Enter`) | `/` | `/` |
 | Flip the flow between top-down and left-right | `L` | `L` |
 | Open or close 크게 보기 (the flow over the window); `/` inside it finds a node | `F` | `F` |
-| Close a popover or the Ask box, then the drawer, the opened sub-agent, the selection, then 크게 보기, then go back one screen | `Esc` | `Esc` |
+| Close a popover or the Ask box, then the code beside the panel, the field panel, the drawer, the opened sub-agent, the selection, then 크게 보기, then go back one screen | `Esc` | `Esc` |
 | Back to the previous screen (also the mouse back button) | `⌘[` | `Ctrl+[` |
 
 **크게 보기** in the Flow panel header, next to the direction toggle (or `F`), lifts the Flow panel over the whole window: the same drawing with its selection, expanded sub-agents, replay and comment pins, re-fitted to the bigger space (and, on 자동, the direction is picked again for the wider panel). A node opens its detail as a drawer over the right side, and the drawing moves so the node stays in view; a sub-agent opens its graph in a wider drawer. `/` opens a small find: type part of a node name, `Enter` goes to it. `Esc` closes one thing at a time: the find, the drawer, then the big view; `F` or ✕ closes it too. It is not remembered: the app opens in the normal layout. To get only more width, fold the sidebar (`⌘\`) and the right panel (`⌥⌘B`).
@@ -653,7 +663,7 @@ What it does when a client starts it:
 | `get_node` | file:line, docstring, state reads / writes, LLM / tool / HTTP calls, routes out |
 | `find_path` | shortest route between two nodes |
 | `search` | nodes, fields, tools matching text |
-| `state_field_usage` | who reads and writes a field |
+| `state_field_usage` | who reads and writes a field, with file:line, and where it is declared |
 | `who_uses_tool` | who binds or calls a tool, its endpoints |
 | `list_llm_calls` | every LLM / embedding / decision call site |
 | `list_entry_points` | HTTP routes, whether they invoke the graph, state they fill |
