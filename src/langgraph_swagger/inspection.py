@@ -806,6 +806,24 @@ def _kind(v: str) -> str:
 
 
 # --------------------------------------------------------------------------- SCA
+_GPL = re.compile(r"\bA?GPL|GNU (Affero )?General Public|Affero")
+
+
+def gpl_of(expr: str | None, field: str | None, classifiers: list[str] | None) -> tuple[str, bool, str]:
+    """("GPL" / "AGPL" / "", is another license declared beside it, the text it was read from). The SPDX expression
+    decides when there is one: ``GPL-3.0 OR MIT`` lets the user pick MIT, so it is not a finding. The old free-text
+    field may hold whole license texts (pandas: BSD plus those of bundled code), so only its first line counts."""
+    first = next((x.strip() for x in (field or "").splitlines() if x.strip()), "")[:200]
+    text = (expr or "").strip() or (first if " OR " in first else "")
+    if text:
+        ways = [w for w in re.split(r"\s+OR\s+", text) if not _GPL.search(w) or re.search(r"LGPL|Lesser", w)]
+        return ("" if ways or not _GPL.search(text) else "AGPL" if re.search(r"AGPL|Affero", text) else "GPL"), False, text
+    marks = [c for c in classifiers or [] if c.startswith("License ::") and c.count("::") > 1 or c == "License :: Public Domain"]
+    gpl = [x for x in [first, *marks] if _GPL.search(x) and not re.search(r"LGPL|Lesser", x)]
+    free = [c for c in marks if c not in gpl]
+    return ("AGPL" if any(re.search(r"AGPL|Affero", x) for x in gpl) else "GPL") if gpl else "", bool(free), " · ".join(gpl)
+
+
 def sca(scan: Scan, db_file: str | None, env: bool = True) -> dict:
     """Open-source findings + what the DB covered. ``env``: read installed package licenses."""
     root = scan.root
@@ -837,12 +855,11 @@ def sca(scan: Scan, db_file: str | None, env: bool = True) -> dict:
                 n = osv.norm(d.metadata.get("Name") or "")
                 if n not in pinned:
                     continue
-                lic = " ".join([d.metadata.get("License") or "", d.metadata.get("License-Expression") or "",
-                                *[c for c in d.metadata.get_all("Classifier") or [] if c.startswith("License")]])  # fmt: skip
-                if re.search(r"\b(A?GPL|GNU (Affero )?General Public)", lic) and not re.search(r"LGPL|Lesser", lic):
-                    short = "AGPL" if re.search(r"AGPL|Affero", lic) else "GPL"
-                    scan.hit("gpl_license", pinned[n][1], _lock_line(root, pinned[n][1], n, pinned[n][0]), f"{n} {pinned[n][0]} 의 라이선스가 {short} 입니다",
-                             [f"패키지: {n} {pinned[n][0]}", f"라이선스 표기: {lic.strip()[:120]}"], severity="high" if short == "AGPL" else "medium", target=n)  # fmt: skip
+                short, dual, lic = gpl_of(d.metadata.get("License-Expression"), d.metadata.get("License"), d.metadata.get_all("Classifier"))
+                if short:
+                    what = f"의 라이선스에 {short} 와 다른 것이 함께 적혀 있습니다(골라 쓸 수 있는지 확인)" if dual else f"의 라이선스가 {short} 입니다"
+                    scan.hit("gpl_license", pinned[n][1], _lock_line(root, pinned[n][1], n, pinned[n][0]), f"{n} {pinned[n][0]} {what}",
+                             [f"패키지: {n} {pinned[n][0]}", f"라이선스 표기: {lic[:120]}"], severity="low" if dual else "high" if short == "AGPL" else "medium", target=n)  # fmt: skip
             info["licenses"] = True
         except Exception:
             info["licenses"] = False
@@ -1245,6 +1262,13 @@ def summary_md(data: dict) -> str:
 
 if __name__ == "__main__":  # self-check: a few must-hit / must-not-hit lines, no network
     import tempfile
+
+    osi = "License :: OSI Approved :: "
+    assert gpl_of("GPL-3.0-only OR MIT", None, None)[0] == "" and gpl_of("AGPL-3.0-only AND MIT", None, None)[0] == "AGPL"
+    assert gpl_of(None, "BSD 3-Clause License\n\n... GNU General Public License ...", [osi + "BSD License"])[0] == ""
+    assert gpl_of(None, "GPL-3.0", []) == ("GPL", False, "GPL-3.0") and gpl_of(None, "LGPL-3.0", [])[0] == ""
+    both = [osi + "MIT License", osi + "GNU General Public License v2 (GPLv2)"]
+    assert gpl_of(None, None, both)[:2] == ("GPL", True) and gpl_of(None, None, both[1:])[:2] == ("GPL", False)
 
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "app.py"), "w") as fh:

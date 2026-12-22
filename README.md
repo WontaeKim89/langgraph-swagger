@@ -17,22 +17,65 @@ Tracing (LangSmith, Langfuse) shows what one request did. This shows everything 
 
 ## Quick start
 
-**macOS** (app + `lgs` command):
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| You get | app window + `lgs` | `lgs`, screens in the browser | `lgs`, screens in the browser |
+| Needs | macOS 12 or later, Apple silicon or Intel | [uv](https://docs.astral.sh/uv/) and [git](https://git-scm.com/downloads) | uv and git |
+| Installed for you | uv, Python | Python | Python |
+
+**macOS**: one line in Terminal puts `LangGraph Swagger.app` in `~/Applications` and installs `lgs`.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-This puts `LangGraph Swagger.app` in `~/Applications` and installs `lgs`. Run the same line again to update, or press the update button at the bottom of the app's sidebar. Click the version there to see what each release added and fixed ([CHANGELOG.md](CHANGELOG.md)). You can also download `LangGraph-Swagger-macOS.zip` from [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest); the app is not signed, so macOS asks you to allow it once (see [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#download-the-app-macos)).
+Without a terminal: download `LangGraph-Swagger-macOS.zip` from [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest). The app is not signed with an Apple Developer ID, so macOS asks you to allow it once (see [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#download-the-app-macos)).
 
-**Windows and Linux** (same screens, in the browser), or the `lgs` command alone on any OS. Needs [uv](https://docs.astral.sh/uv/) and git:
+**Windows** (PowerShell). The first line installs uv; skip it if you have it, and open a new terminal after it:
 
-```bash
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 lgs app
 ```
 
-`v1` always points at the latest release. Update with `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`; the same line also updates an install made from a wheel. With pipx: `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1`, and `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` to update.
+**Linux**, or the `lgs` command alone on a Mac. The same, with uv's own installer first:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
+lgs app
+```
+
+`v1` always points at the latest release. With pipx instead of uv: `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1` (the button that installs a project's environment still needs uv).
+
+**Update.** macOS: the **업데이트** (update) button at the bottom of the app's sidebar, or the install line again. Elsewhere: `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` (also for an install made from a wheel), or `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1`. A failed update keeps the version you have; recent projects and settings stay. Click the version in the sidebar to see what each release changed ([CHANGELOG.md](CHANGELOG.md)).
+
+**Uninstall.** Quit the app, then:
+
+```bash
+uv tool uninstall langgraph-swagger
+rm -rf ~/Applications/LangGraph\ Swagger.app ~/Library/Application\ Support/langgraph-swagger ~/.cache/langgraph-swagger   # macOS
+rm -rf ~/.local/share/langgraph-swagger ~/.cache/langgraph-swagger   # Linux
+```
+
+On Windows the folders are `%LOCALAPPDATA%\langgraph-swagger` and `%USERPROFILE%\.cache\langgraph-swagger`. Each project you opened keeps its map in `.langgraph-swagger/`, which you can delete too.
+
+**If it does not work**
+
+| You see | Do this |
+|---|---|
+| `lgs: command not found` / `'lgs' is not recognized` right after the install | Open a new terminal. Still missing (an install before v1.44.0, or the app from the zip): `~/.local/bin/uv tool update-shell`, then a new terminal |
+| `uv: command not found` / `'uv' is not recognized` | Open a new terminal; if uv is not installed, run the first line above |
+| `Git executable not found` | Install [git](https://git-scm.com/downloads) and open a new terminal, or install the two wheels (see offline networks below). `install.sh` and the macOS app do not need git |
+| macOS: "'LangGraph Swagger' Not Opened" (열지 않음) | System Settings → Privacy & Security → **Open Anyway**, once. The `curl` line above avoids it |
+| `uv tool upgrade` says `Nothing to upgrade` (the command versions before v1.38.2 show) | `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` |
+| `lgs: cannot listen on 127.0.0.1:<port>` | Another program uses that port: leave `--port` out, or give another |
+| `lgs: cannot write the map to ...` / 이 폴더에 지도를 저장할 수 없습니다 | Allow writing to the project folder, or open a copy in a folder of yours |
+| 정적 분석 모드 (static mode) in the bell | The map is drawn from source text because the project's Python environment is missing or does not import. Press **환경 설치** (needs uv), or install the project as its README says and press **다시 분석** |
+| `invalid peer certificate: UnknownIssuer` | A company proxy: set `UV_SYSTEM_CERTS=1` (uv before 0.9: `UV_NATIVE_TLS=1`) and run the line again |
+
+More: [GUIDE: Troubleshooting](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#troubleshooting).
 
 **Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the one dependency (`truststore`) come from there; lgs itself still comes from GitHub.
 
@@ -260,7 +303,8 @@ More: [GUIDE: Privacy and security](https://github.com/WontaeKim89/langgraph-swa
 - macOS gets a native app window. On Windows and Linux, `lgs app` serves the same screens in the browser; both are tested on every pull request with the network cut.
 - GitHub is needed for comments, mentions, issues and PR descriptions in Versions. GitHub Enterprise Server works; GitLab is not supported.
 - Paths decided only at runtime (a router returning a state value, a tool picked by name from a database) are shown as the known candidates or listed as unresolved, not guessed.
-- The functional API (`@entrypoint`) and graphs without a `StateGraph` builder get the `get_graph()` structure only.
+- The functional API (`@entrypoint` / `@task`) is drawn as its tasks and the LLM, tool and HTTP calls in them; an arrow means "calls it", not "runs next", because the order is plain Python. `create_agent` / `create_react_agent` graphs show the model and tools they were given. Other graphs without a `StateGraph` builder get the `get_graph()` structure only.
+- Opening a project writes only its `.langgraph-swagger/` folder: no lock file, `egg-info` or `__pycache__`. A project with a `uv.lock` and no virtualenv gets its environment in `~/.cache/langgraph-swagger/envs`.
 - Refactoring rules were checked on fixtures with planted items (25 of 27 found, no wrong item). Recall on real repos has not been measured.
 - Inspection rules: 59 of 59 planted lines found and 0 of 38 safe look-alikes flagged (`langgraph-swagger inspect --selftest` runs the same corpus from the installed package; it is our own corpus, not a detection rate); on four public LangGraph repos the 7 findings outside tests were all correct. Only one-function data flow is followed, and the KISA list's class-b and class-c items are not checked yet.
 - The interface text is mostly Korean.

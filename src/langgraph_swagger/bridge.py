@@ -219,6 +219,8 @@ class Server(ThreadingHTTPServer):
     (fonts, scripts, polling), and Windows refuses the ones that do not fit in the queue."""
 
     request_queue_size = 128
+    # On Windows SO_REUSEADDR lets a second server take a port that is in use, and requests go to either one
+    allow_reuse_address = os.name != "nt"
 
 
 def serve(

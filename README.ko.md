@@ -12,17 +12,63 @@ LangGraph 에이전트의 그래프 구조를 한 화면으로 보여주는 앱�
 
 ## Install
 
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| 설치되는 것 | 앱 창 + `lgs` 명령 | `lgs` 명령, 화면은 브라우저 | `lgs` 명령, 화면은 브라우저 |
+| 미리 필요한 것 | macOS 12 이상(Apple silicon · Intel) | [uv](https://docs.astral.sh/uv/), [git](https://git-scm.com/downloads) | uv, git |
+| 알아서 설치되는 것 | uv, Python | Python | Python |
+
+**macOS**: 터미널에 한 줄이면 `~/Applications` 에 앱이, 그리고 `lgs` 명령이 설치된다.
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | sh
 ```
 
-앱이 `~/Applications` 에 설치되고, 터미널 명령 `lgs` 도 함께 설치된다. 앱 버전과 업데이트 상태는 사이드바 맨 아래에 항상 보이고, 새 버전이 나오면 거기서 **업데이트**를 눌러 설치한다. 버전을 누르면 버전별로 추가·수정된 내용(업데이트 내역)을 볼 수 있고, 업데이트한 뒤에는 한 번 자동으로 열린다.
+터미널을 쓰지 않으려면 [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest) 에서 `LangGraph-Swagger-macOS.zip` 을 받는다. Apple 개발자 서명이 없는 앱이라 macOS 가 첫 실행을 한 번 막는다. 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기**를 누르면 된다.
 
-(zip 으로 받아서 설치하면 macOS 가 첫 실행을 한 번 막는다. 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기**.)
+**Windows**(PowerShell). 첫 줄은 uv 설치다. 이미 있으면 건너뛰고, 설치했으면 터미널을 새로 연다.
 
-회사 네트워크(보안 프록시)에서 업데이트가 `UnknownIssuer` 로 실패하면 v1.19.2 부터는 OS 인증서 저장소를 쓰므로 그대로 된다(앱의 업데이트는 최신 `install.sh` 를 받아 실행하므로 이전 버전 앱도 **다시 시도**로 된다). 그래도 안 되면 터미널에서 한 번 `curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | UV_NATIVE_TLS=1 sh` 를 실행한다. 자세한 내용은 [GUIDE.md](GUIDE.md#troubleshooting).
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
+lgs app
+```
 
-Windows·Linux 는 `uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 설치하고 `lgs app` 으로 같은 화면을 브라우저에서 쓴다([uv](https://docs.astral.sh/uv/) 와 git 필요). macOS 에서도 `lgs` 명령만 필요하면 같은 한 줄이면 된다. `v1` 은 항상 최신 릴리스를 가리킨다. 업데이트는 `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` 이고, wheel 로 설치한 경우에도 같은 명령을 쓴다. pipx 는 `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 설치하고 `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 업데이트한다.
+**Linux**, 또는 Mac 에서 `lgs` 명령만 쓸 때. uv 설치 줄만 다르다.
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
+lgs app
+```
+
+`v1` 은 항상 최신 릴리스를 가리킨다. uv 대신 pipx 를 쓰면 `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1` 이다(프로젝트 환경을 만들어 주는 버튼에는 그래도 uv 가 필요하다).
+
+**업데이트.** macOS 는 앱 사이드바 맨 아래의 **업데이트** 버튼, 또는 설치할 때 쓴 한 줄을 다시 실행한다. 그 밖에는 `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`(wheel 로 설치했어도 같다), pipx 는 `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` 이다. 업데이트가 실패하면 쓰던 버전이 그대로 남고, 최근 프로젝트와 설정도 그대로다. 사이드바의 버전을 누르면 버전별로 바뀐 내용이 나온다.
+
+**삭제.** 앱을 종료한 다음:
+
+```bash
+uv tool uninstall langgraph-swagger
+rm -rf ~/Applications/LangGraph\ Swagger.app ~/Library/Application\ Support/langgraph-swagger ~/.cache/langgraph-swagger   # macOS
+rm -rf ~/.local/share/langgraph-swagger ~/.cache/langgraph-swagger   # Linux
+```
+
+Windows 에서는 `%LOCALAPPDATA%\langgraph-swagger` 와 `%USERPROFILE%\.cache\langgraph-swagger` 를 지운다. 열었던 프로젝트마다 지도가 `.langgraph-swagger/` 에 남아 있으니 필요 없으면 같이 지운다.
+
+**안 될 때**
+
+| 이렇게 나오면 | 이렇게 한다 |
+|---|---|
+| 설치 직후 `lgs: command not found` / `'lgs' is not recognized` | 터미널을 새로 연다. 그래도 없으면(v1.44.0 이전에 설치했거나 zip 으로 앱만 받은 경우) `~/.local/bin/uv tool update-shell` 을 실행하고 다시 새로 연다 |
+| `uv: command not found` / `'uv' is not recognized` | 터미널을 새로 연다. uv 를 설치한 적이 없으면 위의 첫 줄부터 실행한다 |
+| `Git executable not found` | [git](https://git-scm.com/downloads) 을 설치하고 터미널을 새로 열거나, 아래 폐쇄망 방법으로 wheel 두 개를 설치한다. `install.sh` 와 macOS 앱에는 git 이 필요 없다 |
+| macOS "'LangGraph Swagger'을(를) 열지 않음" | 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기** 를 한 번 누른다. 위의 `curl` 한 줄로 설치하면 나오지 않는다 |
+| `uv tool upgrade` 가 `Nothing to upgrade` 라고 함(v1.38.2 이전 버전이 보여주는 명령) | `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` |
+| `lgs: cannot listen on 127.0.0.1:<포트>` | 다른 프로그램이 그 포트를 쓰고 있다. `--port` 를 빼거나 다른 번호를 준다 |
+| `lgs: cannot write the map to ...` / 이 폴더에 지도를 저장할 수 없습니다 | 프로젝트 폴더에 쓰기 권한을 주거나, 내 폴더로 복사해서 연다 |
+| 알림에 **정적 분석 모드** | 프로젝트의 Python 환경이 없거나 import 가 안 돼 소스만 읽고 그린 지도다. **환경 설치**(uv 필요)를 누르거나, 프로젝트 README 대로 설치한 뒤 **다시 분석**을 누른다 |
+| `invalid peer certificate: UnknownIssuer` | 회사 프록시 환경이다. `UV_SYSTEM_CERTS=1`(uv 0.9 이전은 `UV_NATIVE_TLS=1`)을 설정하고 같은 줄을 다시 실행한다 |
 
 github.com 은 되고 pypi.org 는 막힌 회사망에서는 먼저 `UV_INDEX_URL` 을 사내 미러(Nexus 등) 주소로 설정한다(예: `https://nexus.example.com/repository/pypi/simple`). 빌드 도구와 하나뿐인 의존성(`truststore`)은 미러에서, lgs 는 GitHub 에서 받는다.
 

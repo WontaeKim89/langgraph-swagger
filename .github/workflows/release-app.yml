@@ -165,3 +165,10 @@ jobs:
           else
             echo "$TAG is not the newest release ($NEWEST): ${TAG%%.*} stays"
           fi
+
+  # the published version on clean machines, with the commands README.md prints
+  install:
+    needs: app
+    uses: ./.github/workflows/install.yml
+    with:
+      mode: published

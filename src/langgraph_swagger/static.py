@@ -576,14 +576,23 @@ def _method(p: Project, mod: str, fn: ast.AST, name: str) -> tuple[str, ast.AST]
 def _returned_names(p: Project, mod: str, fn: ast.AST) -> list[str]:
     """Constant strings a router function can return (``return "tools"``)."""
     body = fn.body if isinstance(fn.body, list) else [ast.Return(fn.body)]
+    def results(v: ast.AST | None) -> list[ast.AST]:  # where a value can come from, never the test of an if
+        if isinstance(v, ast.IfExp):
+            return results(v.body) + results(v.orelse)
+        if isinstance(v, (ast.List, ast.Tuple, ast.BoolOp)):
+            return [x for e in getattr(v, "elts", None) or getattr(v, "values", []) for x in results(e)]
+        if isinstance(v, (ast.ListComp, ast.GeneratorExp)):
+            return results(v.elt)
+        if v is not None and _is_call(v, "Send"):
+            return results(_arg(v, 0, "node"))
+        return [v] if v is not None else []
+
     out: list[str] = []
     for n in (x for st in body for x in ast.walk(st)):
-        if isinstance(n, ast.Return) and n.value is not None:
-            vals = n.value.elts if isinstance(n.value, (ast.List, ast.Tuple)) else [n.value]
-            for v in vals:
-                name = p.const(mod, v)
-                if name and name not in out:
-                    out.append(name)
+        for v in results(n.value) if isinstance(n, ast.Return) else ():
+            name = p.const(mod, v)
+            if name and name not in out:
+                out.append(name)
     return out
 
 
@@ -620,30 +629,76 @@ def schema_fields(
     return f"{cmod}.{cls.name}", fields
 
 
+def _chain(node: ast.AST | None) -> tuple[ast.AST | None, list[ast.Call]]:
+    """``x.add_node(...).add_edge(...)`` -> (``x``, its calls, first one first)."""
+    calls: list[ast.Call] = []
+    while isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and not _is_call(node, "StateGraph"):
+        calls.insert(0, node)
+        node = node.func.value
+    return node, calls
+
+
+def _calls_on(p: Project, mod: str, scope: ast.AST, var: str, scopes: dict, depth: int = 0) -> list[ast.Call]:
+    """The builder calls made on ``var`` in ``scope``, and in the project functions it is handed to
+    (``self._add_edges(workflow)``, ``add_nodes(builder, ...)``), each tagged with the module it is in."""
+    out: list[ast.Call] = []
+    for c in ast.walk(scope):
+        if not isinstance(c, ast.Call) or (scopes and scopes.get(id(c), scope) is not scope):
+            continue
+        if isinstance(c.func, ast.Attribute) and c.func.attr in EDGE_CALLS and getattr(_chain(c)[0], "id", None) == var:
+            c.lgs_mod = mod  # type: ignore[attr-defined]
+            out.append(c)
+        at = next((i for i, a in enumerate(c.args) if isinstance(a, ast.Name) and a.id == var), None)
+        kw = next((k.arg for k in c.keywords if isinstance(k.value, ast.Name) and k.value.id == var), None)
+        if depth > 1 or (at is None and kw is None):
+            continue
+        own = isinstance(c.func, ast.Attribute) and getattr(c.func.value, "id", "") in ("self", "cls")
+        hit = _self_method(p, mod, scope, c.func.attr) if own else p.resolve(mod, c.func)
+        if hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef)) and hit[1] is not scope:
+            names = [a.arg for a in hit[1].args.posonlyargs + hit[1].args.args]
+            names = names[1:] if names[:1] in (["self"], ["cls"]) else names
+            name = kw or (names[at] if at is not None and at < len(names) else None)
+            if name:
+                out += _calls_on(p, hit[0], hit[1], name, {}, depth + 1)
+    return out if depth else sorted(out, key=lambda c: (c.lgs_mod != mod, c.lineno, c.end_lineno, c.end_col_offset))
+
+
+def _agents(p: Project, mod: str, tree: ast.Module) -> list[dict]:
+    """``x = create_agent(...)`` / ``create_react_agent(...)`` and ``@entrypoint`` functions, as builders of their own
+    (``shape``). Anywhere in the file: an agent is often made inside a function."""
+    from langgraph_swagger.lgs import _imported, is_agent_call, is_entrypoint
+
+    names, out, scopes = _imported(tree), [], None
+    for n in ast.walk(tree):
+        call = getattr(n, "value", None)
+        if isinstance(n, (ast.Assign, ast.Return)) and is_agent_call(call, names):
+            scopes = scopes or _scope_of(tree)
+            t = n.targets[0] if isinstance(n, ast.Assign) else None
+            var = getattr(t, "id", None) or getattr(t, "attr", None)
+            fname = getattr(scopes.get(id(n), tree), "name", None)
+            out.append({"mod": mod, "var": var, "call": call, "calls": [call], "scope": fname, "shape": "agent",
+                        "compiled": [var] if var and not fname else [], "name": var or fname or "agent"})  # fmt: skip
+        elif is_entrypoint(n, names):
+            out.append({"mod": mod, "var": n.name, "call": n, "calls": [n], "scope": n.name, "shape": "entrypoint",
+                        "compiled": [n.name], "name": n.name})  # fmt: skip
+    return out
+
+
 def find_builders(p: Project) -> list[dict]:
-    """Every ``x = StateGraph(...)`` with the calls made on ``x`` in the same scope."""
+    """Every ``x = StateGraph(...)`` with the calls made on ``x`` in the same scope (and in the helpers it is
+    handed to), then agents and entrypoints."""
     found = []
     for mod, tree in p.trees.items():
         scopes = None
         for n in ast.walk(tree):
-            if not (
-                isinstance(n, ast.Assign)
-                and _is_call(n.value, "StateGraph")
-                and isinstance(n.targets[0], ast.Name)
-            ):
+            if not (isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)):
+                continue
+            made, chained = _chain(n.value)  # x = StateGraph(S), or the whole graph in one chain of calls
+            if not _is_call(made, "StateGraph"):
                 continue
             scopes = scopes or _scope_of(tree)
             var, scope = n.targets[0].id, scopes.get(id(n), tree)
-            calls = [
-                c
-                for c in ast.walk(scope)
-                if isinstance(c, ast.Call)
-                and isinstance(c.func, ast.Attribute)
-                and c.func.attr in EDGE_CALLS
-                and isinstance(c.func.value, ast.Name)
-                and c.func.value.id == var
-                and scopes.get(id(c), tree) is scope
-            ]
+            calls = [c for c in chained if c.func.attr in EDGE_CALLS] + _calls_on(p, mod, scope, var, scopes)
             compiled = [
                 t.id
                 for a in ast.walk(tree)
@@ -656,26 +711,110 @@ def find_builders(p: Project) -> list[dict]:
                 for t in a.targets
                 if isinstance(t, ast.Name)
             ]
+            if chained and chained[-1].func.attr == "compile":
+                compiled.insert(0, var)
             fname = getattr(scope, "name", None)
             found.append(
                 {
                     "mod": mod,
                     "var": var,
-                    "call": n.value,
-                    "calls": sorted(calls, key=lambda c: c.lineno),
+                    "call": made,
+                    "calls": calls,
                     "scope": fname,
                     "compiled": compiled,
                     "name": compiled[0] if compiled else fname or var,
                 }
             )
+        found += _agents(p, mod, tree)
     return found
+
+
+def _node(name: str, kind: str = "function") -> dict:
+    return {"id": name, "name": name, "kind": kind, "reads": [], "writes": [], "writes_partial": False, "mutations": [],
+            "events": [], "unresolved": [], "prompts": [], "func": None, "meta": {}, "gotos": []}  # fmt: skip
+
+
+def agent_model(p: Project, b: dict, g: dict) -> dict:
+    """The loop ``create_agent(...)`` builds, from its arguments: the model, and the tools when there are any."""
+    call, mod = b["call"], b["mod"]
+    at = {"file": p.rel(mod), "line": call.lineno, "chain": []}
+    llm = _node("model" if call.func.id == "create_agent" else "agent", "opaque")
+    model, tools = _arg(call, 0, "model"), _arg(call, 1, "tools")
+    llm["events"] = [{**at, "kind": "llm", "label": f"model={ast.unparse(model)[:60]}" if model is not None else "model",
+                      "extra": {"static": True}}]  # fmt: skip
+    g["nodes"] = [llm]
+    g["edges"] = [{"source": START, "target": llm["name"], "kind": "normal"}]
+    g["notes"].append(f"Made by {call.func.id}(): its loop is drawn from the call's arguments; middleware is not drawn.")
+    hit = p.resolve(mod, tools) if isinstance(tools, ast.Name) else None
+    if hit and isinstance(hit[1], (ast.Assign, ast.AnnAssign)):
+        tools = hit[1].value
+    names = [ast.unparse(e)[:60] for e in tools.elts] if isinstance(tools, (ast.List, ast.Tuple)) else [ast.unparse(tools)[:60]] if tools is not None else []
+    if not names:
+        g["edges"].append({"source": llm["name"], "target": END, "kind": "normal"})
+        return g
+    box = _node("tools", "tools")
+    box["events"] = [{**at, "kind": "tool", "label": f"{n} (ToolNode)", "extra": {"tool": n, "static": True}} for n in names]
+    g["nodes"].append(box)
+    branch = {"name": "tool calls?", "reads": ["messages"], "events": []}
+    g["edges"] += [
+        {"source": llm["name"], "target": "tools", "kind": "conditional", "label": "tool calls", "conds": [], "branch": branch},
+        {"source": llm["name"], "target": END, "kind": "conditional", "label": "no tool call", "conds": [], "branch": branch},
+        {"source": "tools", "target": llm["name"], "kind": "normal"},
+    ]
+    return g
+
+
+def entrypoint_model(p: Project, b: dict, g: dict, by_def: dict) -> dict:
+    """Functional API: the ``@entrypoint`` function and the ``@task`` functions its code calls."""
+    from langgraph_swagger.lgs import _imported
+
+    def is_task(mod: str, fn: ast.AST) -> bool:
+        names = _imported(p.trees[mod])
+        return any(names.get(getattr(getattr(d, "func", d), "id", "")) == "langgraph.func.task" for d in getattr(fn, "decorator_list", []))
+
+    entry, tasks, seen = b["call"], {}, set()
+    todo = [(b["mod"], entry, entry.name)]
+    calls: list[tuple[str, str]] = []
+    while todo:
+        mod, fn, owner = todo.pop(0)
+        if id(fn) in seen:
+            continue
+        seen.add(id(fn))
+        for c in ast.walk(fn):
+            hit = p.resolve(mod, c.func) if isinstance(c, ast.Call) else None
+            if not hit or not isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            if is_task(*hit):
+                tasks[hit[1].name] = hit
+                if (owner, hit[1].name) not in calls:
+                    calls.append((owner, hit[1].name))
+                todo.append((*hit, hit[1].name))
+            else:
+                todo.append((*hit, owner))
+    for name, (mod, fn) in {entry.name: (b["mod"], entry), **tasks}.items():
+        n = _node(name)
+        n["func"] = _func_info(p, mod, fn)
+        n["events"] = [e for e in node_calls(p, mod, fn, by_def)
+                       if not any(c.split(" (")[0] in tasks for c in e["chain"])]  # those belong to the task  # fmt: skip
+        g["nodes"].append(n)
+    g["edges"] = [{"source": START, "target": entry.name, "kind": "normal"}]
+    g["edges"] += [{"source": a, "target": t, "kind": "conditional", "label": "@task", "conds": []} for a, t in calls]
+    g["edges"].append({"source": entry.name, "target": END, "kind": "normal"})
+    g["notes"].append(FUNCTIONAL_NOTE)
+    return g
+
+
+FUNCTIONAL_NOTE = ("Functional API: @entrypoint code decides the order at run time, so an arrow to a @task means "
+                   "'calls it', not 'runs next'.")  # fmt: skip
 
 
 def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def: dict) -> dict:
     mod = b["mod"]
-    sid, fields = schema_fields(p, mod, _arg(b["call"], 0, "state_schema"))
+    # create_agent's state_schema is a keyword; an @entrypoint function has none
+    state = _arg(b["call"], 99 if b.get("shape") else 0, "state_schema") if isinstance(b["call"], ast.Call) else None
+    sid, fields = schema_fields(p, mod, state)
     if sid:
-        cmod, cls = p.resolve(mod, _arg(b["call"], 0, "state_schema"))
+        cmod, cls = p.resolve(mod, state)
         schemas.setdefault(sid, {
             "id": sid,
             "name": cls.name,
@@ -695,13 +834,29 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
         "edges": [],
         "notes": [],
     }
+    if b.get("shape"):
+        return agent_model(p, b, g) if b["shape"] == "agent" else entrypoint_model(p, b, g, by_def)
     edges = g["edges"]
+    # names known only at run time (a loop over agents): the expression itself, in braces, joins node and edges
+    dynamic = {ast.unparse(a) for c in b["calls"] if c.func.attr == "add_node" and _arg(c, 1, "action") is not None
+               and (a := _arg(c, 0, "node")) is not None and p.const(getattr(c, "lgs_mod", b["mod"]), a) is None}  # fmt: skip
+
+    def named(expr: ast.AST | None) -> str:
+        got = p.const(mod, expr)
+        text = ast.unparse(expr) if got is None and expr is not None else ""
+        return got or (f"{{{text}}}" if text in dynamic else "?")
+
     for c in b["calls"]:
-        m = c.func.attr
+        m, mod = c.func.attr, getattr(c, "lgs_mod", b["mod"])
         if m == "add_node":
             first = _arg(c, 0, "node")
             name = p.const(mod, first)
-            fn_expr = _arg(c, 1, "action") if name is not None else first
+            fn_expr = _arg(c, 1, "action")
+            if name is None and fn_expr is not None:
+                name = named(first)
+                g["notes"].append(f"Node name {ast.unparse(first)} is set at run time ({p.rel(mod)}:{c.lineno}): "
+                                  "one box stands for every node made there.")  # fmt: skip
+            fn_expr = first if name is None else fn_expr
             hit = None
             if isinstance(fn_expr, ast.Lambda):
                 hit = (mod, fn_expr)
@@ -717,7 +872,9 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
                     and isinstance(fn_expr, ast.Attribute)
                     and getattr(fn_expr.value, "id", "") == "self"
                 ):
-                    hit = _self_method(p, mod, b["call"], fn_expr.attr)
+                    hit = _self_method(p, mod, c, fn_expr.attr)
+                if hit is None and isinstance(fn_expr, ast.Attribute):
+                    hit = _by_method(p, mod, fn_expr)
             if name is None:
                 name = getattr(fn_expr, "id", None) or getattr(fn_expr, "attr", None) or "?"
             node: dict = {
@@ -755,9 +912,9 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
             g["nodes"].append(node)
         elif m == "add_edge":
             src, dst = _arg(c, 0, "start_key"), _arg(c, 1, "end_key")
-            d = p.const(mod, dst) or "?"
+            d = named(dst)
             if isinstance(src, (ast.List, ast.Tuple)):
-                starts = [p.const(mod, s) or "?" for s in src.elts]
+                starts = [named(s) for s in src.elts]
                 edges += [
                     {
                         "source": s,
@@ -768,18 +925,18 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
                     for s in starts
                 ]
             else:
-                edges.append({"source": p.const(mod, src) or "?", "target": d, "kind": "normal"})
+                edges.append({"source": named(src), "target": d, "kind": "normal"})
         elif m == "set_entry_point":
             edges.append(
                 {
                     "source": START,
-                    "target": p.const(mod, _arg(c, 0, "key")) or "?",
+                    "target": named(_arg(c, 0, "key")),
                     "kind": "normal",
                 }
             )
         elif m == "set_finish_point":
             edges.append(
-                {"source": p.const(mod, _arg(c, 0, "key")) or "?", "target": END, "kind": "normal"}
+                {"source": named(_arg(c, 0, "key")), "target": END, "kind": "normal"}
             )
         elif m == "add_sequence" and c.args and isinstance(c.args[0], (ast.List, ast.Tuple)):
             names = [p.const(mod, e) or getattr(e, "id", "?") for e in c.args[0].elts]
@@ -787,7 +944,7 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
                 {"source": a, "target": z, "kind": "normal"} for a, z in zip(names, names[1:])
             ]
         elif m == "add_conditional_edges":
-            src = p.const(mod, _arg(c, 0, "source")) or "?"
+            src = named(_arg(c, 0, "source"))
             path, mapping = _arg(c, 1, "path"), _arg(c, 2, "path_map")
             hit = (
                 p.resolve(mod, path)
@@ -856,10 +1013,12 @@ def static_model(
     tmod, _, attr = target.partition(":")
     head = attr.split(".")[0]
 
+    tmod = tmod.removeprefix("src.")  # as Project names the modules
+
     def rank(b: dict) -> tuple:
         mine = b["mod"] == tmod
         named = head in (b["scope"], b["var"], *b["compiled"])
-        return (not (mine and named), not mine, -sum(c.func.attr == "add_node" for c in b["calls"]))
+        return (not (mine and named), not mine, -sum(getattr(getattr(c, "func", None), "attr", "") == "add_node" for c in b["calls"]))
 
     builders.sort(key=rank)
     # node functions that are another builder's compiled graph -> subgraph links
@@ -883,6 +1042,8 @@ def static_model(
         graph_model(p, b, ids[i], "main" if i == 0 else "orphan", schemas, by_def)
         for i, b in enumerate(builders)
     ]
+    if attr and rank(builders[0])[0]:
+        graphs[0]["notes"].append(f"{target} could not be followed to the graph it stands for; this is the closest one found.")
     for g in graphs:  # subgraph nodes point back at their parent
         for n in g["nodes"]:
             sub = next((s for s in graphs if s["id"] == n.get("subgraph")), None)
@@ -980,7 +1141,80 @@ def _demo() -> None:
         assert branch["read_sites"] == {"plan": [["app/nodes.py", 10]]}, branch
         assert m["meta"]["static"]["error"] == "boom"
         assert static_model(os.path.join(d, "app", "__pycache__"), "x:y", "", {}) is None
+    _demo_shapes()
     print("ok")
+
+
+def _demo_shapes() -> None:
+    """The target in a src/ layout, edges added by helpers, a graph in one chain of calls, node names set at run
+    time, an agent from create_agent and the Functional API."""
+    import tempfile
+    import textwrap
+
+    files = {
+        "src/pkg/a.py": """
+            from langgraph.graph import StateGraph, START, END
+            from langgraph.types import Send
+            big = StateGraph(dict)
+            for n in ("a", "b", "c", "d"):
+                big.add_node(n.name, f)
+            for n in "abc": big.add_edge(n.name, END)
+            big_graph = big.compile()
+            def fan(state):
+                return [Send("two", x) for x in state["xs"]] if state["xs"] else END
+            class Flow:
+                def one(self, state): return {"k": 1}
+                def two_step(self, state): return {}
+                def _edges(self, g):
+                    g.add_edge(START, "one")
+                    g.add_conditional_edges("one", fan)
+                    g.add_edge("two", END)
+                def build(self):
+                    w = StateGraph(dict)
+                    w.add_node("one", self.one)
+                    w.add_node("two", self.two_step)
+                    self._edges(w)
+                    return w
+            small = StateGraph(dict).add_node("s", f).add_edge(START, "s").add_edge("s", END).compile()
+            """,
+        "src/pkg/b.py": """
+            from langchain.agents import create_agent
+            from langgraph.func import entrypoint, task
+            TOOLS = [search, fetch]
+            agent = create_agent("openai:gpt", TOOLS)
+            @task
+            def think(q): return llm.invoke(q)
+            @task()
+            def act(q): return 1
+            def step(q): return act(q)
+            @entrypoint()
+            def flow(q):
+                think(q).result()
+                return step(q)
+            """,
+    }
+    with tempfile.TemporaryDirectory() as d:
+        os.makedirs(os.path.join(d, "src", "pkg"))
+        for name, text in files.items():
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                fh.write(textwrap.dedent(text))
+
+        def edges(g: dict) -> set:
+            return {(e["source"], e["target"]) for e in g["edges"]}
+
+        m = static_model(d, "src.pkg.a:small", "", {})
+        assert m
+        g = {x["name"]: x for x in m["graphs"]}
+        assert m["graphs"][0]["name"] == "small" and edges(g["small"]) == {(START, "s"), ("s", END)}, g["small"]
+        assert [n["name"] for n in g["big_graph"]["nodes"]] == ["{n.name}"], g["big_graph"]["nodes"]
+        assert edges(g["big_graph"]) == {("{n.name}", END)} and "run time" in g["big_graph"]["notes"][0]
+        assert edges(g["build"]) == {(START, "one"), ("one", "two"), ("one", END), ("two", END)}, g["build"]["edges"]
+        assert g["build"]["nodes"][0]["writes"] == ["k"] and g["build"]["nodes"][1]["func"]["qualname"] == "two_step"
+        assert edges(g["agent"]) == {(START, "model"), ("model", "tools"), ("model", END), ("tools", "model")}
+        assert [e["extra"]["tool"] for e in g["agent"]["nodes"][1]["events"]] == ["search", "fetch"]
+        assert edges(g["flow"]) == {(START, "flow"), ("flow", "think"), ("flow", "act"), ("flow", END)}
+        kinds = {n["name"]: [e["kind"] for e in n["events"]] for n in g["flow"]["nodes"]}
+        assert kinds == {"flow": [], "think": ["llm"], "act": []}, kinds
 
 
 if __name__ == "__main__":

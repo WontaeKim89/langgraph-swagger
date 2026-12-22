@@ -24,8 +24,10 @@ from langgraph_swagger.analyzer import (
     StateRef,
     _graph_name,
     _tool_functions,
+    is_llm,
     is_pregel,
     is_tool,
+    llm_model_name,
     short,
     unwrap_callable,
 )
@@ -100,6 +102,11 @@ def load_target(spec: str, root: str, call_args: dict | None = None) -> tuple[An
     root = os.path.realpath(root)
     if root not in sys.path:
         sys.path.insert(0, root)
+    src = os.path.join(root, "src")
+    # src/ layout: this root's packages, not the ones an editable install points at (the user's
+    # folder, while a past commit's checkout is drawn). Not when a file there hides the stdlib.
+    if os.path.isdir(src) and not {f.removesuffix(".py") for f in os.listdir(src)} & (sys.stdlib_module_names | {"__init__"}):
+        sys.path.insert(1, src)
     _install_builder_recorder(root)
     module_name, _, attr = spec.partition(":")
     module = importlib.import_module(module_name)
@@ -131,6 +138,14 @@ def project_modules(an: Analyzer) -> list[Any]:
 
 
 # --------------------------------------------------------------------------- naming
+def _cell_full(cell: Any) -> bool:
+    try:
+        cell.cell_contents  # noqa: B018
+    except ValueError:  # still empty
+        return False
+    return True
+
+
 class Names:
     """Human names for live objects found in project modules."""
 
@@ -138,7 +153,9 @@ class Names:
         self.by_id: dict[int, str] = {}
         self.tools: dict[int, Any] = {}
         self.graphs: dict[int, Any] = {}
+        self.at: dict[int, set[tuple[str, str]]] = {}  # graph -> {(file, variable)} it is held in
         for mod in modules:
+            self._file, self._mod = os.path.realpath(mod.__file__), mod.__name__
             for var, val in list(vars(mod).items()):
                 if var.startswith("__"):
                     continue
@@ -148,6 +165,7 @@ class Names:
         if is_pregel(val):
             self.by_id.setdefault(id(val), name)
             self.graphs[id(val)] = val
+            self.at.setdefault(id(val), set()).add((self._file, name.removeprefix(self._mod)))
             return
         if is_tool(val):
             self.by_id.setdefault(id(val), name)
@@ -250,6 +268,11 @@ def branch_conditions(an: Analyzer, fn: Any, slf: Any = None, _rdepth: int = 0) 
             return text, [t for v in expr.values for t in value_of(v, _depth)[1]]
         if isinstance(expr, (ast.List, ast.Tuple, ast.Set)):
             return text, [t for v in expr.elts for t in value_of(v, _depth)[1]]
+        if isinstance(expr, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+            return text, value_of(expr.elt, _depth)[1]
+        if isinstance(expr, ast.Call) and getattr(expr.func, "id", getattr(expr.func, "attr", "")) == "Send":
+            dest = expr.args[0] if expr.args else next((k.value for k in expr.keywords if k.arg == "node"), None)
+            return text, value_of(dest, _depth)[1] if dest is not None else []
         if isinstance(expr, ast.Call) and _rdepth < 3:
             # `return self._other(state)` / `return super().route(state)` /
             # `return helper(state)`: the router delegates, so take the callee's returns
@@ -496,8 +519,11 @@ class Builder:
         candidates = dict(self.names.graphs)
         for gid_obj, g in list(self.an.graphs.items()):
             candidates.setdefault(gid_obj, g)
+        # src/ layout: the target file is imported as src.pkg.graph and, by the package itself, as
+        # pkg.graph: two modules of one file, so every graph in it exists twice
+        drawn = {at for key in seen for at in self.names.at.get(key, ())}
         for key, g in candidates.items():
-            if key not in seen:
+            if key not in seen and not drawn & self.names.at.get(key, set()):
                 self.enqueue(g, self.names.by_id.get(key, ""), "orphan", None)
         self._drain()
 
@@ -547,7 +573,9 @@ class Builder:
                 capture_output=True,
                 text=True,
                 timeout=5,
-            ).stdout.strip()
+            ).stdout.splitlines()
+            # what installing or running a project leaves behind is not an edit
+            dirty = [x for x in dirty if not re.fullmatch(r"\?\? .*(\.egg-info|__pycache__)/\"?", x)]
             if sha and dirty:
                 sha += "+dirty"
         except Exception:
@@ -580,6 +608,8 @@ class Builder:
             "notes": [],
         }
         if builder is None or not hasattr(builder, "nodes"):
+            if self._entrypoint_graph(g, gid, model):
+                return model
             model["notes"].append("No StateGraph builder; structure from get_graph() only.")
             return self._fallback_graph(g, model)
         schema = getattr(builder, "state_schema", None)
@@ -641,6 +671,47 @@ class Builder:
                     break
                 folder = os.path.dirname(folder)
         return None
+
+    def _entrypoint_graph(self, g: Any, gid: str, model: dict) -> bool:
+        """Functional API: ``@entrypoint`` compiles to one runnable. Draw its function and the ``@task`` functions
+        that its code (and the project functions it calls) names."""
+        from langgraph_swagger.static import FUNCTIONAL_NOTE
+
+        found = [(name, fn) for name, spec in getattr(g, "nodes", {}).items()
+                 for fn, _ in unwrap_callable(getattr(spec, "bound", None)) if self.an.is_project_fn(fn)]  # fmt: skip
+        if not found:
+            return False
+        entry, fn = found[0]
+        tasks: dict[str, Any] = {}
+        calls: list[tuple[str, str]] = []
+        todo, seen = [(fn, entry)], set()
+        while todo:
+            cur, owner = todo.pop(0)
+            at = self.an.function_ast(cur) if cur not in seen else None
+            seen.add(cur)
+            for c in ast.walk(at[0]) if at else ():
+                obj = _resolve_dotted(c.func, getattr(cur, "__globals__", {})) if isinstance(c, ast.Call) else None
+                if type(obj).__name__ == "_TaskFunction":
+                    pair = next((f for f, _ in unwrap_callable(obj.func)), None)
+                    if pair is None:
+                        continue
+                    name = getattr(pair, "__name__", "task")
+                    tasks[name] = obj.func
+                    if (owner, name) not in calls:
+                        calls.append((owner, name))
+                    todo.append((pair, name))
+                elif inspect.isfunction(obj) and self.an.is_project_fn(obj):
+                    todo.append((obj, owner))
+        for name, target in {entry: fn, **tasks}.items():
+            node = self.node_model(gid, name, target)
+            node["events"] = [e for e in node["events"] if not any(c.split(" (")[0] in tasks for c in e["chain"])]
+            model["nodes"].append(node)
+        model["edges"] = [{"source": START, "target": entry, "kind": "normal"}]
+        model["edges"] += [{"source": a, "target": t, "kind": "conditional", "label": "@task", "conds": []} for a, t in calls]
+        model["edges"].append({"source": entry, "target": END, "kind": "normal"})
+        model["built_at"] = {k: model["nodes"][0]["func"][k] for k in ("file", "line")} if model["nodes"][0].get("func") else None
+        model["notes"].append(FUNCTIONAL_NOTE)
+        return True
 
     def _fallback_graph(self, g: Any, model: dict) -> dict:
         try:
@@ -754,6 +825,14 @@ class Builder:
         pairs = [(fn, slf) for fn, slf in unwrap_callable(runnable) if self.an.is_project_fn(fn)]
         if not pairs:
             node["kind"] = "opaque"
+            # create_agent / create_react_agent: the library's own node function holds the model
+            held = [c.cell_contents for f, _ in unwrap_callable(runnable) for c in getattr(f, "__closure__", None) or ()
+                    if _cell_full(c) and is_llm(c.cell_contents)]  # fmt: skip
+            if held:
+                made = llm_model_name(held[0])
+                node["events"].append({"kind": "llm", "label": "llm.invoke", "file": None, "line": None, "chain": [],
+                                       "extra": {"method": "invoke", **({"model": made} if made else {})}})  # fmt: skip
+                return node
             node["unresolved"].append(
                 {
                     "file": None,
@@ -1223,10 +1302,102 @@ def _demo_sites() -> None:
         assert (an.class_site(a.S), an.class_site(b.S)) == (("lgs_demo_a.py", 2), ("lgs_demo_b.py", 3))
 
 
+def _demo_templates() -> None:
+    """The shape of LangChain's own templates: a src/ layout whose package imports the target file again, models
+    from a factory function, a model picked per run, and a router that returns a list of Send."""
+    import subprocess
+    import tempfile
+
+    files = {
+        "src/tpl_agent/__init__.py": "from tpl_agent.graph import graph\n",
+        "src/tpl_agent/utils.py": """
+            from langchain_core.language_models import BaseChatModel
+            def init_chat_model(name=None, **kw):
+                return _ConfigurableModel()
+            class _ConfigurableModel:
+                _default_config = {}
+                def bind_tools(self, tools): return self
+            def load_chat_model(name: str) -> BaseChatModel:
+                return CACHE[name]
+            CACHE = {}
+            """,
+        "src/tpl_agent/graph.py": """
+            from typing import TypedDict
+            from langgraph.graph import START, StateGraph
+            from langgraph.types import Send
+            from tpl_agent.utils import init_chat_model, load_chat_model
+            picked = init_chat_model()
+            class S(TypedDict):
+                q: str
+            async def call_model(state: S):
+                model = load_chat_model("x").bind_tools([])
+                await model.ainvoke(state["q"])
+                await init_chat_model("y").ainvoke(state["q"])
+                await picked.with_config({}).ainvoke(state["q"])
+                return {"q": ""}
+            def work(state: S):
+                return {"q": ""}
+            def fan_out(state: S):
+                if not state["q"]:
+                    return "work"
+                return [Send("work", {"q": c}) for c in state["q"]]
+            b = StateGraph(S)
+            b.add_node("call_model", call_model)
+            b.add_node("work", work)
+            b.add_edge(START, "call_model")
+            b.add_conditional_edges("call_model", fan_out)
+            graph = b.compile()
+            """,
+        "flow.py": """
+            from langgraph.func import entrypoint, task
+            from src.tpl_agent.utils import init_chat_model
+            @task
+            def think(q): return init_chat_model("x").invoke(q)
+            @task
+            async def act(q): return 1
+            def step(q): return act(q)
+            @entrypoint()
+            async def flow(q):
+                await think(q)
+                return await step(q)
+            """,
+    }
+    import textwrap
+
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+            with open(os.path.join(d, name), "w", encoding="utf-8") as fh:
+                fh.write(textwrap.dedent(text))
+        # a fresh process: this one has langgraph's builders and the demo modules loaded already
+        code = ("import json, sys; from langgraph_swagger.model import Builder, load_target; r = sys.argv[1]; "
+                "g, how = load_target(sys.argv[2], r); "
+                "print(json.dumps(Builder(r, g, 't', how).build()['graphs']))")  # fmt: skip
+        env = {**os.environ, "PYTHONPATH": os.path.dirname(os.path.dirname(os.path.abspath(__file__)))}
+        import json
+
+        def draw(target: str) -> list[dict]:
+            r = subprocess.run([sys.executable, "-c", code, d, target], capture_output=True, text=True, env=env)
+            assert r.returncode == 0, r.stderr
+            return json.loads(r.stdout)
+
+        graphs, flow = draw("src.tpl_agent.graph:graph"), draw("flow:flow")[0]
+    kinds = {n["name"]: [e["kind"] for e in n["events"]] for n in flow["nodes"]}
+    assert kinds == {"flow": [], "think": ["llm"], "act": []}, kinds  # the Functional API: entrypoint and its tasks
+    assert {(e["source"], e["target"]) for e in flow["edges"]} == {
+        (START, "flow"), ("flow", "think"), ("flow", "act"), ("flow", END)}, flow["edges"]  # fmt: skip
+    assert len(graphs) == 1, [g["id"] for g in graphs]  # not a second time as an orphan
+    node = next(n for n in graphs[0]["nodes"] if n["name"] == "call_model")
+    assert [e["kind"] for e in node["events"]] == ["llm"] * 3, node["events"]
+    out = {(e["target"], e["kind"]) for e in graphs[0]["edges"] if e["source"] == "call_model"}
+    assert out == {("work", "conditional")}, out  # and no "?" for the list of Send
+
+
 if __name__ == "__main__":  # self-check: python -m langgraph_swagger.model
     g = doc_args("X.\n\n    Args:\n        q: the question.\n        opts: up to five\n            choices.\n\n    Returns:\n        str\n")
     assert g == {"q": "the question.", "opts": "up to five choices."}, g
     assert doc_args("X\n\nParameters\n----------\na : int\n    first\n") == {"a": "first"}
     assert doc_args(":param a: alpha\n:param str b: beta") == {"a": "alpha", "b": "beta"}
     _demo_sites()
+    _demo_templates()
     print("ok")

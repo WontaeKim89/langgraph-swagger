@@ -22,9 +22,11 @@ import re
 import time
 from pathlib import Path
 
+from langgraph_swagger import miniyaml
+
 try:
     import yaml
-except ImportError:  # the app's own Python, or a broken venv: skip YAML, say so in Health
+except ImportError:  # the app's own Python (a map drawn without the project's environment)
     yaml = None
 
 VERSION = 1
@@ -71,6 +73,10 @@ KINDS = [
     (r"virtual_network", "network", "ops", "VNet"),
     (r"subnet|private_endpoint|private_dns|network_security|public_ip|application_gateway|front_door", "network", "ops", "Network"),
 ]
+
+
+def _yaml_docs(text: str) -> list:
+    return list(yaml.safe_load_all(text)) if yaml else miniyaml.load_all(text)
 
 
 def kind_of(text: str) -> tuple[str, str, str]:
@@ -126,10 +132,6 @@ class _Scan:
                     continue
                 text = p.read_text("utf-8", errors="replace")
             except OSError:
-                continue
-            if kind == "yaml" and yaml is None:
-                if self.yaml_relevant(rel, text):
-                    self.skipped.append({"file": rel, "reason": "yaml-missing"})
                 continue
             try:
                 got = getattr(self, "f_" + kind)(rel, text)
@@ -318,6 +320,8 @@ class _Scan:
         get = (lambda k: js.get(k) if isinstance(js.get(k), (str, int, float)) else None) if js else (lambda k: _attr(body, sbody, k, top=True))
         ckind = _literal(get("kind")) if typ.endswith("cognitive_account") else None
         kind, cat, label = kind_of(typ if not ckind or ckind == "OpenAI" else f"{typ} ai")
+        if kind == "other":  # a resource with no icon of its own: its type in words (aws_iam_role_policy -> iam role policy)
+            label = typ.partition("_")[2].replace("_", " ") or label
         if typ.endswith("cognitive_account") and ckind and ckind != "OpenAI":
             kind, cat, label = "ai", "llm", f"AI Services ({ckind})"
         name_expr = get("name")
@@ -417,8 +421,11 @@ class _Scan:
         image = re.sub(r"\$\{?(\w+)\}?", lambda m: args.get(m.group(1), m.group(0)), froms[-1]) if froms else None
         expose = re.findall(r"^EXPOSE\s+(\d+)", joined, re.M | re.I)
         rid = f"docker.{rel}"
+        name = os.path.basename(os.path.dirname(rel)) or os.path.basename(str(self.root))
+        kind = re.sub(r"(?i)^dockerfile\.?|\.?dockerfile$", "", os.path.basename(rel))  # Dockerfile.dev -> dev
+        name += f" ({kind})" if kind else ""
         self.add({"id": rid, "kind": "container", "category": "agent", "label": "Docker image", "source": "docker",
-                  "file": rel, "line": 1, "names": {"default": os.path.basename(os.path.dirname(rel)) or os.path.basename(str(self.root))},
+                  "file": rel, "line": 1, "names": {"default": name},
                   "attrs": {"image": image, "port": expose[-1] if expose else None}})  # fmt: skip
         for m in re.finditer(r"^ENV\s+(.+)$", joined, re.M | re.I):
             body = m.group(1).strip()
@@ -436,7 +443,7 @@ class _Scan:
         if not self.yaml_relevant(rel, text):
             return False
         helm = "{{" in text
-        docs = [d for d in yaml.safe_load_all(re.sub(r"\{\{[^}]*\}\}", "templated", text)) if isinstance(d, dict)]
+        docs = [d for d in _yaml_docs(re.sub(r"\{\{[^}]*\}\}", "templated", text)) if isinstance(d, dict)]
         got = False
         for d in docs:
             if isinstance(d.get("services"), dict) and not d.get("kind"):
@@ -987,7 +994,7 @@ class _Scan:
             tables.append(t)
         tables.sort(key=lambda t: t["name"].lower())
         cov = {"files": sum(self.counts.values()), "by_kind": dict(sorted(self.counts.items())), "partial": self.partial,
-               "seconds": round(time.perf_counter() - self.t0, 3), "yaml": yaml is not None, "skipped": self.skipped[:50],
+               "seconds": round(time.perf_counter() - self.t0, 3), "skipped": self.skipped[:50],
                "kustomize": self.kustomize, "notes": self.notes[:20]}  # fmt: skip
         if getattr(self, "alembic_heads", None):
             cov["alembic_heads"] = self.alembic_heads
