@@ -1,6 +1,35 @@
 {
  "versions": [
   {
+   "version": "1.41.0",
+   "date": "2026-12-22",
+   "title": {"ko": "필드·스키마 찾기", "en": "Find a field or schema"},
+   "ko": {
+    "new": [
+     "오른쪽 위 검색창에서 state 필드, 스키마, LLM 출력, tool 인자까지 찾습니다. 필드를 고르면 선언한 줄, 쓰는 곳, 읽는 곳, 분기 조건이 한 패널에 나오고, 줄마다 노드 버튼과 코드 버튼이 있습니다.",
+     "지도에는 그 필드를 다루는 노드만 남고 씀·읽음·분기 표시가 붙습니다. sub-graph 안의 필드면 그 sub-graph 를 엽니다.",
+     "스키마를 고르면 선언한 줄, 쓰는 그래프, 필드별 씀·읽음 수가 나옵니다. State 표의 필드 이름을 눌러도 같은 패널이 열립니다."
+    ],
+    "improved": [
+     "검색 결과를 화살표 키와 Enter 로 고릅니다. 대소문자, 밑줄, 띄어쓰기는 구분하지 않고, MainState.route 나 코드에서 복사한 state.route 도 그대로 넣을 수 있습니다.",
+     "필드와 스키마를 선언한 줄, 분기에서 필드를 읽는 줄을 지도에 기록합니다(예전 지도는 열 때 자동으로 다시 그립니다). MCP state_field_usage 답에도 코드 줄이 나옵니다.",
+     "이름이 같은 LLM 출력 클래스가 두 모듈에 있을 때 하나로 섞이던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "The search box at the top right also finds state fields, schemas, LLM output fields and tool arguments. Pick a field and one panel shows the line that declares it and every place that writes it, reads it or branches on it, each with a node button and a code button.",
+     "On the map, only the nodes that touch the field stay lit, marked 씀 (write), 읽음 (read) or 분기 (branch). A field that lives in a sub-graph opens that sub-graph.",
+     "Pick a schema to see where it is declared, which graphs use it and how often each field is written and read. A field name in the State table opens the same panel."
+    ],
+    "improved": [
+     "Choose a search result with the arrow keys and Enter. Case, underscores and spaces do not matter, and MainState.route or state.route copied from code works as is.",
+     "Maps now record the lines that declare each field and schema and the lines where a branch reads a field (older maps are redrawn when you open them). The MCP tool state_field_usage answers with file:line too.",
+     "Two LLM output classes with the same name in different modules are no longer mixed up."
+    ]
+   }
+  },
+  {
    "version": "1.40.0",
    "date": "2026-12-22",
    "title": {"ko": "노드 패널에서 코드로 바로 이동", "en": "From the node panel to the code"},

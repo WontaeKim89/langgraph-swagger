@@ -753,6 +753,7 @@
         t ? threadPanel(rp, t) : listPanel(rp, C.panel);
         return true;
       },
+      leave: () => { C.panel = null; },  // a field picked in the search takes the panel's place
       busy: () => !!(C.comp || C.panel || $("#cmMenu.on") || M.meta.version_view),
     };
     // a node picked on the map leaves the thread panel

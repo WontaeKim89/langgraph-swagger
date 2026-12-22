@@ -56,7 +56,8 @@ _TOOLS += [
     ("find_path", "Shortest route between two nodes of one graph, with each edge's kind and condition.",
      {"from": _S, "to": _S, "graph": _S}, ["from", "to"]),
     ("who_uses_tool", "Which nodes bind or call a tool, and its endpoints.", {"name": _S}, ["name"]),
-    ("state_field_usage", "Which nodes read or write a state field (`field` or `Schema.field`).",
+    ("state_field_usage", "Which nodes read or write a state field (`field` or `Schema.field`), each with file:line, and "
+     "where the field is declared.",
      {"field": _S}, ["field"]),
     ("search", "Find nodes, state fields and tools whose name (or reads/writes/calls) contain text.",
      {"text": _S}, ["text"]),

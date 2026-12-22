@@ -78,6 +78,16 @@ for (const [i, proj] of projects.entries()) {
     await shot(`${i + 1}-${name}-row-code`); step(`${name}: node panel rows → code`, !node || (n > 1 && !bad.length), node ? `${node} ${n} rows ${bad.join("; ")}` : "no node with positions");
     await p.keyboard.press("Escape"); await sleep(300);
   }
+  {  // the field finder: every code button of the first state field with a write and a declaration opens a line that holds its name
+    const it = await frame().evaluate(() => { const x = finder().fields.find((i) => i.kind === "state" && i.defs[0].at && i.sites.some((s) => s.role === "w" && s.at)); return x ? { id: x.id, name: x.name } : null; });
+    let bad = [], n = 0;
+    if (it) { await frame().fill("#q", it.name); await frame().press("#q", "Enter"); await sleep(800);
+      const bs = frame().locator(".fp .fcode:visible"); n = await bs.count();
+      for (let k = 0; k < n; k++) { await bs.nth(k).click(); await sleep(k ? 400 : 1500);
+        const x = await frame().evaluate(() => document.querySelector("#cdDock #cdRows .hl .x")?.textContent || ""); if (!x.includes(it.name)) bad.push(x.trim()); } }
+    await shot(`${i + 1}-${name}-field`); step(`${name}: field finder → code`, !it || (n > 1 && !bad.length), it ? `${it.name} ${n} buttons ${bad.join("; ")}` : "no state field with positions");
+    await p.keyboard.press("Escape"); await p.keyboard.press("Escape"); await sleep(300);
+  }
   // the notification center: always in the top bar; sections only when they have entries
   await p.click("#nBell"); await sleep(800); await shot(`${i + 1}-${name}-bell`);
   const nc = await p.evaluate(() => ({ on: !!document.querySelector("#nPop.on"), secs: [...document.querySelectorAll("#nPop .nsec")].map((s) => s.dataset.sec), n: lgsNotify.items().length }));

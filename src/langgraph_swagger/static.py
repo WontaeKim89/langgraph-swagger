@@ -33,6 +33,7 @@ class Project:
         self.root = os.path.realpath(root)
         self.files: dict[str, str] = {}  # module -> path
         self.trees: dict[str, ast.Module] = {}
+        self.outputs: dict[str, dict] = {}  # LLM output class -> {fields, file, line}, as the live analyzer notes them
         for path in iter_source_files(self.root, exclude):
             rel = os.path.relpath(path, self.root)[:-3].replace(os.sep, ".")
             mod = rel.removesuffix(".__init__")
@@ -401,6 +402,30 @@ def _classify(p: Project, mod: str, call: ast.Call, by_def: dict) -> tuple[str, 
     return None
 
 
+def _output_schema(p: Project, mod: str, body: list, call: ast.Call) -> str | None:
+    """``llm.with_structured_output(X).invoke()``, or ``s = llm.with_structured_output(X)`` then ``s.invoke()``:
+    the class X, noted in ``p.outputs``. None unless exactly one class is meant."""
+    recv = getattr(call.func, "value", None)
+    exprs: list[ast.AST] = [call]
+    if isinstance(recv, ast.Name):
+        exprs += [n.value for st in body for n in ast.walk(st) if isinstance(n, ast.Assign)
+                  and any(isinstance(t, ast.Name) and t.id == recv.id for t in n.targets)]  # fmt: skip
+    hits = [p.resolve(mod, a) for e in exprs for c in ast.walk(e) if _is_call(c, "with_structured_output")
+            and (a := _arg(c, 0, "schema")) is not None]  # fmt: skip
+    if not hits or None in hits or len({id(h[1]) for h in hits}) > 1 or not isinstance(hits[0][1], ast.ClassDef):
+        return None
+    cmod, cls = hits[0]
+    at = {"file": p.rel(cmod), "line": cls.lineno}
+    name = cls.name
+    if {k: p.outputs.get(name, at)[k] for k in at} != at:  # the same class name in another module
+        name = f"{cmod}.{name}"
+    fields = schema_fields(p, cmod, ast.Name(cls.name))[1]
+    p.outputs[name] = {**at, "doc": (ast.get_docstring(cls) or "")[:300], "fields": [
+        {"name": f["name"], "type": f["type"], "description": "", "required": f["default"] is None, "site": f["site"]}
+        for f in fields]}  # fmt: skip
+    return name
+
+
 def node_calls(p: Project, mod: str, fn: ast.AST, by_def: dict, depth: int = 4) -> list[dict]:
     """Model/tool/http/interrupt/graph calls reachable from ``fn`` through project
     functions (up to ``depth`` hops), each with the chain of functions that leads there."""
@@ -421,6 +446,9 @@ def node_calls(p: Project, mod: str, fn: ast.AST, by_def: dict, depth: int = 4) 
                 hit = _classify(p, m, c, by_def)
                 if hit:
                     kind, label, extra = hit
+                    out = _output_schema(p, m, body, c) if kind == "llm" else None
+                    if out:
+                        extra = {**extra, "structured_output": out}
                     key = (kind, m, c.lineno)
                     if key not in seen_ev:
                         seen_ev.add(key)
@@ -545,6 +573,7 @@ def schema_fields(
                     "default": ast.unparse(st.value)[:60] if st.value is not None else None,
                     "description": None,
                     "owner": cls.name,
+                    "site": [p.rel(cmod), st.lineno],
                 }
             )
     return f"{cmod}.{cls.name}", fields
@@ -605,7 +634,15 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
     mod = b["mod"]
     sid, fields = schema_fields(p, mod, _arg(b["call"], 0, "state_schema"))
     if sid:
-        schemas.setdefault(sid, {"id": sid, "name": sid.rsplit(".", 1)[-1], "fields": fields})
+        cmod, cls = p.resolve(mod, _arg(b["call"], 0, "state_schema"))
+        schemas.setdefault(sid, {
+            "id": sid,
+            "name": cls.name,
+            "file": p.rel(cmod),
+            "line": cls.lineno,
+            "doc": (ast.get_docstring(cls) or "").split("\n\n")[0],
+            "fields": fields,
+        })
     g: dict = {
         "id": gid,
         "kind": kind,
@@ -723,7 +760,9 @@ def graph_model(p: Project, b: dict, gid: str, kind: str, schemas: dict, by_def:
             }
             if hit and isinstance(hit[1], (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
                 branch["func"] = _func_info(p, hit[0], hit[1])
-                branch["reads"] = node_io(p, hit[0], hit[1])["reads"]
+                io = node_io(p, hit[0], hit[1])
+                branch["reads"] = io["reads"]
+                branch["read_sites"] = {k: [[p.rel(hit[0]), ln] for ln in v] for k, v in io["read_sites"].items()}
                 branch["events"] = []
             pairs: list[tuple[str, str]] = []
             if isinstance(mapping, ast.Dict):
@@ -813,7 +852,7 @@ def static_model(
         "loaded_via": "static analysis (import failed)",
         "static": {"error": error[-4000:], "files": len(p.trees)},
     }
-    model = {"meta": meta, "graphs": graphs, "schemas": schemas, "tools": [], "entrypoints": []}
+    model = {"meta": meta, "graphs": graphs, "schemas": schemas, "tools": [], "entrypoints": [], "output_schemas": p.outputs}
     from langgraph_swagger.analyzer import Analyzer
     from langgraph_swagger.audit import audit
 
@@ -883,6 +922,10 @@ def _demo() -> None:
         assert [e["kind"] for e in nodes["plan"]["events"]] == ["llm"], nodes["plan"]["events"]
         assert nodes["plan"]["events"][0]["chain"][0].startswith("ask ")
         assert [f["name"] for f in m["schemas"]["app.graph.S"]["fields"]] == ["question", "plan"]
+        assert [f["site"] for f in m["schemas"]["app.graph.S"]["fields"]] == [["app/graph.py", 6], ["app/graph.py", 7]]
+        assert m["schemas"]["app.graph.S"]["line"] == 5
+        branch = next(e["branch"] for e in g["edges"] if e.get("branch"))
+        assert branch["read_sites"] == {"plan": [["app/nodes.py", 10]]}, branch
         assert m["meta"]["static"]["error"] == "boom"
         assert static_model(os.path.join(d, "app", "__pycache__"), "x:y", "", {}) is None
     print("ok")

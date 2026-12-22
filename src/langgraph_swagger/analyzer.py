@@ -28,6 +28,7 @@ import functools
 import inspect
 import os
 import re
+import sys
 import types
 from dataclasses import dataclass, field
 from typing import Any
@@ -589,6 +590,7 @@ class Analyzer:
         self.max_depth = max_depth
         self._ast_cache: dict[str, ast.Module | None] = {}
         self._fn_cache: dict[Any, tuple[Any, str] | None] = {}
+        self._cls_cache: dict[Any, tuple[ast.ClassDef, str] | None] = {}
         self._memo: dict[tuple, Result] = {}
         self._active: set[tuple] = set()
         self.visited_sites: set[tuple[str, int]] = set()
@@ -604,6 +606,7 @@ class Analyzer:
         self.model_calls = load_model_calls(self.root)
         self.prompt_texts: dict[str, dict] = {}  # prompt name -> {text, file, line}
         self.output_schemas: dict[str, dict] = {}  # structured-output class -> {fields, file, line}
+        self._output_ids: dict[str, Any] = {}  # the same names -> the class itself
 
     def where_defined(self, name: str, globs: dict) -> tuple[str, int] | None:
         """file:line of ``name = ...`` in the module of ``globs`` or the module it was imported from."""
@@ -640,6 +643,8 @@ class Analyzer:
         name = getattr(cls, "__name__", None)
         if not name or not inspect.isclass(cls) or cls.__module__ == "builtins":
             return None
+        if self._output_ids.setdefault(name, cls) is not cls:  # the same class name in another module
+            name = f"{cls.__module__}.{name}"
         if name not in self.output_schemas:
             fields = []
             mf = getattr(cls, "model_fields", None)
@@ -651,10 +656,9 @@ class Analyzer:
             else:
                 for k, ann in getattr(cls, "__annotations__", {}).items():
                     fields.append({"name": k, "type": _type_text(ann), "description": "", "required": True})
-            try:
-                file, line = self.rel(inspect.getsourcefile(cls)), inspect.getsourcelines(cls)[1]
-            except (TypeError, OSError):
-                file, line = None, None
+            for f in fields:
+                f["site"] = self.field_site(cls, f["name"])[1]
+            file, line = self.class_site(cls) or (None, None)
             self.output_schemas[name] = {"fields": fields, "doc": short((cls.__doc__ or "").strip(), 300) if cls.__doc__ and "pydantic" not in (cls.__doc__ or "")[:40] else "", "file": file, "line": line}
         return name
 
@@ -810,6 +814,44 @@ class Analyzer:
                         break
         self._fn_cache[code] = found
         return found
+
+    def class_ast(self, cls: Any) -> tuple[ast.ClassDef, str] | None:
+        """The ``class`` statement of a project class: its own module's file, by qualified name.
+        None when that is not exactly one statement (built at runtime, defined twice, a library's)."""
+        if cls not in self._cls_cache:
+            path = getattr(sys.modules.get(getattr(cls, "__module__", None) or ""), "__file__", None)
+            tree = self.module_ast(path) if inspect.isclass(cls) and self.is_project_file(path) else None
+            found = [tree] if tree is not None else []
+            for part in cls.__qualname__.split(".") if found else ():
+                if part != "<locals>":
+                    found = [d for scope in found for d in _own_defs(scope) if d.name == part]
+            hit = found[0] if len(found) == 1 else None
+            self._cls_cache[cls] = (hit, path) if isinstance(hit, ast.ClassDef) else None
+        return self._cls_cache[cls]
+
+    def class_site(self, cls: Any) -> tuple[str, int] | None:
+        at = self.class_ast(cls)
+        return (self.rel(at[1]), at[0].lineno) if at else None
+
+    def field_site(self, cls: Any, name: str) -> tuple[str | None, tuple[str, int] | None]:
+        """(class that declares the field, file:line of ``name: type``) through inheritance.
+        The line is None when that class has no source here."""
+        at = self.class_ast(cls)
+        if type(cls).__name__ == "_TypedDictMeta":  # no real bases at runtime: read them from the source
+            line = at and _field_line(at[0], name)
+            if line:
+                return cls.__name__, (self.rel(at[1]), line)
+            for b in reversed(at[0].bases if at else []):
+                base = _dotted(b.value if isinstance(b, ast.Subscript) else b, vars(sys.modules[cls.__module__]))
+                if name in (getattr(base, "__annotations__", None) or {}):
+                    return self.field_site(base, name)
+            return None, None
+        for c in getattr(cls, "__mro__", ()):
+            if name in (getattr(c, "__annotations__", None) or {}):
+                at = self.class_ast(c)
+                line = at and _field_line(at[0], name)
+                return c.__name__, (self.rel(at[1]), line) if line else None
+        return None, None
 
     def describe_fn(self, fn: Any) -> dict:
         code = getattr(fn, "__code__", None)
@@ -1415,7 +1457,7 @@ class _Walker:
             if any(isinstance(a, StateRef) and a.field is None for a in args[0]):
                 name = _const_str(args[1]) if len(args) > 1 else None
                 if name:
-                    self.facts.add_read(name, self.loc(node))
+                    self.facts.add_read(name, self.loc(node.args[1]))  # the line with the name, when the call spans several
                     return [StateRef(name)]
                 self.facts.add_read("*dynamic*", self.loc(node))
                 self.unresolved(node, ast.unparse(node), "dynamic state field access")
@@ -1639,7 +1681,7 @@ class _Walker:
             elif name == "get" and recv.field is None and args:
                 key = _const_str(args[0])
                 if key:
-                    self.facts.add_read(key, self.loc(node))
+                    self.facts.add_read(key, self.loc(node.args[0]))
                     return [StateRef(key)]
             elif name == "model_copy" and recv.field is None:
                 upd = [a for a in kwargs.get("update", []) if isinstance(a, DictKeys)]
@@ -2019,6 +2061,30 @@ class _Walker:
 
 
 # --------------------------------------------------------------------------- utils
+def _own_defs(scope: ast.AST) -> Any:
+    """Classes and functions of one scope, also under its if / try / with."""
+    for n in ast.iter_child_nodes(scope):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            yield n
+        elif isinstance(n, (ast.stmt, ast.excepthandler)):
+            yield from _own_defs(n)
+
+
+def _field_line(cls: ast.ClassDef, name: str) -> int | None:
+    """Line of ``name: type`` in a class body (the last one wins, as in Python)."""
+    lines = [st.lineno for st in cls.body if isinstance(st, ast.AnnAssign) and getattr(st.target, "id", None) == name]
+    return lines[-1] if lines else None
+
+
+def _dotted(expr: ast.AST, names: dict) -> Any:
+    """``Base`` / ``module.Base`` as a live object, None when it is anything else."""
+    if isinstance(expr, ast.Name):
+        return names.get(expr.id)
+    if isinstance(expr, ast.Attribute):
+        return getattr(_dotted(expr.value, names), expr.attr, None)
+    return None
+
+
 def _type_text(ann: Any) -> str:
     if ann is None:
         return ""
