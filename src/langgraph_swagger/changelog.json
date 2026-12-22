@@ -2,7 +2,7 @@
  "versions": [
   {
    "version": "1.44.0",
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "title": {"ko": "누구 컴퓨터에서나 설치되고 열리게", "en": "Installs and opens on everyone's computer"},
    "ko": {
     "new": [
@@ -24,6 +24,7 @@
      "Send 로 가는 노드와 그래프를 만드는 함수로 이은 연결이 정적 지도에서 빠지던 문제를 고쳤습니다.",
      "환경을 설치한 다음 Versions 에서, 의존성만 바뀐 머지에 노드가 새로 생겼다고 나오던 문제를 고쳤습니다.",
      "Mac 에서 앱을 처음 켤 때 로컬 네트워크 접근을 허용할지 묻던 창이 뜨지 않게 했습니다. 앱은 그 권한을 쓰지 않습니다.",
+     "홈 폴더 이름에 한글이 있는 Mac 에서, 업데이트한 뒤 다시 열린 앱이 최근 프로젝트를 찾지 못하거나 시작하지 못하던 문제를 고쳤습니다.",
      "라이선스를 골라 쓸 수 있는 패키지를 GPL 로 잘못 알리던 문제를 고쳤습니다."
     ]
    },
@@ -47,6 +48,7 @@
      "Static maps missed nodes reached with Send and edges added by helper functions.",
      "After installing the environment, Versions said that merges changing only dependencies added nodes.",
      "On a Mac the first start no longer asks for access to the local network, which the app never uses.",
+     "On a Mac whose home folder has non-English letters in its name, the app reopened after an update without the recent projects, or did not start.",
      "Packages that let you choose the license were reported as GPL."
     ]
    }
