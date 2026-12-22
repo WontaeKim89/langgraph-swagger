@@ -48,6 +48,15 @@ jobs:
           uvx pip download truststore --no-deps --only-binary :all: --dest dist
           uv tool install --offline --python 3.12 --find-links dist dist/langgraph_swagger-*.whl
           echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
+      - name: The update command shown in the app replaces a wheel install
+        run: |
+          export UV_TOOL_DIR="$W/up/tools" UV_TOOL_BIN_DIR="$W/up/bin"
+          uv tool install --python 3.12 dist/langgraph_swagger-*.whl
+          cmd=$(uv run python -c "from langgraph_swagger import update; print(update.COMMAND)")
+          echo "$cmd"; $cmd
+          cat "$UV_TOOL_DIR/langgraph-swagger/uv-receipt.toml"
+          grep -q 'git = "https://github.com/WontaeKim89/langgraph-swagger?rev=v1"' "$UV_TOOL_DIR/langgraph-swagger/uv-receipt.toml"
+          "$UV_TOOL_BIN_DIR/langgraph-swagger" --version
       - name: Inspection rule self-test from the installed wheel (published numbers)
         run: |
           langgraph-swagger inspect --selftest

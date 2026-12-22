@@ -703,7 +703,7 @@ def main(argv: list[str] | None = None) -> int:
 
         print(__version__)
         return 0
-    if argv[:1] == ["mcp"]:  # `uvx langgraph-swagger mcp`: the MCP server (same as `lgs mcp`)
+    if argv[:1] == ["mcp"]:  # `langgraph-swagger mcp` (uvx --from git+…): the MCP server (same as `lgs mcp`)
         from langgraph_swagger import mcp
 
         return mcp.main(argv[1:])

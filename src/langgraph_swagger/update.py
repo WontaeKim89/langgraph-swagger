@@ -47,8 +47,10 @@ INSTALL_URL = os.environ.get(
     "https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh",
 )
 COMMAND = f"curl -fsSL {INSTALL_URL} | sh"
-if sys.platform != "darwin":  # Windows / Linux: lgs is a uv tool (a wheel or an internal PyPI mirror)
-    COMMAND = "uv tool upgrade langgraph-swagger"
+if sys.platform != "darwin":
+    # Windows / Linux: lgs is a uv tool, installed from GitHub or from a wheel. `uv tool upgrade` does
+    # nothing for a wheel or a pinned tag; this installs the latest release (the moving tag v1) over both.
+    COMMAND = "uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1"
 # 수동 업데이트: the same install, uv told to trust the OS certificate store (install.sh does
 # this by default since v1.19.2; older copies of it did not)
 MANUAL = f"curl -fsSL {INSTALL_URL} | UV_NATIVE_TLS=1 sh"
