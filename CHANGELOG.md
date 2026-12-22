@@ -4,7 +4,7 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
-## v1.39.0 · 2026-12-21
+## v1.39.0 · 2026-12-22
 
 **Node panel redesign · model names · data lineage**
 
@@ -24,6 +24,7 @@ entries in Korean (click the version at the bottom of the sidebar).
 ### Fixed
 
 - The node panel stayed empty on a map drawn in static mode.
+- On Windows, the app server refused some connections when a screen opened many at once.
 
 ## v1.38.2 · 2026-12-22
 

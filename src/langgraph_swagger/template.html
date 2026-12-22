@@ -887,12 +887,31 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .nflag.sub { background: var(--k-agent-bg); color: var(--k-agent); box-shadow: none; }
 .nflag.info { color: var(--muted); }
 .editor { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font: 12px/1.85 var(--mono); padding: 5px 0; overflow-x: auto; }
-.editor { display: grid; }
-.erow { display: grid; grid-template-columns: 30px minmax(0, max-content) 1fr; align-items: baseline; }
-.elin { justify-self: end; }
-.ecall { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.elin { padding: 0 10px 0 8px; font: 11px/1.85 var(--body); color: var(--muted); white-space: nowrap; }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* one flex line, so what gives way first is a shrink factor: the type, then the lineage, the field name last */
+.erow { display: flex; align-items: baseline; }
+.erow > .eno { flex: 0 0 30px; }
+.erow.fld > .ecx { display: contents; }
+.enm { flex: 0 1 auto; min-width: 0; white-space: pre; overflow: hidden; }
+.enm:last-child { padding-right: 10px; }
+.erow.fld .ety { flex: 0 1000000000 auto; min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.ecm { flex: none; padding-right: 10px; }
+.erow.call > .ecx { display: flex; align-items: baseline; }
+.erow.call .kc { flex: none; }
+.ecall { flex: 0 1000 auto; min-width: 8ch; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; }
+.erow.call .ety { flex: 0 1 auto; min-width: 0; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.elin { flex: none; display: flex; gap: .3em; margin-left: auto; padding: 0 10px 0 8px; font: 11px/1.85 var(--body); color: var(--muted); white-space: nowrap; }
+.elin > * { flex: none; }
+.elin .n1 { display: none; }
+/* .cut: the name does not fit even with no type left, so the lineage gives way (first node +N, then a cut node name).
+   .wrap: still no room, so the name takes a second line instead of losing letters */
+.erow.cut .elin:has(> .p1) { flex: 0 100000 auto; min-width: 12ch; }
+.erow.cut .elin > :is(.elk, .ep) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.erow.cut .elin > :is(.p2, .n2) { display: none; } .erow.cut .elin .n1 { display: inline; }
+.erow.cut .ef { min-width: 0; }
+.erow.wrap .enm { white-space: pre-wrap; overflow-wrap: anywhere; } .erow.wrap .ef { display: inline; }
 .elin.warn { color: var(--warn); font-weight: 650; }
+.erow:not(.cut) .elin > .p1:has(+ .p2)::after { content: ","; }
 .elk { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); cursor: pointer; }
 .elk:hover { text-decoration: underline; }
 .xrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: baseline; padding: 6px 0; }
@@ -906,7 +925,7 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .erow:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .eno { border: 0; border-right: 1px solid var(--line); background: none; margin-right: 9px; padding: 0 7px 0 0; font: 11px/1.85 var(--mono); color: var(--muted); opacity: .6; text-align: right; user-select: none; }
 button.eno { cursor: pointer; } button.eno:hover { color: var(--accent-ink); opacity: 1; }
-.ecx { white-space: nowrap; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; }
+.ecx { flex: 0 1 auto; min-width: 0; white-space: nowrap; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; }
 .erow.cmt .ecx { font: 650 11.5px/1.85 var(--body); color: var(--muted); }
 .erow.cmt:not(:first-child) { margin-top: 3px; }
 .erow.mut { background: var(--warn-bg); }
@@ -3175,17 +3194,20 @@ function ioEditor(g, n) {
   const L = (cls, html, tip, site, lin = "") => `<div class="erow ${cls}"${tip ? ` data-tip="${esc(tip)}"` : ""}>${site?.[0] && IN_APP
     ? `<button class="eno" data-code="${esc(site[0])}" data-line="${site[1] ?? ""}" title="코드 보기 (${esc(site.join(":"))})">${++no}</button>` : `<span class="eno">${++no}</span>`}<span class="ecx">${html}</span>${lin}</div>`;
   // lineage at the line's end: who wrote what this node reads, who reads what it writes
-  const peers = (list, arrow, none, warn) => { const nm = list.map(p => p.pick ? `<button class="elk" data-pick="${esc(p.pick)}">${esc(p.txt)}</button>` : `<span>${esc(p.txt)}</span>`);
-    return `<span class="elin${!list.length && warn ? " warn" : ""}" data-tip="${esc(list.length ? `${arrow === "←" ? "이 값을 쓰는 노드" : "이 값을 읽는 노드"}\n${list.map(p => p.txt).join("\n")}` : none)}">${arrow} ${list.length ? nm.slice(0, 2).join(", ") + (list.length > 2 ? ` +${list.length - 2}` : "") : esc(none.split("\n")[0])}</span>`; };
+  const peers = (list, arrow, none, warn) => { const nm = list.slice(0, 2).map((p, i) => p.pick ? `<button class="elk p${i + 1}" data-pick="${esc(p.pick)}">${esc(p.txt)}</button>` : `<span class="ep p${i + 1}">${esc(p.txt)}</span>`);
+    const n = list.length, more = `${n > 2 ? `<span class="n2">+${n - 2}</span>` : ""}${n > 1 ? `<span class="n1">+${n - 1}</span>` : ""}`;  // n1: when only the first node fits
+    return `<span class="elin${!list.length && warn ? " warn" : ""}" data-tip="${esc(list.length ? `${arrow === "←" ? "이 값을 쓰는 노드" : "이 값을 읽는 노드"}\n${list.map(p => p.txt).join("\n")}` : none)}"><span>${arrow}</span>${n ? nm.join("") + more : `<span>${esc(none.split("\n")[0])}</span>`}</span>`; };
   const known = (f) => SCHEMA_OF(g)?.fields.some(x => x.name === f);
   const linR = (f) => known(f) ? peers(fieldPeers(g, n, f, "writers"), "←", "입력값\n이 그래프의 노드는 쓰지 않습니다. 그래프 입력(API·호출자)이나 state 기본값으로 채워집니다") : "";
   const linW = (f) => known(f) ? peers(fieldPeers(g, n, f, "readers"), "→", "읽는 노드 없음\n이 값을 읽는 노드가 없습니다", true) : "";
   const ty = (f) => { const t = fieldInfo(g, f).type; return t ? `<span class="ety">: ${esc(t)}</span>` : `<span class="ety none">: 타입 없음</span>`; };
+  // a field line: name, type (or note) and tail are separate boxes, so CSS picks what is cut first
+  const F = (pre, cls, f, note, tail = "") => `<span class="enm">${pre}<span class="ef ${cls}">${esc(f)}</span></span>${note}${tail ? `<span class="ecm">${tail}</span>` : ""}`;
   const ftip = (f, sites, more = "") => { const i = fieldInfo(g, f); return `${f}\n타입 ${i.type || "없음"}${i.reducer ? ` · reducer ${i.reducer}` : ""}${sites?.[f] ? `\n위치 ${sites[f].map(s => at(s).join(":")).slice(0, 4).join(", ")}` : ""}${more}`; };
   const ev = (n.events || []).filter(e => e.kind !== "resource");
   const rows = [L("cmt", `# 받음 · state 에서 읽는 값 ${n.reads.length}${n.io_via_subgraph ? " · 안쪽 노드 기준" : ""}`)];
   if (!n.reads.length) rows.push(L("", `<span class="ety"># 없음${ev.some(e => e.kind === "interrupt") ? " · interrupt() 로 사람 응답을 받음" : ""}</span>`));
-  n.reads.forEach(f => rows.push(L("", `<span class="ekw">state</span>.<span class="ef ef-r">${esc(f)}</span>${ty(f)}`, ftip(f, n.read_sites), at(n.read_sites?.[f]?.[0]), linR(f))));
+  n.reads.forEach(f => rows.push(L("fld", F(`<span class="ekw">state</span>.`, "ef-r", f, ty(f)), ftip(f, n.read_sites), at(n.read_sites?.[f]?.[0]), linR(f))));
   rows.push(L("cmt", `# 호출 ${ev.length}`));
   if (!ev.length) rows.push(L("", `<span class="ety"># 모델·도구·HTTP 호출 없음</span>`));
   ev.forEach(e => rows.push(L("call", `${kcOf(e.kind)}<span class="ecall">${esc(callLabel(e))}</span>${MODEL_KINDS.includes(e.kind) ? `<span class="ety">  # ${esc(modelShort(e))}</span>` : ""}`, callTip(e), e.file ? [e.file, e.line] : null)));
@@ -3194,16 +3216,24 @@ function ioEditor(g, n) {
   const goto = (n.gotos || []).length === 1 ? `"${esc(n.gotos[0])}"` : `[${(n.gotos || []).map(t => `"${esc(t)}"`).join(", ")}]`;
   if (n.returns_state) {
     rows.push(L("", `<span class="ekw">return</span> state  <span class="ety"># 고친 필드를 씀으로 봄</span>`));
-    n.writes.forEach(f => rows.push(L("", `&nbsp;&nbsp;state.<span class="ef ef-w">${esc(f)}</span>${ty(f)}`, ftip(f), null, linW(f))));
+    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0state.", "ef-w", f, ty(f)), ftip(f), null, linW(f))));
   } else if (!n.writes.length && !isCmd) rows.push(L("", `<span class="ekw">return</span> {}  <span class="ety"># 쓰는 state 없음</span>`));
   else {
     rows.push(L("", isCmd ? `<span class="ekw">return</span> Command(goto=${goto}, update={` : `<span class="ekw">return</span> {`));
-    n.writes.forEach(f => rows.push(L("", `&nbsp;&nbsp;<span class="ef ef-w">"${esc(f)}"</span>${ty(f)},`, ftip(f), null, linW(f))));
+    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0", "ef-w", `"${f}"`, ty(f), ","), ftip(f), null, linW(f))));
     rows.push(L("", isCmd ? "})" : "}"));
   }
-  (n.mutations || []).forEach(f => rows.push(L("mut", `<span class="ekw">state</span>.<span class="ef ef-m">${esc(f)}</span> <span class="ety"># 반환 없이 직접 수정</span>`, ftip(f, n.mutation_sites, "\n반환 없이 직접 수정합니다"), at(n.mutation_sites?.[f]?.[0]))));
+  (n.mutations || []).forEach(f => rows.push(L("fld mut", F(`<span class="ekw">state</span>.`, "ef-m", f, `<span class="ety"> # 반환 없이 직접 수정</span>`), ftip(f, n.mutation_sites, "\n반환 없이 직접 수정합니다"), at(n.mutation_sites?.[f]?.[0]))));
   return `<div class="editor">${rows.join("")}</div>`;
 }
+// mark the field lines whose name is cut at this width (CSS then shortens the lineage); runs on draw and on resize
+const IO_FIT = new ResizeObserver((es) => es.forEach(({ target: el }) => {
+  if (!el.isConnected) { IO_FIT.unobserve(el); return; }
+  const rows = $$(".erow.fld", el);
+  rows.forEach(r => r.classList.remove("cut", "wrap"));
+  // all reads, then all writes: one layout per step, however many lines
+  for (const step of ["cut", "wrap"]) rows.filter(r => { const nm = $(".enm", r); return nm.scrollWidth > nm.clientWidth; }).forEach(r => r.classList.add(step));
+}));
 // rows that stay one line until needed: hover previews, click keeps them open (remembered across nodes)
 const NFOLD = new Set();
 function foldRows(g, n, out) {
@@ -3291,7 +3321,8 @@ function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), bo
   const out = g.edges.filter(e => e.source === n.name);
   const ev = (n.events || []).filter(e => e.kind !== "resource");
   // no docstring: say so, then the facts the map already has
-  const facts = [`읽음 ${n.reads.length}`, ev.length && `호출 ${[...new Set(ev.map(e => KIND[e.kind]?.[0] || e.kind))].join("·")}`, `씀 ${n.writes.length}`, out.length > 1 && `다음 ${out.length}갈래`].filter(Boolean).join(" · ");
+  const wrote = new Set([...n.writes, ...(n.mutations || [])]).size;  // a field both returned and edited in place is one field
+  const facts = [`읽음 ${n.reads.length}`, ev.length && `호출 ${[...new Set(ev.map(e => KIND[e.kind]?.[0] || e.kind))].join("·")}`, `씀 ${wrote}`, out.length > 1 && `다음 ${out.length}갈래`].filter(Boolean).join(" · ");
   const flags = nodeFlags(g, n, out);
   body.innerHTML = `<div class="detail nd">
     <div class="nsum">
@@ -3299,10 +3330,11 @@ function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), bo
       <div class="npur">${n.func?.doc ? `<p class="npurp">${esc(n.func.doc)}</p>` : `<p class="npurp none">설명(docstring) 없음 · ${esc(n.kind === "subgraph" && n.subgraph ? `sub-graph ${displayName(G[n.subgraph] || { name: n.subgraph })} 실행 · ` : "")}${esc(facts)}</p>`}
         ${n.func ? `<div class="nsrc">${icon("file")}<span class="mono">${esc(n.func.qualname.split(".").pop())}</span>${loc(n.func.file, n.func.line, true)}</div>` : ""}</div>
       ${flags ? `<div class="nblk"><span class="nlbl">${icon("warn")}특이사항</span><div class="nflags">${flags}</div></div>` : ""}
-      <div class="nblk"><span class="nlbl">${icon("code")}입출력 <span class="nsub">받음 ${n.reads.length} → 호출 ${ev.length} → 씀 ${n.writes.length + (n.mutations?.length || 0)}</span></span>${ioEditor(g, n)}</div>
+      <div class="nblk"><span class="nlbl">${icon("code")}입출력 <span class="nsub">받음 ${n.reads.length} → 호출 ${ev.length} → 씀 ${wrote}</span></span>${ioEditor(g, n)}</div>
     </div>
     <div class="nblk nmore"><span class="nlbl">필요할 때 보기 <span class="nsub">올리면 미리보기 · 누르면 펼침</span></span>${foldRows(g, n, out)}</div>
   </div>`;
+  IO_FIT.observe($(".editor", body));
   window.lgsHooks?.detail?.(g, n, head, body, inSub);
 }
 

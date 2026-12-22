@@ -214,6 +214,13 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
 
+class Server(ThreadingHTTPServer):
+    """The stdlib default lets 5 connections wait to be accepted. A page opens 15 or more at once
+    (fonts, scripts, polling), and Windows refuses the ones that do not fit in the queue."""
+
+    request_queue_size = 128
+
+
 def serve(
     state_dir: str,
     host: str = "127.0.0.1",
@@ -221,7 +228,7 @@ def serve(
     rebuild_cmd: list[str] | None = None,
     mermaid_js: str | None = None,
     live: bool = False,
-) -> ThreadingHTTPServer:
+) -> Server:
     handler = type(
         "Handler",
         (_Handler,),
@@ -232,7 +239,7 @@ def serve(
             "live": live,
         },
     )
-    return ThreadingHTTPServer((host, port), handler)
+    return Server((host, port), handler)
 
 
 def rebuild_command(build_argv: list[str]) -> list[str]:
