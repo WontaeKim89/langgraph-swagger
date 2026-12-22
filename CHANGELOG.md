@@ -12,6 +12,7 @@ entries in Korean (click the version at the bottom of the sidebar).
 
 - Maps drawn without running the code (static analysis mode) now include in-place edits such as state.log.append(...), so a node that only edits state no longer shows an empty Output.
 - On the same maps, a node that is a whole sub-graph now shows the state fields its inner nodes read and write. Maps drawn by v1.42.0 are redrawn when you open them.
+- Whole word in code search also finds a name followed by a Korean particle (plan_trip을).
 
 ## v1.42.0 · 2026-12-22
 
