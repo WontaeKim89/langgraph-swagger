@@ -91,7 +91,7 @@
     const p = proj(), remote = p && p.source === "remote" && p.remote;
     $("#v-code").innerHTML = `<div class="cd-wrap">
       <aside class="cd-side panel">
-        <label class="cd-q">${icon("search")}<input id="cdQ" value="${esc(K.q)}" placeholder="파일 이름으로 찾기" spellcheck="false" autocomplete="off" aria-label="파일 찾기"><span class="kbd">${MODK}P</span></label>
+        <label class="cd-q">${icon("search")}<input id="cdQ" autocorrect="off" autocapitalize="off" value="${esc(K.q)}" placeholder="파일 이름으로 찾기" spellcheck="false" autocomplete="off" aria-label="파일 찾기"><span class="kbd">${MODK}P</span></label>
         <div class="cd-root" title="${esc(p?.code_root || "")}">${icon(remote ? "merge" : "file")}<b>${esc(p?.name || PROJECT)}</b>${remote ? `<span class="cd-where" title="지도용 체크아웃">origin/${esc(p.branch)} · <span class="mono">${esc(p.remote.short)}</span></span>` : `<span class="cd-where">내 작업 폴더</span>`}</div>
         <div class="cd-tree" id="cdTree"></div>
       </aside>
@@ -194,7 +194,7 @@
   }
 
   // ---------------------------------------------------------------- ⌘F (CSS Custom Highlight API, no DOM rewrites)
-  function findHTML() { return `<div class="cd-find">${icon("search")}<input id="cdFind" value="${esc(K.find.q)}" placeholder="파일에서 찾기" spellcheck="false" autocomplete="off"><span class="cnt" id="cdCnt"></span><button class="icon-btn" data-cfd="-1" title="이전 (⇧Enter)">${icon("chev", "i up")}</button><button class="icon-btn" data-cfd="1" title="다음 (Enter)">${icon("chev")}</button><button class="icon-btn" data-cfd="x" title="닫기 (Esc)">${icon("x")}</button></div>`; }
+  function findHTML() { return `<div class="cd-find">${icon("search")}<input id="cdFind" autocorrect="off" autocapitalize="off" value="${esc(K.find.q)}" placeholder="파일에서 찾기" spellcheck="false" autocomplete="off"><span class="cnt" id="cdCnt"></span><button class="icon-btn" data-cfd="-1" title="이전 (⇧Enter)">${icon("chev", "i up")}</button><button class="icon-btn" data-cfd="1" title="다음 (Enter)">${icon("chev")}</button><button class="icon-btn" data-cfd="x" title="닫기 (Esc)">${icon("x")}</button></div>`; }
   function openFind() { if (!K.active) return; K.find = K.find || { q: "", hits: [], i: 0 }; const sel = String(getSelection() || "").trim(); if (sel && !sel.includes("\n")) K.find.q = sel; paintMain(); $("#cdFind").focus(); $("#cdFind").select(); }
   function runFind(move) {
     const F = K.find; if (!F) return;
