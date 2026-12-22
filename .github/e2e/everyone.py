@@ -486,6 +486,8 @@ def scene_update(old: str) -> None:
     global SCENE
     SCENE = f"update from {old}"
     env = new_home("업데이트 사용자")
+    if MAC:  # the updated app is opened again by Finder, as the runner's own user: be that user from the start
+        env["HOME"] = env["USERPROFILE"] = str(Path.home())
     tools_first(env)
     r = shell(f"uv tool install git+{GITHUB}@{old}", env)
     check(f"{old} installed", r.returncode == 0 and old[1:] in shell("lgs --version", env).stdout, r.stdout[-300:])
@@ -533,19 +535,16 @@ def scene_update(old: str) -> None:
         check("it offers the new version", (u.get("latest") or {}).get("version") == want, u.get("latest") or u.get("why"))
         api(env, "api/update", {"action": "start"})
         end = time.time() + 400
-        phase = ""
-        while time.time() < end:
+        while time.time() < end:  # nothing here starts it: the app must come back by itself
             try:
                 u = api(env, "api/update", {"action": "client", "native": True})
-                phase = u["phase"]
-                if phase == "failed" or u["current"] == want:
+                if u["phase"] == "failed" or u["current"] == want:
                     break
             except (OSError, ValueError, KeyError):
-                if phase == "restarting" and not app_pids():  # Finder reopens it as the runner's user: start it as this one
-                    launch(app, env)
-                    phase = "relaunched"
+                pass
             time.sleep(2)
-        check("지금 업데이트 finishes", u["current"] == want, {k: u.get(k) for k in ("phase", "current", "error", "detail")})
+        ps = "" if u["current"] == want else subprocess.run("ps -axo pid,lstart,command | grep -i -e langgraph -e 'lgs ' | grep -v grep", shell=True, capture_output=True, text=True).stdout + log_tail(env)  # noqa: E501
+        check("지금 업데이트 finishes and the app comes back by itself", u["current"] == want, f"{ {k: u.get(k) for k in ('phase', 'current', 'error')} }\n{ps}")
         info = subprocess.run(["defaults", "read", str(app / "Contents/Info"), "CFBundleShortVersionString"], capture_output=True, text=True).stdout.strip()
         check("the app bundle is the new one", info == want, info)
     else:
@@ -568,7 +567,11 @@ def scene_update(old: str) -> None:
     tool = {"schema": meta.get("schema"), "was": before}
     schema = int(re.search(r"^SCHEMA = (\d+)", (HERE / "src/langgraph_swagger/cli.py").read_text("utf-8"), re.M).group(1))
     check("the old map is drawn again", meta.get("schema") == schema or MODE == "published" and meta.get("schema") >= (before or 0), tool)
-    quit_app(env) if MAC else stop_app(env)
+    if MAC:
+        quit_app(env)
+        uninstall(env)
+    else:
+        stop_app(env)
 
 
 def files_of(p: Path) -> str:
