@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import os
 
+from langgraph_swagger.analyzer import MUTATORS
 from langgraph_swagger.audit import iter_source_files
 
 START, END = "__start__", "__end__"
@@ -301,6 +302,13 @@ def node_io(p: Project, mod: str, fn: ast.AST, state: str | None = None) -> dict
             k = p.const(mod, n.args[1]) if getattr(n.args[0], "id", "") == state else None
             if k:
                 reads.setdefault(k, []).append(n.args[1].lineno)
+        # state.x.append(...) and state.x[k] = ... edit the field in place, as the live analysis counts them
+        at = n.func.value if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in MUTATORS else (
+            n.value if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) else None)  # fmt: skip
+        if state and isinstance(at, (ast.Attribute, ast.Subscript)) and getattr(at.value, "id", "") == state:
+            k = at.attr if isinstance(at, ast.Attribute) else p.const(mod, at.slice)
+            if k:
+                mutations.setdefault(k, []).append(n.lineno)
     returns = (
         [fn.body]
         if isinstance(fn, ast.Lambda)
@@ -879,6 +887,9 @@ def static_model(
             sub = next((s for s in graphs if s["id"] == n.get("subgraph")), None)
             if sub and sub["kind"] == "orphan":
                 sub["kind"], sub["parent"] = "subgraph", g["id"]
+    from langgraph_swagger.model import lift_subgraph_io
+
+    lift_subgraph_io(graphs, schemas)
     meta = {
         **meta,
         "loaded_via": "static analysis (import failed)",
@@ -944,6 +955,8 @@ def _demo() -> None:
         nodes = {n["name"]: n for n in g["nodes"]}
         assert nodes["plan"]["reads"] == ["n", "question"], nodes["plan"]
         assert nodes["plan"]["writes"] == ["plan", "steps"], nodes["plan"]
+        edits = ast.parse("def f(state):\n    state.log.append(1)\n    state['seen']['a'] = 1\n    state.done = True\n    other.log.append(2)").body[0]
+        assert node_io(Project(d), "app.nodes", edits)["mutation_sites"] == {"log": [2], "seen": [3], "done": [4]}
         assert nodes["plan"]["write_sites"] == {"plan": [8], "steps": [8]}, nodes["plan"]
         assert {(e["source"], e["target"]) for e in g["edges"]} >= {
             (START, "plan"),
