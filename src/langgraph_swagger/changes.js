@@ -188,7 +188,7 @@
         <select class="sel sm" data-cper aria-label="기간">${PER.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select>
         <span class="cf-range" id="cRange" hidden><input type="date" class="cf-d" data-cfrom aria-label="시작일"><span class="muted">~</span><input type="date" class="cf-d" data-cto aria-label="종료일"></span>
         <select class="sel sm" data-cwho aria-label="작성자"></select>
-        <label class="cf-q">${I("search", "i sm")}<input type="search" data-cq placeholder="PR 제목·번호, 파일, 노드" aria-label="검색"></label>
+        <label class="cf-q">${I("search", "i sm")}<input type="search" data-cq autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="PR 제목·번호, 파일, 노드" aria-label="검색"></label>
       </div>
       <div class="cf-note" id="cNote" hidden></div>
       <div class="scroll" id="cRows"></div>

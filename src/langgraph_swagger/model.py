@@ -1195,10 +1195,10 @@ def _demo_sites() -> None:
     """Where fields are declared: inheritance (TypedDict, dataclass) and one class name in two modules."""
     import tempfile
 
-    head = "import dataclasses, typing\n"
+    head = "import typing; from dataclasses import dataclass\n"
     files = {
-        "lgs_demo_a": head + "class S(typing.TypedDict):\n    a: int\n@dataclasses.dataclass\nclass D:\n    q: str = ''\n",
-        "lgs_demo_b": head + "import lgs_demo_a\nclass S(lgs_demo_a.S):\n    b: int\n@dataclasses.dataclass\nclass D(lgs_demo_a.D):\n    r: str = ''\n"
+        "lgs_demo_a": head + "class S(typing.TypedDict):\n    a: int\n@dataclass\nclass D:\n    q: str = ''\n",
+        "lgs_demo_b": head + "import lgs_demo_a\nclass S(lgs_demo_a.S):\n    b: int\n@dataclass\nclass D(lgs_demo_a.D):\n    r: str = ''\n"
                       "T = typing.TypedDict('T', {'z': int})\n",
     }  # fmt: skip
     with tempfile.TemporaryDirectory() as d:
