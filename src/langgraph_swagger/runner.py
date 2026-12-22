@@ -1504,6 +1504,8 @@ def main() -> None:
     env_secrets()
     for v in spec.get("secrets") or []:
         add_secret(v)
+    if spec.get("typed"):  # for the record and the form: without what turned out to be a secret
+        emit("typed", **spec["typed"])
     names = {*dotenv, *(n for n in spec.get("env") or [])}
     if spec["mode"] == "check":
         check(spec, names)

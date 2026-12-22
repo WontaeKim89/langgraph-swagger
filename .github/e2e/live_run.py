@@ -237,6 +237,8 @@ def main() -> int:
         for e in ("main.py:chat", "main.py:stream", "graph"):
             x, asked = go("ask", entry=e, interrupt="yes")
             step(f"interrupt answered ({e})", x["status"] == "done" and [a["kind"] for a in asked] == ["interrupt"], (x["status"], x.get("problem")))
+        x, _ = go(f"hello {KEY}")  # a key pasted into the question: masked before anything is kept
+        step("key typed in the question is masked", x["status"] == "done" and KEY not in json.dumps(x) + json.dumps(get("state")), x["status"])
         x, _ = go("fail")
         step("problem with its line", x["problem"]["node"] == "work" and x["problem"]["rows"][0]["value"][0] == "main.py" and KEY not in json.dumps(x), x.get("problem"))
         x, asked = go("forever")

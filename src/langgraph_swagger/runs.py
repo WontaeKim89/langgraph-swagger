@@ -377,6 +377,10 @@ class Run:
         kind = ev["ev"]
         if self.status not in LIVE:
             return
+        if kind == "typed":  # back from the runner without the project's secrets, which only it reads: now it may be kept
+            self.about["question"] = ev["question"]
+            self.mgr.change(self.path, last={**self.mgr.settings(self.path)["last"], ev["entry"]: ev["keep"], "entry": ev["entry"]})
+            return
         if kind == "stage":
             self.stage, self.t_stage, self.w0 = ev["stage"], time.time(), self.waited
             if ev["stage"] == "run":
@@ -829,9 +833,9 @@ class Runs:
         with self.lock:
             if self.run and self.run.status in LIVE:
                 raise RunError("이미 실행 중입니다. 끝나거나 중지한 뒤 다시 실행하세요.")
-            self.change(path, last={**s["last"], e["key"]: keep, "entry": e["key"]})
             for h in sorted(hide, key=len, reverse=True):
                 question = question.replace(h, redact.MASK) if len(h) > 3 else question
+            spec["typed"] = {"question": question, "entry": e["key"], "keep": keep}
             self.run = Run(self, path, spec, {"route": e["route"], "kind": e["kind"], "question": redact.text(question)}, model)
         self.log(f"run {self.run.id}: started")
         return {"ok": True, "id": self.run.id}
