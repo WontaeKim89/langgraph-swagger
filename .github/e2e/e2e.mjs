@@ -4,6 +4,7 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import net from "node:net";
 const [URL_, out, ...projects] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const post = (p, b) => fetch(URL_ + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json());
@@ -23,6 +24,14 @@ const frame = () => p.frames().find((f) => f.url().includes("/map"));
 let t0 = Date.now();
 await p.goto(URL_); await sleep(1500); if (!(await p.locator("#drop").count())) { await p.click("#home-btn").catch(() => {}); await sleep(1000); } await shot("00-home");
 step("home", await p.locator("#drop, .drop").count() > 0, `${Date.now() - t0} ms`);
+// a page load plus a poll opens 15+ connections at once; Windows refuses what the accept queue cannot hold
+{
+  const port = +new URL(URL_).port, refused = {}; let n = 0;
+  for (let k = 0; k < 20; k++) await Promise.all(Array.from({ length: 40 }, () => new Promise((done) => {
+    n++; const c = net.connect(port, "127.0.0.1", () => c.end(`GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n\r\n`));
+    c.resume(); c.on("close", done); c.on("error", (e) => { refused[e.code] = (refused[e.code] || 0) + 1; }); })));
+  step("40 connections at once", !Object.keys(refused).length, `${n} opened, failed ${JSON.stringify(refused)}`);
+}
 for (const [i, proj] of projects.entries()) {
   const name = path.basename(proj);
   t0 = Date.now();

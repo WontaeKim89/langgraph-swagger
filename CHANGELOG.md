@@ -4,6 +4,28 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.39.0 · 2026-12-22
+
+**Node panel redesign · model names · data lineage**
+
+### New
+
+- Node panel: the nodes before and after, what it is for, what to watch and its inputs and outputs come first. Inputs and outputs read like code: reads, calls, then return {…} or Command(goto=…).
+- Model and tool calls name each LLM, embedding and decision model: what it is and the model name written in the code (or the config key when it comes from config).
+- Each field line ends with its lineage: the node that wrote it (← rewrite) and the nodes that read it next (→ dispatch). A value no node writes says input, one nobody reads says 읽는 노드 없음.
+- What to watch now also lists fields no node reads and the Refactoring findings on the node.
+- The fold-out rows add incoming routes with conditions, quality findings, external dependencies (APIs reached through tools and sub-agents) and the prompt's first sentence and variables.
+
+### Improved
+
+- Calls, routes, prompts and the code location fold into one-line previews: hover to see them, click to keep them open (also for the next node).
+- A node without a docstring says what it does from its reads, calls, writes and branches.
+
+### Fixed
+
+- The node panel stayed empty on a map drawn in static mode.
+- On Windows, the app server refused some connections when a screen opened many at once.
+
 ## v1.38.2 · 2026-12-22
 
 **Install and update from GitHub**

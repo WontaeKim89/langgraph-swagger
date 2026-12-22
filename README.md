@@ -76,7 +76,7 @@ The first screen. The graph top to bottom or left to right, with a legend that d
 
 ![Left-right direction](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-flow-lr.webp)
 
-![Big view with the dispatch node's detail: reads, writes and calls with file:line](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-big-view.webp)
+![Big view with the dispatch node's detail: what it reads, calls and returns, written like code](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-big-view.webp)
 
 ### Code
 

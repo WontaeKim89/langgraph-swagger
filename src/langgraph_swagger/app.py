@@ -35,7 +35,7 @@ import time
 import urllib.error
 import urllib.request
 import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -56,6 +56,7 @@ from langgraph_swagger import (
 )
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
+from langgraph_swagger.bridge import Server
 from langgraph_swagger.cli import SCHEMA, STATE_DIR, build_command
 from langgraph_swagger.lgs import (
     find_graphs,
@@ -3035,7 +3036,7 @@ def main(argv: list[str]) -> int:
 
     app = App(home)
     stop = threading.Event()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), _Handler)
+    server = Server(("127.0.0.1", args.port), _Handler)
     port = server.server_address[1]
     restart: list = []
     attrs = {"app": app, "port": port, "stop": stop, "restart": restart}
