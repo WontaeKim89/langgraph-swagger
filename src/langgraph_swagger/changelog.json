@@ -1,6 +1,23 @@
 {
  "versions": [
   {
+   "version": "1.38.2",
+   "date": "2026-12-22",
+   "title": {"ko": "설치와 업데이트를 GitHub 에서", "en": "Install and update from GitHub"},
+   "ko": {
+    "improved": [
+     "Windows·Linux 설치와 업데이트 명령이 GitHub 의 최신 릴리스를 받습니다. 앱이 보여 주는 업데이트 명령 한 줄로 GitHub 설치와 wheel 설치를 모두 업데이트합니다(uv 와 git 필요).",
+     "MCP 설정(Claude Code·Codex·Cursor·VS Code)과 Claude Code 플러그인도 GitHub 의 최신 릴리스를 실행합니다. macOS 앱의 설치와 업데이트는 그대로입니다."
+    ]
+   },
+   "en": {
+    "improved": [
+     "On Windows and Linux, the install and update commands now get the latest release from GitHub. The one update command the app shows works for installs from GitHub and from a wheel (needs uv and git).",
+     "The MCP setup (Claude Code, Codex, Cursor, VS Code) and the Claude Code plugin also run the latest release from GitHub. Installing and updating the macOS app is unchanged."
+    ]
+   }
+  },
+  {
    "version": "1.38.1",
    "date": "2026-12-21",
    "title": {"ko": "노드 상세 패널 떨림 수정", "en": "Node detail panel no longer shifts"},

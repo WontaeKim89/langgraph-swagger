@@ -4,6 +4,15 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.38.2 · 2026-12-22
+
+**Install and update from GitHub**
+
+### Improved
+
+- On Windows and Linux, the install and update commands now get the latest release from GitHub. The one update command the app shows works for installs from GitHub and from a wheel (needs uv and git).
+- The MCP setup (Claude Code, Codex, Cursor, VS Code) and the Claude Code plugin also run the latest release from GitHub. Installing and updating the macOS app is unchanged.
+
 ## v1.38.1 · 2026-12-21
 
 **Node detail panel no longer shifts**

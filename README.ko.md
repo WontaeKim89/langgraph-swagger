@@ -22,11 +22,11 @@ curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/
 
 회사 네트워크(보안 프록시)에서 업데이트가 `UnknownIssuer` 로 실패하면 v1.19.2 부터는 OS 인증서 저장소를 쓰므로 그대로 된다(앱의 업데이트는 최신 `install.sh` 를 받아 실행하므로 이전 버전 앱도 **다시 시도**로 된다). 그래도 안 되면 터미널에서 한 번 `curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/install.sh | UV_NATIVE_TLS=1 sh` 를 실행한다. 자세한 내용은 [GUIDE.md](GUIDE.md#troubleshooting).
 
-Windows·Linux 는 [PyPI](https://pypi.org/project/langgraph-swagger/) 에서 `uv tool install langgraph-swagger`(또는 `pipx install langgraph-swagger`) 후 `lgs app` 으로 같은 화면을 브라우저에서 쓴다. macOS 에서도 `lgs` 명령만 필요하면 같은 한 줄이면 된다. 업데이트는 `uv tool upgrade langgraph-swagger`.
+Windows·Linux 는 `uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 설치하고 `lgs app` 으로 같은 화면을 브라우저에서 쓴다([uv](https://docs.astral.sh/uv/) 와 git 필요). macOS 에서도 `lgs` 명령만 필요하면 같은 한 줄이면 된다. `v1` 은 항상 최신 릴리스를 가리킨다. 업데이트는 `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` 이고, wheel 로 설치한 경우에도 같은 명령을 쓴다. pipx 는 `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 설치하고 `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` 로 업데이트한다.
 
-사내 PyPI 미러(Nexus 등)가 있는 회사망은 미러를 거쳐 같은 패키지를 받는다: `uv tool install langgraph-swagger --index-url https://nexus.example.com/repository/pypi/simple` (`UV_INDEX_URL` 을 한 번 설정해 두면 `uv tool upgrade` 도 미러를 쓴다).
+github.com 은 되고 pypi.org 는 막힌 회사망에서는 먼저 `UV_INDEX_URL` 을 사내 미러(Nexus 등) 주소로 설정한다(예: `https://nexus.example.com/repository/pypi/simple`). 빌드 도구와 하나뿐인 의존성(`truststore`)은 미러에서, lgs 는 GitHub 에서 받는다.
 
-인터넷도 미러도 없는 폐쇄망(Windows·Linux 포함)에는 wheel 하나를 반입해 `uv tool install` 로 설치하고 `lgs app` 을 브라우저로 쓴다. 절차와 오프라인에서 되는 기능은 [GUIDE 폐쇄망 반입](GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos)에 있다.
+github.com 에 닿지 않는 폐쇄망(Windows·Linux 포함)에는 Release 의 wheel 두 개를 반입해 `uv tool install` 로 설치하고 `lgs app` 을 브라우저로 쓴다. 절차와 오프라인에서 되는 기능은 [GUIDE 폐쇄망 반입](GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos)에 있다.
 
 ## Quickstart
 
@@ -145,7 +145,7 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 
 `lgs mcp` 는 같은 지도를 읽기 전용 MCP 서버(stdio)로 연다. 에이전트 레포에서 띄우면 코딩 어시스턴트가 그래프, 노드, edge, state 필드를 읽고 쓰는 노드, 노드별 LLM · tool · HTTP 호출, sub-agent, HTTP 진입점, 두 git ref 사이의 변경, Refactoring 후보, Inspection 결과를 물어볼 수 있다. 앱은 필요 없다. 첫 호출에서 앱과 같은 방식으로 지도를 그리고(프로젝트 Python 으로 네트워크를 막고 import, 환경이 없으면 정적 분석), 이후 `.py` 나 infra 파일이 바뀌면 다시 그린다. 그래프를 실행하지 않고, LLM 을 부르지 않고, 네트워크를 쓰지 않으며, `.langgraph-swagger/` 안에만 쓴다. 소스 줄은 앱과 같은 비밀 필터를 거친다(`.env`·키 파일은 거부, 코드 안 키 값은 가림).
 
-[uv](https://docs.astral.sh/uv/) 가 필요하다. `uvx langgraph-swagger mcp` 는 PyPI 패키지를 실행하고, lgs 가 이미 설치돼 있으면 `lgs mcp` 도 같은 서버다.
+아래 설정에는 [uv](https://docs.astral.sh/uv/) 와 git 이 필요하다. `uvx` 가 GitHub 의 최신 릴리스를 바로 실행한다. 처음 한 번은 받아서 빌드하느라 20초쯤 걸리고, 그다음부터는 새 릴리스가 있는지만 GitHub 에 확인한다(github.com 에 닿아야 한다). lgs 가 이미 설치돼 있으면 `lgs mcp` 가 같은 서버이고 네트워크 없이 뜬다. 이때는 `"command": "lgs", "args": ["mcp"]` 로 적는다.
 
 Claude Code (플러그인: 서버 + 사용법을 담은 짧은 skill)
 
@@ -154,22 +154,25 @@ Claude Code (플러그인: 서버 + 사용법을 담은 짧은 skill)
 /plugin install langgraph-swagger@langgraph-swagger
 ```
 
-서버만 이 프로젝트에 붙이려면 `claude mcp add langgraph-swagger -- uvx langgraph-swagger mcp`, 팀 전체가 쓰려면 레포에 `.mcp.json` 을 둔다.
+서버만 이 프로젝트에 붙이려면 `claude mcp add langgraph-swagger -- uvx --from git+https://github.com/WontaeKim89/langgraph-swagger@v1 langgraph-swagger mcp`, 팀 전체가 쓰려면 레포에 `.mcp.json` 을 둔다.
 
 ```json
 {
   "mcpServers": {
-    "langgraph-swagger": { "command": "uvx", "args": ["langgraph-swagger", "mcp"] }
+    "langgraph-swagger": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp"]
+    }
   }
 }
 ```
 
-Codex (`~/.codex/config.toml`, 또는 `codex mcp add langgraph-swagger -- uvx langgraph-swagger mcp`)
+Codex (`~/.codex/config.toml`, 또는 `codex mcp add langgraph-swagger -- uvx --from git+https://github.com/WontaeKim89/langgraph-swagger@v1 langgraph-swagger mcp`)
 
 ```toml
 [mcp_servers.langgraph-swagger]
 command = "uvx"
-args = ["langgraph-swagger", "mcp"]
+args = ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp"]
 ```
 
 Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`, 최상위 키가 `"mcpServers"` 대신 `"servers"`)
@@ -179,7 +182,7 @@ Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`, 최상위 키가 `"mcp
   "mcpServers": {
     "langgraph-swagger": {
       "command": "uvx",
-      "args": ["langgraph-swagger", "mcp", "--root", "${workspaceFolder}"]
+      "args": ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp", "--root", "${workspaceFolder}"]
     }
   }
 }
@@ -193,7 +196,7 @@ Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`, 최상위 키가 `"mcp
 - "`get_fare` 를 부를 수 있는 sub-agent 는 어디고, 어느 엔드포인트로 가?"
 - "Inspection 결과 중 high 만 CWE 와 같이 보여줘."
 
-그래프를 못 찾으면 `--target package.module:attr`, 클라이언트가 레포 밖에서 서버를 띄우면 `--root <프로젝트>` 를 넘긴다. 사내 PyPI 미러는 `uvx --index-url <미러>/simple langgraph-swagger mcp`, GitHub 에서 바로 받으려면 `uvx --from git+https://github.com/WontaeKim89/langgraph-swagger langgraph-swagger mcp`.
+그래프를 못 찾으면 `--target package.module:attr`, 클라이언트가 레포 밖에서 서버를 띄우면 `--root <프로젝트>` 를 넘긴다. pypi.org 가 막혀 있으면 `UV_INDEX_URL` 을 사내 미러로 설정한다(빌드 도구와 `truststore` 용).
 
 ## CLI
 
