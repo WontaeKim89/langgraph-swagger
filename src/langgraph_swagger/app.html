@@ -2522,15 +2522,16 @@ function openCode(file, line, quick) {
   const w = (() => { try { return $("#map")?.contentWindow?.lgsCode || null; } catch (e) { return null; } })();
   if (!w) { if (S && S.current) toast("코드는 지도가 열린 뒤 왼쪽 메뉴 Code 에서 볼 수 있습니다"); return; }
   $("#map").focus();
-  if (quick) w.quick(); else w.open(file || null, line || null);
+  if (quick) w.quick(quick); else w.open(file || null, line || null);
 }
 addEventListener("message", (ev) => {
   if (ev.origin !== location.origin || !ev.data || modalKind) return;
-  if (ev.data.lgs === "quick") openCode(null, null, true);
+  if (ev.data.lgs === "quick") openCode(null, null, ev.data.area === "code" ? "code" : "file");
   if (ev.data.lgs === "code") openCode(String(ev.data.file), Number(ev.data.line) || null);
 });
-addEventListener("keydown", (ev) => {  // ⌘P in the app shell (focus outside the map)
-  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "p" && S && S.current && !modalKind) { ev.preventDefault(); openCode(null, null, true); }
+addEventListener("keydown", (ev) => {  // ⌘P and ⌘⇧F in the app shell (focus outside the map)
+  const area = !(ev.metaKey || ev.ctrlKey) || ev.altKey ? null : ev.code === "KeyP" && !ev.shiftKey ? "file" : ev.code === "KeyF" && ev.shiftKey ? "code" : null;
+  if (area && S && S.current && !modalKind) { ev.preventDefault(); openCode(null, null, area); }
 });
 
 // ------------------------------------------------------------------ loop

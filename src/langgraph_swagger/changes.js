@@ -97,7 +97,7 @@
   const av = (n) => `<span class="cav" style="--h:${hue(n)}" aria-hidden="true">${E(String(n || "?")[0].toLowerCase())}</span>`;
   const row = () => X.list?.rows.find((r) => r.sha === X.sel);
   const NOISE = { tests: "테스트·문서만", format: "포맷만", move: "파일 이동만" };
-  const TAG = { node: ["노드", "n"], route: ["경로", "r"], call: ["호출", "c"], state: ["state", "s"], prompt: ["프롬프트", "p"], tool: ["tool", "t"], model: ["모델", "m"], logic: ["로직", "l"], move: ["이동", "x"], config: ["설정", "f"], revert: ["되돌림", "v"], unexplained: ["확인 필요", "u"], infra: ["인프라", "i"] };
+  const TAG = { node: ["노드", "n"], route: ["경로", "r"], call: ["Call", "c"], state: ["state", "s"], prompt: ["프롬프트", "p"], tool: ["tool", "t"], model: ["모델", "m"], logic: ["로직", "l"], move: ["이동", "x"], config: ["설정", "f"], revert: ["되돌림", "v"], unexplained: ["확인 필요", "u"], infra: ["인프라", "i"] };
   const people = (r) => [...r.who.authors, ...r.who.co];
 
   async function load(save) {

@@ -2230,6 +2230,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path == "/map" and self._known(q.get("path", "")):
             page = Path(code_root(self._entry(q["path"])), STATE_DIR, "index.html")
             if page.exists():
+                codeview.warm(code_root(self._entry(q["path"])))
                 body = map_page(page, self._entry(q["path"]))
                 # map comments exist only in the app: a map file opened elsewhere never has them
                 tags = b"<script src='/loading.js'></script>"  # the shared loading state (Versions, Changes)
@@ -2246,7 +2247,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(200, body, "text/html; charset=utf-8")
             else:
                 self._send(404, "아직 지도가 없습니다".encode(), "text/plain; charset=utf-8")
-        elif url.path in ("/api/tree", "/api/files", "/api/file") and self._known(
+        elif url.path in ("/api/tree", "/api/files", "/api/file", "/api/code/search") and self._known(
             q.get("path", "")
         ):
             root = code_root(self._entry(q["path"]))
@@ -2254,6 +2255,9 @@ class _Handler(BaseHTTPRequestHandler):
                 fn = lambda: codeview.list_dir(root, q.get("dir", "").strip("/"))  # noqa: E731
             elif url.path == "/api/files":
                 fn = lambda: {"files": codeview.all_files(root)}  # noqa: E731
+            elif url.path == "/api/code/search":
+                on = [q.get(k) == "1" for k in ("case", "word", "regex")]
+                fn = lambda: codeview.search(root, q.get("q", ""), *on, page=q.get("page", ""))  # noqa: E731
             else:
                 fn = lambda: codeview.read(root, q.get("file", ""))  # noqa: E731
             # a slow (iCloud) file must not hold the request forever

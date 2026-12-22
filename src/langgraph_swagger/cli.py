@@ -31,7 +31,8 @@ STATE_DIR = ".langgraph-swagger"
 # 1 = Inspection (model.inspection with standards) and the stamp itself.
 # 2 = the real app version in the stamps (installed apps' builds wrote "dev").
 # 3 = where each returned value is set. 4 = where each field and schema is declared, and branch reads.
-SCHEMA = 4
+# 5 = what a node does with each field it receives (uses).
+SCHEMA = 5
 
 
 # --------------------------------------------------------------------------- helpers
@@ -151,6 +152,13 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
                 + ", ".join(importguard.stubbed),
                 file=sys.stderr,
             )
+    if not base:
+        try:  # what each node does with the fields it receives (AST only); never breaks the map
+            from langgraph_swagger import uses
+
+            uses.attach(model, root, tuple(args.exclude))
+        except Exception as exc:
+            print(f"lgs: field uses skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     if inputs is not None and not base:  # what the graph part read (import, analysis, audit)
         graph_inputs = {k: sorted(v) for k, v in inputs.items()}
     try:  # the Infra view: repo files + node links; never breaks the map

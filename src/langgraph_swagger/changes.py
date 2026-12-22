@@ -744,7 +744,7 @@ def chips(e: dict) -> list[str]:
         "config": "설정",
         "revert": "되돌림",
         "move": "이동",
-        "call": "호출",
+        "call": "Call",
         "infra": "인프라",
     }
     for tag, nm in names.items():

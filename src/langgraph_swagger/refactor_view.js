@@ -161,7 +161,7 @@ document.addEventListener("change", (e) => { if (e.target.id === "rfIgn") { RF.s
 function apiCallsSec() {
   const xs = GPD?.api_calls || [];
   if (!xs.length) return "";
-  return `<div class="panel"><div class="panel-h">${icon("llm")}<h2>API 코드가 직접 하는 호출</h2><span class="chip">${xs.length}</span><span class="muted hint-sm">노드가 아니라 API 쪽 코드(시작 점검 등)가 호출합니다</span></div>
+  return `<div class="panel"><div class="panel-h">${icon("llm")}<h2>API 코드가 직접 하는 Call</h2><span class="chip">${xs.length}</span><span class="muted hint-sm">노드가 아니라 API 쪽 코드(시작 점검 등)가 호출합니다</span></div>
     <div class="scroll"><table><thead><tr><th>Call</th><th>In function</th><th>Site</th></tr></thead><tbody>${xs.map(c => `<tr><td class="mono">${esc(c.call)}</td><td class="mono muted">${esc(c.function)}</td><td>${loc(c.file, c.line, true)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
