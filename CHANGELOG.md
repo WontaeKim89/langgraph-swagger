@@ -4,7 +4,7 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
-## v1.44.0 · 2026-12-22
+## v1.44.0 · 2026-12-23
 
 **Installs and opens on everyone's computer**
 
@@ -30,6 +30,7 @@ entries in Korean (click the version at the bottom of the sidebar).
 - Static maps missed nodes reached with Send and edges added by helper functions.
 - After installing the environment, Versions said that merges changing only dependencies added nodes.
 - On a Mac the first start no longer asks for access to the local network, which the app never uses.
+- On a Mac whose home folder has non-English letters in its name, the app reopened after an update without the recent projects, or did not start.
 - Packages that let you choose the license were reported as GPL.
 
 ## v1.43.0 · 2026-12-22

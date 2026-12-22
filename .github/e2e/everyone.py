@@ -308,6 +308,10 @@ def install_mac(env: dict, label: str) -> None:
     running(env, real)
     use(env)
     quit_app(env)
+    if real:  # an update opens the app with the old server's environment, where macOS garbles a Korean home folder
+        subprocess.run(["open", str(app)], env={**env, "HOME": str(WORK / "없는 홈")}, check=True)
+        check("opened with a broken HOME, the app uses the account's folder", up(env, 60), "" if up(env, 2) else log_tail(env))
+        quit_app(env)
     uninstall(env)
 
 

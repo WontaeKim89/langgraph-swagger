@@ -1908,7 +1908,7 @@ class App:
                 now = time.time()
                 for e in list(self.recent):
                     info = self.info.get(e["path"])
-                    if not info or now - info["checked"] > 3:
+                    if not info or now - info.get("checked", 0) > 3:
                         self.check(e["path"])
                 if now - last_tick >= POLL_SECONDS:
                     last_tick = now
