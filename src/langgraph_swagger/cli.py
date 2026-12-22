@@ -30,7 +30,7 @@ STATE_DIR = ".langgraph-swagger"
 # (a new view's data, a renamed key): the app then redraws maps an older build left behind.
 # 1 = Inspection (model.inspection with standards) and the stamp itself.
 # 2 = the real app version in the stamps (installed apps' builds wrote "dev").
-SCHEMA = 2
+SCHEMA = 3
 
 
 # --------------------------------------------------------------------------- helpers
