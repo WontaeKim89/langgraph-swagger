@@ -65,7 +65,8 @@ _TOOLS += [
      "the call, its shape (invoke / stream / structured output / bound tools), file:line and depth.",
      {}, []),
     ("list_entry_points", "How requests reach the graph: HTTP routes (FastAPI ...) with file:line, whether "
-     "they invoke the graph and which state fields they fill.", {}, []),
+     "they invoke the graph and which state fields they fill. For FastAPI also what a caller sends: full "
+     "path, token, headers, request values with the state field each goes into, and a curl example.", {}, []),
     ("list_versions", "Merges (or every commit) on a branch, newest first, from local git only: sha, date, "
      "author, PR number, subject. Use a sha with `compare_versions`.",
      {"ref": {**_S, "description": "branch, tag or sha (default HEAD)"},
@@ -288,6 +289,8 @@ class Tools:
         eps = self.model.get("entrypoints") or []
         if not eps:
             return "No HTTP entry points found (no FastAPI / Starlette route reaches the graph)."
+        from langgraph_swagger.api_request import request_md
+
         out = [f"# Entry points ({len(eps)})", ""]
         for e in eps:
             out.append(
@@ -299,6 +302,7 @@ class Tools:
             )
             for c in e.get("graph_calls") or []:
                 out.append(f"  - line {c.get('line')}: `{c.get('call')}`")
+            out += request_md(e)
         return "\n".join(out)
 
     def _git(self, *a: str) -> str:

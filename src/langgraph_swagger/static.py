@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import os
+import sys
 
 from langgraph_swagger.analyzer import MUTATORS
 from langgraph_swagger.audit import iter_source_files
@@ -896,6 +897,12 @@ def static_model(
         "static": {"error": error[-4000:], "files": len(p.trees)},
     }
     model = {"meta": meta, "graphs": graphs, "schemas": schemas, "tools": [], "entrypoints": [], "output_schemas": p.outputs}
+    try:  # what a caller sends, as far as the source shows it (FastAPI)
+        from langgraph_swagger import api_request
+
+        model["entrypoints"] = api_request.build(root, exclude, graphs, schemas, p=p)
+    except Exception as exc:
+        print(f"lgs: API request info skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     from langgraph_swagger.analyzer import Analyzer
     from langgraph_swagger.audit import audit
 
