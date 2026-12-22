@@ -1,6 +1,6 @@
 {
   "name": "langgraph-swagger",
-  "version": "1.33.0",
+  "version": "1.38.2",
   "description": "Read-only map of the LangGraph agent in your repo as MCP tools: graphs, nodes, edges, state readers/writers, LLM/tool/HTTP calls, sub-agents, entry points, version diffs and inspection findings. No LLM, no network; the graph is never run.",
   "author": { "name": "Wontae Kim", "url": "https://github.com/WontaeKim89" },
   "homepage": "https://github.com/WontaeKim89/langgraph-swagger#use-it-from-claude-code-codex-cursor-mcp",
@@ -10,7 +10,14 @@
   "mcpServers": {
     "langgraph-swagger": {
       "command": "uvx",
-      "args": ["langgraph-swagger", "mcp", "--root", "${CLAUDE_PROJECT_DIR}"]
+      "args": [
+        "--from",
+        "git+https://github.com/WontaeKim89/langgraph-swagger@v1",
+        "langgraph-swagger",
+        "mcp",
+        "--root",
+        "${CLAUDE_PROJECT_DIR}"
+      ]
     }
   }
 }

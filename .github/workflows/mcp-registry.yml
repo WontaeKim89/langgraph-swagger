@@ -2,6 +2,7 @@
 # io.github.WontaeKim89/langgraph-swagger, pointing at the PyPI package of the same version.
 # Login is GitHub OIDC (id-token: write): no secret is stored. The registry checks that the PyPI
 # package's description (README.md) carries "mcp-name: io.github.WontaeKim89/langgraph-swagger".
+# Off until the package is on PyPI: runs only when the repo variable PYPI_PUBLISH is 'true'.
 # On a release tag it waits for release-app's PyPI upload; a re-run of a published version is a no-op.
 name: mcp-registry
 
@@ -19,6 +20,7 @@ permissions:
 
 jobs:
   publish:
+    if: vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     permissions:
       id-token: write  # GitHub OIDC login to the MCP Registry
