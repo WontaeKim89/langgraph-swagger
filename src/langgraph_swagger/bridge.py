@@ -19,6 +19,7 @@ import sys
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 
 from langgraph_swagger import views
 from langgraph_swagger.render import render_html, vendor_file
@@ -221,6 +222,12 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
     # On Windows SO_REUSEADDR lets a second server take a port that is in use, and requests go to either one
     allow_reuse_address = os.name != "nt"
+
+    def server_bind(self) -> None:
+        """The stdlib also looks up this machine's name, which nothing here uses: on macOS 15+ that lookup asks
+        the user to let the app "find devices on local networks"."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def serve(
