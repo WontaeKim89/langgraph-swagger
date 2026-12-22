@@ -409,7 +409,7 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .rp-sub > .scroll { transition: margin-right .28s cubic-bezier(.24,1,.4,1); }
 .rp-sub.drawn > .scroll { margin-right: 390px; }
 .rp-sub.drawn > .zoom { right: 402px; }
-.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 390px; border-width: 0 0 0 1px; border-radius: 0; box-shadow: -18px 0 40px -22px rgb(15 26 46 / .45); z-index: 3; animation: drawin .28s cubic-bezier(.24,1,.4,1); }
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 390px; max-width: 100%; border-width: 0 0 0 1px; border-radius: 0; box-shadow: -18px 0 40px -22px rgb(15 26 46 / .45); z-index: 3; animation: drawin .28s cubic-bezier(.24,1,.4,1); }
 .drawer[hidden] { display: none; }
 @keyframes drawin { from { transform: translateX(26px); opacity: 0; } }
 .icon-btn[aria-pressed="true"] { color: var(--accent-ink); background: var(--tint); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
