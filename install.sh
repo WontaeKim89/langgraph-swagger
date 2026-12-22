@@ -32,6 +32,7 @@ RELEASE=$REPO/releases/latest/download
 [ -n "$TAG" ] && RELEASE=$REPO/releases/download/$TAG  # the app from the same release as lgs
 ZIP="${LGS_APP_ZIP:-$RELEASE/LangGraph-Swagger-macOS.zip}"
 ZIP_OLD="$RELEASE/LangGraphSwagger-macOS.zip"  # v1.5.5-v1.5.6 asset name, still attached to every release
+USER_PATH=$PATH
 PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 [ -n "${REQUESTS_CA_BUNDLE:-}" ] && [ -z "${SSL_CERT_FILE:-}" ] && export SSL_CERT_FILE="$REQUESTS_CA_BUNDLE"
 [ -n "${PIP_INDEX_URL:-}" ] && [ -z "${UV_INDEX_URL:-}${UV_DEFAULT_INDEX:-}" ] && export UV_INDEX_URL="$PIP_INDEX_URL"
@@ -86,9 +87,13 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 [ -d "$ENV" ] && cp -Rp "$ENV" "$WORK/env"  # the installed version, restored if this fails
 certs on
-{ "$UV" tool install --quiet --force --upgrade "$SRC" && ok; } \
-	|| { echo "    retrying with uv's own certificates"; certs off; "$UV" tool install --quiet --force --upgrade "$SRC" && ok; } \
-	|| { echo "    retrying from the release files (curl)"; certs on; from_wheel && ok; } \
+# A Mac without Apple's command line tools has a /usr/bin/git that only opens a dialog to install them:
+# take the release's files instead.
+GIT=$(command -v git || true)
+if [ "$GIT" = /usr/bin/git ] && [ "$(uname)" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then GIT=""; fi
+{ [ -n "$GIT" ] && "$UV" tool install --quiet --force --upgrade "$SRC" && ok; } \
+	|| { [ -n "$GIT" ] && echo "    retrying with uv's own certificates" && certs off && "$UV" tool install --quiet --force --upgrade "$SRC" && ok; } \
+	|| { echo "    installing from the release files (curl)"; certs on; from_wheel && ok; } \
 	|| FAILED=1
 if [ "${FAILED:-}" ]; then
 	if [ -d "$WORK/env" ]; then
@@ -101,6 +106,12 @@ if [ "${FAILED:-}" ]; then
 fi
 echo "    installed langgraph-swagger ${GOT:-$REF}"
 certs on
+# `lgs` in the user's own terminals: neither uv from Homebrew nor uv's installer (which sees the PATH set above and
+# takes the shell for configured) adds the tool folder to the shell's start-up files
+case ":$USER_PATH:" in
+	*":$BIN:"*) ;;
+	*) PATH=$USER_PATH "$UV" tool update-shell >/dev/null 2>&1 || true; echo "    open a new terminal to use \`lgs\` (it is in $BIN)" ;;
+esac
 
 if [ "$(uname)" = Darwin ]; then
 	APP="$HOME/Applications/LangGraph Swagger.app"
