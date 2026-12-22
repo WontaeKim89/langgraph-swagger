@@ -97,7 +97,7 @@ function renderInspection() {
   v.innerHTML = `${insHead()}
     <div class="rf-bar ins-bar"><div class="seg sm" role="group" aria-label="심각도">${[["all", "전체"], ["high", "높음"], ["medium", "중간"], ["low", "낮음"]].map(([s, l]) =>
       `<button aria-pressed="${INS.sev === s}" data-inssev="${s}">${l}</button>`).join("")}</div>
-      <label class="ins-q">${icon("search")}<input id="insQ" type="search" placeholder="파일·규칙·CWE-89·KISA 1-1 검색" value="${esc(INS.q)}" autocomplete="off"></label>
+      <label class="ins-q">${icon("search")}<input id="insQ" autocorrect="off" autocapitalize="off" spellcheck="false" type="search" placeholder="파일·규칙·CWE-89·KISA 1-1 검색" value="${esc(INS.q)}" autocomplete="off"></label>
       ${insTagSelect()}
       <button class="btn sm rf-help" data-rfhelp aria-haspopup="dialog">${icon("info")}판단 기준</button><span class="sp"></span>
       ${sideN ? `<label class="rf-tog"><input type="checkbox" id="insSide" ${INS.side ? "checked" : ""}> 테스트·스크립트 ${sideN}건</label>` : ""}

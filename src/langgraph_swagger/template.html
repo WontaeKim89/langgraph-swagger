@@ -1301,7 +1301,7 @@ td .mono { word-break: break-all; }
     <div class="top-title" id="topTitle"></div>
 <div class="top-actions">
       <div class="searchbox">
-        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" placeholder="필드, 스키마, 노드, tool 찾기  ( / )" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" aria-label="필드, 스키마, 노드, tool 찾기"></label>
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" autocorrect="off" autocapitalize="off" placeholder="필드, 스키마, 노드, tool 찾기  ( / )" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" aria-label="필드, 스키마, 노드, tool 찾기"></label>
         <div class="results" id="results" role="listbox" aria-label="찾기 결과"></div>
       </div>
       <span class="meta-pill" id="metaPill"></span>
@@ -1623,7 +1623,7 @@ function drawerState() {
 }
 function bigFind() {
   if ($("#bigFind")) { $("#bigFind input").focus(); return; }
-  $("#v-map .flowbox").insertAdjacentHTML("beforeend", `<div class="bigfind" id="bigFind" role="dialog" aria-label="노드 찾기"><input placeholder="노드 이름 — Enter 로 이동, Esc 닫기" aria-label="노드 이름" autocomplete="off" spellcheck="false"><div class="hits" role="listbox"></div></div>`);
+  $("#v-map .flowbox").insertAdjacentHTML("beforeend", `<div class="bigfind" id="bigFind" role="dialog" aria-label="노드 찾기"><input placeholder="노드 이름 — Enter 로 이동, Esc 닫기" autocorrect="off" autocapitalize="off" aria-label="노드 이름" autocomplete="off" spellcheck="false"><div class="hits" role="listbox"></div></div>`);
   const box = $("#bigFind"), inp = box.querySelector("input"), hits = box.querySelector(".hits");
   let list = [], at = 0;
   const kinds = (id) => `<span class="kd kd-${FLOW.nodes[id].primary === "agent" ? "sub" : FLOW.nodes[id].primary}"></span>`;
@@ -2326,7 +2326,7 @@ function openPick(anchor, o) {
   if (again) return;
   Object.assign(PK, { o, anchor, q: "", i: -1 });
   pop.setAttribute("aria-label", o.placeholder);
-  pop.innerHTML = `<label class="gsearch">${icon("search")}<input id="gQ" role="combobox" aria-expanded="true" aria-controls="gList" aria-autocomplete="list" placeholder="${esc(o.placeholder)}" autocomplete="off" aria-label="${esc(o.placeholder)}"></label><div class="glist" id="gList" role="listbox" aria-label="${esc(o.placeholder)}"></div>
+  pop.innerHTML = `<label class="gsearch">${icon("search")}<input id="gQ" autocorrect="off" autocapitalize="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="gList" aria-autocomplete="list" placeholder="${esc(o.placeholder)}" autocomplete="off" aria-label="${esc(o.placeholder)}"></label><div class="glist" id="gList" role="listbox" aria-label="${esc(o.placeholder)}"></div>
     <div class="gfoot"><span>${esc(o.foot[0])}</span><span>${esc(o.foot[1] || "↑↓ 이동 · Enter 열기 · Esc 닫기")}</span></div>`;
   pickRows();
   pop.classList.add("on"); anchor.setAttribute("aria-expanded", "true");
@@ -2628,7 +2628,7 @@ function ctxPanel(g) {
     ? `<div class="slist">${subs.map(x => `<button class="srow" data-sub="${esc(x.id)}"><i class="ag-dot" style="--ag:${agColor(x.id)}"></i><span class="nm">${esc(displayName(x))}</span><small>${facts(x)}</small><span class="tf">${miniSvg(x)}</span></button>`).join("")}</div>${agents ? `<button class="btn btn-agent sall" data-act="expand-all">${icon("sub")}전부 펼치기 <span class="muted">sub-agent 를 한 장에 모두</span></button>` : ""}`
     : `<div class="stiles">${subs.map(x => `<button class="stile" data-sub="${esc(x.id)}" title="${esc(x.name || x.id)} — 열기"><span class="th"><span class="nm"><i class="ag-dot" style="--ag:${agColor(x.id)}"></i>${esc(displayName(x))}</span><small>${facts(x)}</small></span><span class="tf">${miniSvg(x)}</span></button>`).join("")}${agents ? `<button class="stile more" data-act="expand-all"><b>전부 펼치기</b><small>sub-agent 를 한 장에 모두</small></button>` : ""}</div>`;
   const find = subs.length > 6 || g.nodes.length > 15
-    ? `<label class="filter ctxq">${icon("search")}<input id="ctxQ" placeholder="${subs.length > 6 ? "Sub-agent · 노드" : "노드"} 검색" aria-label="${subs.length > 6 ? "Sub-agent 와 노드" : "노드"} 검색" autocomplete="off"></label>` : "";
+    ? `<label class="filter ctxq">${icon("search")}<input id="ctxQ" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${subs.length > 6 ? "Sub-agent · 노드" : "노드"} 검색" aria-label="${subs.length > 6 ? "Sub-agent 와 노드" : "노드"} 검색" autocomplete="off"></label>` : "";
   $("#detail").innerHTML = `<div class="ctx">${find}${tiles}${subs.length ? `<div class="sech">${icon("graph")}Nodes in this graph <span class="muted num">${g.nodes.length}</span></div>` : ""}<div class="nlist">${g.nodes.map(x => nodeRow(x)).join("")}</div></div>`;
   $("#ctxQ") && ($("#ctxQ").oninput = (e) => {
     const q = e.target.value.trim().toLowerCase();
@@ -3478,7 +3478,7 @@ function renderState() {
     <div class="head"><div><h1>State</h1><p>Every field, its reducer, and which nodes read or write it. Hover a node chip for its graph.</p></div></div>
     <div class="seg" role="group" aria-label="Schemas">${ids.map(id => `<button aria-pressed="${id === S.schema}" data-goto='${JSON.stringify({ schema: id, field: null })}'>${icon("state")}${esc(M.schemas[id].name)} <span class="num muted">${M.schemas[id].fields.length}</span></button>`).join("")}</div>
     <div class="panel" style="flex:1"><div class="panel-h">${icon("state")}<h2>${esc(sc.name)}</h2><span class="mono muted">${esc(sc.id)}</span>
-      <div class="act"><label class="filter">${icon("search")}<input id="fq" placeholder="Filter fields" value="${esc(S.field || "")}"></label></div></div>
+      <div class="act"><label class="filter">${icon("search")}<input id="fq" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Filter fields" value="${esc(S.field || "")}"></label></div></div>
       <div class="scroll"><table class="ftable"><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Default</th><th>Read by</th><th>Written by</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
   const draw = () => {
     const q = $("#fq").value.toLowerCase();
@@ -3524,7 +3524,7 @@ function renderTools(box) {
       <div class="panel-h">${icon("tool")}<h2>Tools</h2><span class="chip" id="tcount">${M.tools.length}</span>
         <div class="seg tkinds" role="group" aria-label="Kind">${[["all", "All", M.tools.length], ...Object.keys(KINDS).map(k => [k, KINDS[k][0], kcount(k)])].filter(([k, , n]) => k === "all" || n).map(([k, l, n]) => `<button data-tkind="${k}" aria-pressed="${TV.kind === k}">${k === "all" ? "" : `<span class="tk-dot ${KINDS[k][2]}"></span>`}${l} <span class="num muted">${n}</span></button>`).join("")}</div>
         <div class="act"><button class="btn" id="texp" aria-pressed="${TV.all}">${icon("fit")}<span>${TV.all ? "Collapse all" : "Expand all"}</span></button>
-          <label class="filter">${icon("search")}<input id="tq" placeholder="Filter tools, args or endpoints" value="${esc(TV.q)}"></label></div></div>
+          <label class="filter">${icon("search")}<input id="tq" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Filter tools, args or endpoints" value="${esc(TV.q)}"></label></div></div>
       <div class="tagents-bar" role="group" aria-label="Agent"${agents.length < 2 && !unused ? " hidden" : ""}>
         <button data-tag="all" aria-pressed="${TV.agent === "all"}">All agents</button>
         ${agents.map(([gid, n]) => `<button data-tag="${esc(gid)}" aria-pressed="${TV.agent === gid}" title="${esc(G[gid].name || gid)}"><i class="ag-dot" style="--ag:${agColor(gid)}"></i>${esc(agName(gid))} <span class="num">${n}</span></button>`).join("")}
