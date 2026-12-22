@@ -875,7 +875,8 @@ class App:
                 # notice offers the install, instead of a screen that blocks the map
                 e["env_issue"] = {"kind": "no_env", "at": time.time()}
             self.sig = self.built_sig = tuple(r["sig"])
-            if job.mode == "open" and r["map"] and not e.get("error"):
+            old = (load_build_json(Path(r["root"])).get("schema") or 0) < SCHEMA  # an older app's map in a folder new to this app
+            if job.mode == "open" and r["map"] and not old and not e.get("error"):
                 self.save()
                 self.check(path)
                 return  # map is there: show it, and rebuild only when code changes
