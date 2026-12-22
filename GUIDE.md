@@ -19,6 +19,7 @@ The same map is available as markdown from the command line, so a coding agent (
   - [Read the code](#read-the-code)
   - [Ask about the screen (AI chat, app only)](#ask-about-the-screen-ai-chat-app-only)
   - [Trace replay (app only)](#trace-replay-app-only)
+  - [Run a question (app only, off by default)](#run-a-question-app-only-off-by-default)
   - [Comments, mentions and issues (app only)](#comments-mentions-and-issues-app-only)
   - [Versions (app only)](#versions-app-only)
   - [Regions, offline and team options (app only)](#regions-offline-and-team-options-app-only)
@@ -374,7 +375,7 @@ How the sentences are made: the two maps are compared (nodes, routes, calls, sta
 
 ### Trace replay (app only)
 
-Load one recorded run of your agent (a Langfuse trace) and step through it on the map like a debugger. Nothing is executed: the app only reads what the trace recorded, so there is no LLM cost and the result is the recording.
+Load one recorded run of your agent (a Langfuse trace) and step through it on the map like a debugger. A replay executes nothing: the app only reads what the trace recorded, so there is no LLM cost and the result is the recording.
 
 ![Replay inside a sub-agent: the main flow keeps the calling node as current, the sub-agent's graph opens on the right with the step's detail as a drawer](assets/trace-replay.png)
 
@@ -417,6 +418,42 @@ The map shows the path walked so far (blue), the current node (ring and 지금),
 Try it with `examples/traces/` (made by `examples/traces/make_traces.py`: the demo agent run with a scripted fake model and fake HTTP, exported in the shape of the Langfuse API).
 
 Limits: no re-running with changed values; no line-by-line inside a node; values read outside the state (globals, caches, the clock) are not visible; a router that reads them shows only its return value.
+
+### Run a question (app only, off by default)
+
+**실행** (run) in the top bar, or in the API request panel, opens the run screen: the same map, a question box and a panel on the right. It runs the project's agent for real, on this machine, in the project's own Python.
+
+![The run screen while a write call waits for confirmation](assets/app-run-confirm.png)
+
+**Switching it on.** The first time, the panel says what it does and has one button, **이 프로젝트에서 켜기**. The switch is per project. While it is off, the app starts no process, makes no request and writes no file for it. 연결 ▸ **이 프로젝트에서 실행 기능 끄기** switches it off again.
+
+**What is run.** The routes the map found (see [API request](#api-request)) and the graph itself (**그래프 직접 실행**). A route runs through your real FastAPI app, lifespan included, without a server: middleware, dependencies and token checks all apply. The graph entry skips the API, so what the API fills in (a signed-in user, for example) is missing. **요청 값** is the form made from the request: defaults filled in, the values you used last kept on this machine. Type tokens and headers there or name an environment variable that holds them; typed ones are never stored. WebSocket and file-upload routes are not supported.
+
+**연결 (connections).** The addresses found in the project's `.env` and environment, by variable name, with whether this machine reaches them and why not. Values are never shown. Each address needs your approval once. Its **확인 후 / 실제 호출** choice decides whether write calls to it are asked for.
+
+What the app stops, and what it cannot:
+
+| | |
+|---|---|
+| Stopped before it is sent, asked each time | HTTP requests other than GET, HEAD and OPTIONS from Python code: httpx, requests, aiohttp, urllib3, `urllib`, `http.client`, HTTP/2 through httpx, and raw sockets that speak HTTP/1 |
+| Stopped before it connects, asked once | Any address not approved yet: Python sockets, asyncio, psycopg, psycopg2, and the drivers built on them |
+| Stopped, and asked as a whole | Starting another program, gRPC, HTTP/2 from other libraries, pycurl, curl_cffi and other native clients, uvloop. **After you allow one of these, the calls inside it are not asked for one by one** |
+| Not stopped | Database writes, message queues, mail, files, WebSocket messages after the connection, GET requests that change something, and native libraries that are not in this list |
+| Not asked for, and may cost money | LLM and embedding calls |
+
+This guards against an accident, not against code that tries to get around it. Use a development database or an account that can only read. Langfuse, LangSmith and OpenTelemetry exports are off unless you switch them on for the project.
+
+**While it runs.** The map marks the nodes that finished, the one running, failed or waiting; the timeline under it adds the ones that certainly come next. **중지** ends the run and every process it started. A run also ends at 25 steps, 120 seconds or 20 LLM calls (change them under 연결; the time you take to answer does not count), 60 seconds after its screen is closed, and when the app quits. One run at a time.
+
+**When it stops.** The panel names the node, the reason, the line in your code and its caller, what was sent (masked), what did not run because of it, the state at that moment and what to check. The reasons are fixed rules, no LLM: a missing environment variable or package, 401/403, a model name the server does not know, 429, a timeout, an address that is not found or refuses, an answer that does not fit the schema, a loop, a call you cancelled, a limit, else the exception and its line. A run that finished still lists lookups that came back empty, answers cut by the length limit, errors the code handled, retries and the slowest step. It does not judge whether the answer is right. Click a step to see the state that came in, what changed, the prompt and the answer, as in Trace replay.
+
+![The problem panel: the reason, the code line, what was sent and what to check](assets/readme-run.webp)
+
+**`interrupt()`.** The question and its choices show in the panel; the answer continues the run from there. If the graph has no checkpointer, the app lends it one for this run and says so, because your service could not continue there. After an answer the graph continues directly, not through the API code.
+
+**Records.** Runs stay in the app's folder on this machine for the Trace replay retention (30 days by default) and can be deleted one by one. Values that look like secrets, everything secret in the environment and the tokens you typed are masked before a record is written. Runs are not in the map, the copy functions, comments, issue drafts or the AI chat.
+
+**Who can start one.** Only the app's own run screen: the requests need a key that page alone gets, and other origins and hosts are refused. An exported HTML, an old version's map and the MCP server have no way to start a run.
 
 ## Command line
 
@@ -942,6 +979,7 @@ Measured on fixtures with planted answers and traps (rules and traps written sep
 - Building and showing a map calls no LLM and no data leaves your machine. The page makes no network request: Mermaid and the fonts (Pretendard, JetBrains Mono) ship in the package (`vendor/`, licences included) and load from next to the page.
 - The app's optional chat sends your question, a JSON summary of what is on screen and the map facts its tools return to the provider you picked, through your own Claude Code or Codex CLI login. Source lines go only when **소스 읽기 허용** is on for that repo (at most 200 lines per call, inside the repo, secret files refused and secret-looking values masked). To suggest a default, the app asks the GitHub API whether the repo's `origin` is public.
 - Map comments go only to the repo's own GitHub (Discussions or Issues) with your token, which stays in the macOS Keychain. Comments are cached on this Mac (`collab/` in the app folder) and dropped when you lose access to the repo. A map file opened outside the app never contains comments. A region image goes only to the same repo's `lgs-assets` branch, never to a gist or an outside image host. In a public repo the composer says so and asks once before the first comment. The AI chat never gets the token or any GitHub write tool: issues, replies and resolving happen only on your button press.
+- **실행** (run) is the one feature that runs your agent, with the project's `.env` and real services. It is off until you switch it on for a project; [what it stops and what it cannot](#run-a-question-app-only-off-by-default).
 - `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph, outbound network is blocked while it runs, and missing SDK keys are filled with fake placeholders in that process only.
 - `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
 - Trace replay reads a trace you import (a file, or your own Langfuse via its public API with keys from the macOS Keychain). Traces stay in the app folder, are never written into a map, and reach the AI chat only when you turn that on for a trace.
@@ -952,7 +990,7 @@ Measured on fixtures with planted answers and traps (rules and traps written sep
 
 Since v1.14.2 everything the map shows or hands to an AI goes through one filter (`redact.py`):
 
-- **Files never opened**: real `.env` files (`.env`, `.env.local`, `prod.env`; `.env.example` / `.sample` / `.template` are fine), keys and certificates (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`), `credentials*`, `.netrc`, `.pgpass`, `.npmrc`, `*.tfvars`, `*.tfstate`, `secrets.yaml|json|toml`, and anything under `.ssh`, `.aws`, `.azure`, `.kube`. The code view says it will not open them; the chat's `read_source` refuses them.
+- **Files never opened for display** (a build and a run load `.env` into their own process only): real `.env` files (`.env`, `.env.local`, `prod.env`; `.env.example` / `.sample` / `.template` are fine), keys and certificates (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*`, `id_ed25519*`), `credentials*`, `.netrc`, `.pgpass`, `.npmrc`, `*.tfvars`, `*.tfstate`, `secrets.yaml|json|toml`, and anything under `.ssh`, `.aws`, `.azure`, `.kube`. The code view says it will not open them; the chat's `read_source` refuses them.
 - **Values masked** in files that are shown, in `model.json` / the HTML, in `show` / Copy for Claude and in every chat tool answer: well-known key formats (`sk-…`, `ghp_…`, `AKIA…`, `xox…-`, `AIza…`, `hf_…`, JWTs, private key blocks), passwords in URLs (`postgres://app:«redacted»@db`), `AccountKey=` / `SharedAccessKey=` / `sig=` in connection strings, `password = "…"` / `API_KEY=…` / `token: …` style assignments, and the values under `data:` / `stringData:` in `kind: Secret` manifests. Names, keys and line numbers stay, so the code still reads.
 
 It is a heuristic on purpose: a false positive only hides a value from view.

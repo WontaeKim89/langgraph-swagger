@@ -295,7 +295,7 @@ def prepare(root: str) -> None:
             + ", ".join(injected),
             file=sys.stderr,
         )
-    print("lgs: outbound network blocked during build; the graph is never run", file=sys.stderr)
+    print("lgs: outbound network blocked during build; a build never runs the graph", file=sys.stderr)
 
 
 if __name__ == "__main__":  # self-check: python -m langgraph_swagger.importguard

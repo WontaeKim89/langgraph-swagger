@@ -4,6 +4,26 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.45.0 · 2026-12-23
+
+**Ask a question and run the real agent**
+
+### New
+
+- Press 실행 (run) in the top bar and type a question: the project's agent runs for real on this machine, through its API code. It is off by default and switched on per project. It uses the real LLM and database from .env, so it can cost money or change data.
+- The map shows the nodes that finished, the one running, failed or waiting. When a run stops, a panel gives the reason, the code line, what was sent and what to check, without an LLM.
+- An address not seen before needs approval, and HTTP calls other than GET, HEAD and OPTIONS stop before they are sent and show the address and body. Database writes, queues and mail are not stopped: use a development database or a read-only account.
+- interrupt() questions are answered on the screen and the run continues. Stop ends the run and every process it started.
+- Runs are kept with secrets masked, only in the app's folder on this machine, for 30 days.
+
+### Improved
+
+- Drawing a map is unchanged and never runs the graph. Older maps are redrawn when you open them.
+
+### Fixed
+
+- The app process could stay behind after it was told to end.
+
 ## v1.44.0 · 2026-12-23
 
 **Installs and opens on everyone's computer**

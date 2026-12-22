@@ -3,14 +3,14 @@
 
 # LangGraph Swagger
 
-See your LangGraph agent the way the code actually wires it: every node, the state it reads and writes, and every LLM, tool and HTTP call inside it, each with its `file:line`. It reads your code. It never runs the graph.
+See your LangGraph agent the way the code actually wires it: every node, the state it reads and writes, and every LLM, tool and HTTP call inside it, each with its `file:line`. The map is drawn from your code without running the graph. If you want to see a real run, you can switch that on per project and ask your agent a question in the app.
 
 ![The Map of the demo travel agent: the merge it was drawn from, counts per call kind, the flow on the left and its sub-agents on the right](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-map.webp)
 
 ## Why
 
 - **The graph as it really is.** `draw_mermaid()` gives you boxes and arrows. This adds what each node reads and writes in the state, the calls it makes (down to the line, through helper functions), where `Command(goto=...)` really goes, the conditions on each branch, and the sub-graphs a node invokes from its own code.
-- **Nothing runs, nothing leaves your machine.** No agent run, no API key, no server. The build imports your module in a sandboxed process with the network blocked and fake values for missing SDK keys, then reads the graph objects and the source.
+- **Drawing the map runs nothing and sends nothing.** No agent run, no API key, no server. (The app's [Run](#run-a-question-optional-off-by-default) does run your agent. It is off until you switch it on for a project.) The build imports your module in a sandboxed process with the network blocked and fake values for missing SDK keys, then reads the graph objects and the source.
 - **Works on a real repo in seconds.** Open a folder or paste a GitHub address. In the app the map redraws when you save a `.py` file, and a remote branch picks up new merges by itself (checked every 5 minutes).
 
 Tracing (LangSmith, Langfuse) shows what one request did. This shows everything the code can do, including paths no request has taken yet.
@@ -194,9 +194,23 @@ What the agent runs on, read from the repo's own files: Terraform, Dockerfile, d
 
 ### Trace replay
 
-Load one recorded run from Langfuse (a `trace.json`, or a trace URL with your keys) and step through it on the map like a debugger: the state that came in, what changed, which branch was taken and why, and the LLM, tool and HTTP calls of each step. Nothing is re-executed. If the trace carries a commit SHA, the map of that commit opens; otherwise the app finds the closest matching commit and says it is an estimate. Sample traces are in `examples/traces/`.
+Load one recorded run from Langfuse (a `trace.json`, or a trace URL with your keys) and step through it on the map like a debugger: the state that came in, what changed, which branch was taken and why, and the LLM, tool and HTTP calls of each step. The replay re-executes nothing. If the trace carries a commit SHA, the map of that commit opens; otherwise the app finds the closest matching commit and says it is an estimate. Sample traces are in `examples/traces/`.
 
 ![Trace replay at step 4 of 7: the path so far, the current node, the step detail on the right](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-trace-replay.webp)
+
+### Run a question (optional, off by default)
+
+Press **실행** (run), type a question, and the project's own agent runs on your machine through its API code, with the real LLM and database from its `.env`. The map shows which node is running, waiting or failed. When something stops, a panel says which node, the reason, the line of your code and what was sent, by fixed rules and without an LLM. `interrupt()` questions are answered on the screen and the run continues.
+
+It can cost money and change data, so read this first:
+
+- It is off until you switch it on for each project. While it is off the app starts no process and opens no connection for it.
+- An address the project has not used from the app before needs your approval. HTTP calls other than GET, HEAD and OPTIONS made by Python libraries (httpx, requests, aiohttp, urllib and others) stop before they are sent and show the method, address and body.
+- **Not stopped:** database writes, message queues, mail, files, LLM and embedding calls, and whatever a child process, gRPC or a native client does after you allow it. Use a development database or a read-only account.
+- 25 steps, 120 seconds and 20 LLM calls per run by default. **중지** (stop) ends the run and every process it started. Langfuse and LangSmith exports are off for these runs.
+- Runs stay in the app's folder for 30 days, with secrets masked. The MCP server, exported maps and old versions cannot start a run.
+
+![A run that stopped: the failed node on the map, the reason, the code line and what was sent on the right](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-run.webp)
 
 ### Comments and mentions
 
@@ -286,12 +300,13 @@ Tools: `overview`, `get_graph`, `get_node`, `find_path`, `search`, `state_field_
 3. The compiled graph gives nodes, edges, branches and the state schema. Each node function is then walked as an AST with abstract values ("this is the state", "this is a chat model bound to these tools", "this is the URL `/api/fares`"), following calls into your own code.
 4. If the import fails, the map is drawn from source text alone (static mode) and the bell in the app's top bar says why.
 
-The graph is never invoked and no LLM is called while building or showing a map. Details: [GUIDE: How it works](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#how-it-works).
+The graph is never invoked and no LLM is called while building or showing a map. Only **실행** (run) in the app invokes it, after you switch it on for that project. Details: [GUIDE: How it works](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#how-it-works).
 
 ## Privacy and security
 
 - Building and viewing a map makes no network request. Mermaid and fonts ship with the package.
-- Secret files (`.env`, keys, certificates, `*.tfvars`, `*.tfstate`, ...) are never opened, and secret-looking values (API keys, passwords in URLs, connection-string keys) are masked everywhere the map shows or exports code.
+- **실행** (run) is off by default. Once you switch it on for a project it runs that project's code with its `.env`; see [what it stops and what it does not](#run-a-question-optional-off-by-default).
+- Secret files (`.env`, keys, certificates, `*.tfvars`, `*.tfstate`, ...) are never opened for display, and secret-looking values (API keys, passwords in URLs, connection-string keys) are masked everywhere the map shows or exports code.
 - The app's server listens on `127.0.0.1` only and serves files from the opened project only.
 - Optional features talk only to what you connect: comments to your repo's GitHub, trace replay to your Langfuse, chat to the provider you picked through your own CLI login. Tokens and keys stay in the macOS Keychain (a user-only file on Windows and Linux).
 
@@ -312,13 +327,13 @@ More: [GUIDE: Privacy and security](https://github.com/WontaeKim89/langgraph-swa
 ## FAQ
 
 **Does it run my agent or call my LLM?**
-No. It imports the module that builds the graph (so module-level code runs once, like in a test) with the network blocked. The graph itself is never invoked.
+Not to draw the map: it imports the module that builds the graph (so module-level code runs once, like in a test) with the network blocked, and never invokes the graph. The app can also run your agent with a question you type, with its real LLM and database. That is off until you switch it on for a project ([details](#run-a-question-optional-off-by-default)).
 
 **My project needs real secrets to import. Do I have to provide them?**
 No. Missing SDK keys get fake values in the build process only. If your own config class still refuses to load, the build retries with fake values for the settings your code asks for, and falls back to static mode if that fails too.
 
 **How is this different from LangGraph Studio or LangSmith?**
-Those show runs. This shows the code's full set of possible paths and calls without a run, a server or an API key. Trace replay lets you put one recorded run on top of it.
+Those show runs. This shows the code's full set of possible paths and calls without a run, a server or an API key. Trace replay puts one recorded run on top of it, and **실행** (run) one you start from the app.
 
 **Can a coding agent use the map?**
 Yes. `lgs show` and `lgs find` print markdown, and `langgraph-swagger install-claude --hook` adds a Claude Code skill. See [GUIDE: Use it from a coding agent](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#use-it-from-a-coding-agent).
