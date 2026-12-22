@@ -4,6 +4,22 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.41.0 · 2026-12-22
+
+**Find a field or schema**
+
+### New
+
+- The search box at the top right also finds state fields, schemas, LLM output fields and tool arguments. Pick a field and one panel shows the line that declares it and every place that writes it, reads it or branches on it, each with a node button and a code button.
+- On the map, only the nodes that touch the field stay lit, marked 씀 (write), 읽음 (read) or 분기 (branch). A field that lives in a sub-graph opens that sub-graph.
+- Pick a schema to see where it is declared, which graphs use it and how often each field is written and read. A field name in the State table opens the same panel.
+
+### Improved
+
+- Choose a search result with the arrow keys and Enter. Case, underscores and spaces do not matter, and MainState.route or state.route copied from code works as is.
+- Maps now record the lines that declare each field and schema and the lines where a branch reads a field (older maps are redrawn when you open them). The MCP tool state_field_usage answers with file:line too.
+- Two LLM output classes with the same name in different modules are no longer mixed up.
+
 ## v1.40.0 · 2026-12-22
 
 **From the node panel to the code**

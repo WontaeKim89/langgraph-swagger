@@ -357,6 +357,23 @@ def node_md(model: dict, g: dict, n: dict) -> str:
     return "\n".join(out)
 
 
+def _field_at(model: dict, who: str, field: str, *keys: str) -> str:
+    """Where ``graph › node`` (or ``graph › branch:node``) touches a field: `` at a.py:3, a.py:9``, or nothing."""
+    gid, _, node = who.partition(" › ")
+    g = next((x for x in model["graphs"] if x["id"] == gid), {"edges": [], "nodes": []})
+    if node.startswith("branch:"):
+        owners = [e.get("branch") or {} for e in g["edges"] if e["source"] == node[7:]]
+    else:
+        owners = [n for n in g["nodes"] if n["name"] == node]
+    at = set()
+    for o in owners:
+        for k in keys:
+            for s in (o.get(k) or {}).get(field, []):  # static maps hold node lines only (the node's own file)
+                at.add(tuple(s) if isinstance(s, (list, tuple)) else ((o.get("func") or {}).get("file"), s))
+    locs = sorted(x for x in at if x[0])
+    return " at " + ", ".join(_loc(*x) for x in locs[:4]) + (" …" if len(locs) > 4 else "") if locs else ""
+
+
 def field_md(model: dict, key: str) -> str:
     schema_name, _, field = key.rpartition(".")
     hits = []
@@ -380,10 +397,13 @@ def field_md(model: dict, key: str) -> str:
         ]
         if f.get("description"):
             out.append(f"- description: {f['description']}")
-        if f.get("owner") and f["owner"] != s["name"]:
-            out.append(f"- declared in `{f['owner']}`")
-        out += _section("## Read by", [f"- {r}" for r in f.get("readers", [])], "nobody")
-        out += _section("## Written by", [f"- {w}" for w in f.get("writers", [])], "nobody")
+        inherited = f" in `{f['owner']}`" if f.get("owner") and f["owner"] != s["name"] else ""
+        if inherited or f.get("site"):
+            out.append(f"- declared{inherited}" + (f" at {_loc(*f['site'])}" if f.get("site") else ""))
+        at = {r: _field_at(model, r, f["name"], "read_sites") for r in f.get("readers", [])}
+        out += _section("## Read by", [f"- {r}{x}" for r, x in at.items()], "nobody")
+        at = {w: _field_at(model, w, f["name"], "write_sites", "mutation_sites") for w in f.get("writers", [])}
+        out += _section("## Written by", [f"- {w}{x}" for w, x in at.items()], "nobody")
         out.append("")
     return "\n".join(out)
 

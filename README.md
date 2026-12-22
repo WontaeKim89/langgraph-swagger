@@ -70,9 +70,12 @@ The examples below are the demo travel agent in this repo. Most of the app's but
 The first screen. The graph top to bottom or left to right, with a legend that doubles as a filter (LLM, Decision, Tool, HTTP, HITL, Sub-agent). Click a node to see its input and output types, the state fields it reads and writes, every call with its model, bound tools and prompts, and the outgoing routes with the `if` conditions behind them. The line above the graph says which merged PR the map was drawn from. Zoom with the mouse wheel or a trackpad pinch, and fold the right panel to give the graph the full width.
 
 - **Direction:** 자동 (auto) picks top-down for deep graphs and left-right for wide ones; 세로 / 가로 force one (`L` flips).
+- **Find a field** (`/`): type a state field, schema, node or tool. A field shows where it is declared and every place that writes it, reads it or branches on it, with the nodes marked on the map and a button to each code line.
 - **Big view** (크게 보기, `F`): the flow over the whole window, node details in a drawer, `/` to jump to a node by name.
 - **Sub-agents** that a node invokes from code fold into one card; click to expand them in place or open one on the right.
 - **Many sub-agents, schemas or agents**: a row keeps what fits and folds the rest into **+N ▾**, a list with search, recent picks and module groups (`↑` `↓` `Enter` `Esc`, `/` to search). 120 sub-agents still draw in about a second.
+
+![The route field: its declaration, the four places that write it and the two branch conditions, with the nodes marked on the map](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-field-finder.webp)
 
 ![Left-right direction](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-flow-lr.webp)
 

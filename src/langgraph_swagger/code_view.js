@@ -73,8 +73,13 @@
   function undock() {
     if (!docked()) return false;
     closeFind(); $("#cdDock").remove(); K.rendered = null;
-    $$(".erow.at").forEach((r) => { r.classList.remove("at"); delete r.dataset.pin; });
+    $$(".erow.at, .frow.at").forEach((r) => { r.classList.remove("at"); delete r.dataset.pin; });
     return true;
+  }
+  // a file's source lines as HTML, for a panel that quotes them (null: not readable)
+  async function lines(file) {
+    if (!K.cache[file]?.lines) { const d = await get("file", { file }); if (!K.cache[file]?.lines) K.cache[file] = d; }
+    return K.cache[file].lines || null;
   }
   async function quick() {
     if (S.tab !== "code") await open();
@@ -257,7 +262,7 @@
   const H = window.lgsHooks, nav0 = H.nav;
   H.views.code = view;
   H.nav = (row) => (nav0?.(row) || "") + row("code", "Code", "code", "", `${MODK}8`);
-  window.lgsCode = { open, quick, dock, undock, docked, state: () => ({ file: K.active, line: K.line }) };
+  window.lgsCode = { open, quick, dock, undock, lines, docked, state: () => ({ file: K.active, line: K.line }) };
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tab") === "code") open(h.get("file") || null, h.get("line")); else renderNavList();
   addEventListener("hashchange", () => {  // a pasted #tab=code link on an open map (the map itself only reads its hash at load)

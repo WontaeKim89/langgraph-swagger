@@ -350,7 +350,7 @@ def _resolve_dotted(expr: Any, gl: dict) -> Any:
 
 
 # --------------------------------------------------------------------------- schema
-def schema_fields(schema: Any) -> list[dict]:
+def schema_fields(schema: Any, an: Analyzer) -> list[dict]:
     fields: list[dict] = []
     if schema is None:
         return fields
@@ -365,6 +365,7 @@ def schema_fields(schema: Any) -> list[dict]:
         hints = dict(getattr(schema, "__annotations__", {}) or {})
     names = list(model_fields) if model_fields else list(hints)
     for name in names:
+        owner, site = an.field_site(schema, name)
         hint = hints.get(name)
         reducer = None
         if typing.get_origin(hint) is typing.Annotated:
@@ -389,7 +390,8 @@ def schema_fields(schema: Any) -> list[dict]:
                 "reducer": reducer,
                 "default": short(default, 60) if default else None,
                 "description": description,
-                "owner": owners.get(name, getattr(schema, "__name__", "?")),
+                "owner": owner or owners.get(name, getattr(schema, "__name__", "?")),
+                "site": site,
             }
         )
     return fields
@@ -691,10 +693,15 @@ class Builder:
             return None
         sid = f"{getattr(schema, '__module__', '')}.{getattr(schema, '__qualname__', schema)}"
         if sid not in self.schemas:
+            at = self.an.class_ast(schema)
+            file, line = self.an.class_site(schema) or (None, None)
             self.schemas[sid] = {
                 "id": sid,
                 "name": getattr(schema, "__name__", sid),
-                "fields": schema_fields(schema),
+                "file": file,
+                "line": line,
+                "doc": ((ast.get_docstring(at[0]) if at else "") or "").split("\n\n")[0],
+                "fields": schema_fields(schema, self.an),
             }
         return sid
 
@@ -890,6 +897,7 @@ class Builder:
             conds = branch_conditions(self.an, fn, slf)
             res = self.an.analyze(fn, slf, self._state_binding(fn, slf))
             branch["reads"] = sorted(res.facts.reads)
+            branch["read_sites"] = {k: sorted(v) for k, v in res.facts.reads.items()}
             branch["events"] = [self._event_json(e, "") for e in res.facts.events if e.kind != "env"]
         ends = getattr(bspec, "ends", None)
         mapping = dict(ends) if ends else {}
@@ -1034,7 +1042,7 @@ class Builder:
                     continue
                 fn = getattr(mod, node.name, None)
                 fn = inspect.unwrap(fn) if callable(fn) else None
-                graph_calls, state_inputs = [], []
+                graph_calls, state_inputs = [], {}
                 for sub in ast.walk(node):
                     if (
                         isinstance(sub, ast.Call)
@@ -1057,7 +1065,9 @@ class Builder:
                         and isinstance(sub.func, ast.Name)
                         and sub.func.id == schema_name
                     ):
-                        state_inputs.extend(k.arg for k in sub.keywords if k.arg)
+                        for k in sub.keywords:
+                            if k.arg:
+                                state_inputs.setdefault(k.arg, []).append((self.an.rel(path), k.lineno))
                 events = []
                 if fn is not None and self.an.is_project_fn(fn):
                     res = self.an.analyze(fn, None, {})
@@ -1076,7 +1086,8 @@ class Builder:
                         "invokes_graph": bool(graph_calls)
                         or any(e["kind"] == "subgraph" for e in events),
                         "graph_calls": graph_calls,
-                        "state_inputs": sorted(set(state_inputs)),
+                        "state_inputs": sorted(state_inputs),
+                        "input_sites": state_inputs,
                         "events": events[:40],
                     }
                 )
@@ -1180,9 +1191,35 @@ def tool_args(tool: Any, fn: Any = None) -> dict:
 
 
 
+def _demo_sites() -> None:
+    """Where fields are declared: inheritance (TypedDict, dataclass) and one class name in two modules."""
+    import tempfile
+
+    head = "import dataclasses, typing\n"
+    files = {
+        "lgs_demo_a": head + "class S(typing.TypedDict):\n    a: int\n@dataclasses.dataclass\nclass D:\n    q: str = ''\n",
+        "lgs_demo_b": head + "import lgs_demo_a\nclass S(lgs_demo_a.S):\n    b: int\n@dataclasses.dataclass\nclass D(lgs_demo_a.D):\n    r: str = ''\n"
+                      "T = typing.TypedDict('T', {'z': int})\n",
+    }  # fmt: skip
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in files.items():
+            with open(os.path.join(d, name + ".py"), "w") as fh:
+                fh.write(text)
+        sys.path.insert(0, d)
+        a, b = importlib.import_module("lgs_demo_a"), importlib.import_module("lgs_demo_b")
+        an = Analyzer(d)
+        got = {c: {f["name"]: (f["owner"], f["site"]) for f in schema_fields(c, an)} for c in (a.S, b.S, b.D, b.T)}
+        assert got[a.S] == {"a": ("S", ("lgs_demo_a.py", 3))}, got
+        assert got[b.S] == {"a": ("S", ("lgs_demo_a.py", 3)), "b": ("S", ("lgs_demo_b.py", 4))}, got
+        assert got[b.D] == {"q": ("D", ("lgs_demo_a.py", 6)), "r": ("D", ("lgs_demo_b.py", 7))}, got
+        assert got[b.T] == {"z": ("T", None)}, got  # no class statement: no position
+        assert (an.class_site(a.S), an.class_site(b.S)) == (("lgs_demo_a.py", 2), ("lgs_demo_b.py", 3))
+
+
 if __name__ == "__main__":  # self-check: python -m langgraph_swagger.model
     g = doc_args("X.\n\n    Args:\n        q: the question.\n        opts: up to five\n            choices.\n\n    Returns:\n        str\n")
     assert g == {"q": "the question.", "opts": "up to five choices."}, g
     assert doc_args("X\n\nParameters\n----------\na : int\n    first\n") == {"a": "first"}
     assert doc_args(":param a: alpha\n:param str b: beta") == {"a": "alpha", "b": "beta"}
+    _demo_sites()
     print("ok")
