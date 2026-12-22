@@ -923,7 +923,7 @@ function state(p) {
   if (j && j.running && j.kind === "install") return { cls: "run", text: "gh 설치 중", sub: secs(j.elapsed), since: j.started };
   if (isRemote(p) && p.git_error && !p.remote) return { cls: "bad", text: "원격 오류", sub: "" };
   if (p.stuck) return { cls: "warn", text: "응답 없음", sub: "" };
-  if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", bad_python: "Python 오류", sync_failed: "설치 실패" }[p.error.kind] || "오류", sub: "" };
+  if (p.error) return { cls: "bad", text: { no_env: "환경 필요", no_graph: "그래프 없음", missing: "폴더 없음", read_only: "쓰기 권한 없음", bad_python: "Python 오류", sync_failed: "설치 실패" }[p.error.kind] || "오류", sub: "" };
   // "빌드 완료", not "최신": next to "origin/dev 보다 N개 뒤처짐" the folder is not the newest code
   if (p.map) return { cls: "ok", text: "빌드 완료", sub: p.last_build ? ago(p.last_build.at) : "" };
   if (p.exists === false) return { cls: "bad", text: "폴더 없음", sub: "" };
@@ -937,6 +937,7 @@ const ENV = {
   conflict: { short: "의존성 충돌", title: "의존성 충돌로 환경을 설치하지 못했습니다" },
   build: { short: "소스 빌드 실패", title: "소스 빌드가 필요한 패키지를 설치하지 못했습니다" },
   python: { short: "Python 버전 불일치", title: "프로젝트가 지원하지 않는 Python 버전입니다" },
+  disk: { short: "디스크 공간 부족", title: "디스크에 남은 공간이 없어 환경을 설치하지 못했습니다" },
   network: { short: "패키지 저장소 연결 실패", title: "패키지 저장소(인덱스)에 연결하지 못했습니다" },
   manifest: { short: "설치 파일 오류", title: "설치 파일을 해석하지 못했습니다" },
   other: { short: "환경 설치 실패", title: "환경 설치가 실패했습니다" },
@@ -966,6 +967,10 @@ function envBody(p) {
   } else if (c === "python") {
     lead = `<p>프로젝트 또는 패키지가 요구하는 Python 은 ${ei.requires ? b(ei.requires) : "다른 버전"} 인데, 설치에 쓴 것은 ${py} 입니다.</p>${(ei.alts || []).length ? "" : `<p>조건에 맞는 버전을 찾지 못했습니다. 프로젝트에 <span class="mono">.python-version</span> 을 두면 그 버전으로 설치합니다.</p>`}`;
     acts = altBtns(ei.alts, "primary") + pick;
+  } else if (c === "disk") {
+    lead = `<p>패키지를 받아 풀 공간이 모자랍니다${ei.free_mb != null ? `(지금 남은 공간 <b>${ei.free_mb >= 1024 ? (ei.free_mb / 1024).toFixed(1) + "GB" : ei.free_mb + "MB"}</b>)` : ""}. 공간을 비운 뒤 다시 시도하세요. 네트워크나 프로젝트 문제가 아닙니다.</p>
+      ${li(["받아 둔 패키지 캐시는 <span class=\"mono\">uv cache clean</span> 으로 비울 수 있습니다"])}`;
+    acts = retry("다시 시도", true) + pick;
   } else if (c === "network") {
     lead = `<p>uv 가 패키지 저장소에 접속하지 못했습니다. 프로젝트 문제가 아니라 이 컴퓨터의 네트워크 설정 문제입니다.</p>
       ${li(["사내망이면 사내 저장소(Nexus 등) 주소를 <span class=\"mono\">UV_INDEX_URL</span>(또는 <span class=\"mono\">uv.toml</span>)에 설정하세요", "프록시를 쓰면 <span class=\"mono\">HTTPS_PROXY</span> 를 설정하세요", "인증서 오류(<span class=\"mono\">UnknownIssuer</span> 등)는 회사 루트 인증서가 시스템 인증서 저장소에 있어야 풀립니다. 인증서 검증을 끄는 설정은 쓰지 마세요"])}`;
@@ -1579,6 +1584,12 @@ function renderError(p, j) {
     lead = `<p>이 폴더를 찾을 수 없습니다. 옮기거나 이름을 바꿨다면 새 위치를 다시 여세요.</p>`;
     acts = `<button class="btn primary lg" data-do="pick">${ic("folder")}다른 폴더 열기</button><button class="btn lg" data-do="forget">${ic("minus")}목록에서 제거</button>`;
     right = `<dl class="kv"><dt>찾던 경로</dt><dd>${esc(p.path)}</dd></dl>`;
+  } else if (e.kind === "read_only") {
+    icon = "lock"; badge = "warn";
+    lead = `<p>지도는 프로젝트 폴더의 <span class="mono">.langgraph-swagger/</span> 에 저장하는데, 이 폴더에는 쓰기 권한이 없습니다. 코드는 바꾸지 않습니다.</p>`;
+    acts = `<button class="btn primary lg" data-do="rebuild">${ic("refresh")}다시 시도</button><button class="btn lg" data-do="pick">${ic("folder")}다른 폴더 열기</button>`;
+    howto = `<li>폴더의 쓰기 권한을 허용한 뒤 <b>다시 시도</b>를 누르세요</li><li>권한을 바꿀 수 없으면 프로젝트를 내 폴더로 복사해서 여세요</li><li>GitHub 에 있는 레포면 <b>원격 레포 열기</b>로 열면 앱 폴더 안에서 그립니다</li>`;
+    right = `<pre class="term" id="tb">${termHTML(e.traceback || "", true)}</pre>`;
   } else if (e.kind === "bad_python") {
     icon = "py";
     lead = `<p>선택한 폴더에서 Python 실행 파일을 찾지 못했습니다. <span class="mono">.venv</span> 폴더나, .venv 를 가진 프로젝트 폴더를 선택하세요.</p>`;
@@ -1590,7 +1601,7 @@ function renderError(p, j) {
     howto = `<li>ModuleNotFoundError 면 환경이 다를 수 있습니다 — <b>그래프·Python 바꾸기</b></li><li><span class="mono">blocked network call</span> 이면 import 중에 네트워크를 쓰는 코드입니다(설정 서버·Key Vault 조회 등) — 그 호출을 함수 안으로 옮기면 됩니다. 빌드는 아무것도 실행·호출하지 않습니다</li><li>앱이 모르는 이름의 설정값을 import 때 검사한다면 <span class="mono">.env</span> 에 아무 값이나 넣어도 됩니다 — 실제로 쓰이지 않습니다</li>${cands.length > 1 ? `<li>다른 그래프(${cands.length}개 후보)로 바꿔 볼 수도 있습니다</li>` : ""}`;
     right = `<div class="term-h"><span class="lights"><i></i><i></i><i></i></span><b>Traceback</b><span class="grow"></span><button class="icon-btn" data-do="copy" title="복사">${ic("copy")}</button></div><pre class="term" id="tb">${termHTML(e.traceback || lastLog, true)}</pre>`;
   }
-  const fit = ["no_env", "missing", "bad_python"].includes(e.kind) ? "fit" : "";
+  const fit = ["no_env", "missing", "bad_python", "read_only"].includes(e.kind) ? "fit" : "";
   $("#main").innerHTML = `<div class="screen ${fit}">
     <section class="lead">
       <div style="display:flex;gap:14px;align-items:center"><span class="badge ${badge}">${ic(icon)}</span>
@@ -2501,6 +2512,7 @@ function renderGitError(p) {
     https_auth: `<li><b>GitHub 로그인</b>을 누르면 일회용 코드가 나옵니다 — 브라우저에서 입력하면 끝</li><li>토큰은 gh·git 자격 증명 도우미가 보관합니다 (앱은 저장하지 않습니다)</li>`,
     not_found: `<li>주소가 맞는지 확인하세요 — 비공개 저장소면 <b>GitHub 로그인</b>이 필요합니다</li><li>로그인한 계정에 저장소 읽기 권한이 있어야 합니다</li>`,
     no_branch: `<li>원격에서 브랜치가 삭제되었거나 이름이 변경되었습니다 — 설정에서 다른 브랜치를 선택하세요</li>`,
+    no_git: `<li><a href="https://git-scm.com/downloads" target="_blank" rel="noopener">git</a> 을 설치하고 앱을 다시 실행하세요 (Mac 은 터미널에서 <span class="mono">xcode-select --install</span>)</li>`,
     network: `<li>인터넷·VPN 연결을 확인하고 <b>다시 시도</b>를 누르세요</li><li>사내 GitHub(Enterprise)면 VPN 이 필요할 수 있습니다</li>`,
   }[e.kind] || `<li>오른쪽 git 메시지의 마지막 줄이 원인입니다</li>`;
   $("#main").innerHTML = `<div class="screen">

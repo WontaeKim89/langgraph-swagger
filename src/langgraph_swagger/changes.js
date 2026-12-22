@@ -217,7 +217,7 @@
     const keep = X.waitRows ? 0 : box.scrollTop;
     const more = on && L.total > L.rows.length;
     box.innerHTML = (X.pick ? `<div class="cf-pick">${I("hist", "i sm")}<span>비교 기준으로 쓸 머지를 고르세요</span><button class="lnk" data-cpick="0">취소</button></div>` : "")
-      + (L.rows.map(grp).join("") || `<div class="empty">${on ? "조건에 맞는 머지가 없습니다." : f.c ? "커밋 기록이 없습니다." : "머지 기록이 없습니다. '모든 커밋'을 선택하세요."}</div>`)
+      + (L.rows.map(grp).join("") || `<div class="empty">${L.no_git ? "git 이 설치되어 있지 않아 머지 기록을 읽지 못합니다. https://git-scm.com/downloads 에서 설치한 다음 앱을 다시 실행하세요." : on ? "조건에 맞는 머지가 없습니다." : f.c ? "커밋 기록이 없습니다." : "머지 기록이 없습니다. '모든 커밋'을 선택하세요."}</div>`)
       + (more ? `<div class="cf-more">${X.moreBusy ? (window.lgsLoading ? lgsLoading("더 읽는 중") : "더 읽는 중") : `<button class="btn sm" data-cmore>더 보기 <span class="muted">${L.rows.length} / ${L.total}</span></button>`}</div>` : "");
     box.scrollTop = keep;
     if (X.waitRows) { X.waitRows = false; window.lgsFadeIn?.(box); }

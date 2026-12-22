@@ -33,7 +33,8 @@ STATE_DIR = ".langgraph-swagger"
 # 3 = where each returned value is set. 4 = where each field and schema is declared, and branch reads.
 # 5 = what a node does with each field it receives (uses). 6 = in-place edits and sub-graph fields in static maps.
 # 7 = what an API route is sent: full path, token, headers, request values (entrypoints[].request).
-SCHEMA = 7
+# 8 = create_agent / @entrypoint graphs, models a factory returns, helpers that build a graph.
+SCHEMA = 8
 
 
 # --------------------------------------------------------------------------- helpers
@@ -95,6 +96,15 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     if not args.no_chdir:
         os.chdir(root)
     t0 = time.time()
+    try:  # the map is kept beside the code: find out before the work, not after it
+        os.makedirs(state_dir, exist_ok=True)
+        with open(os.path.join(state_dir, ".write-test"), "w"):
+            pass
+        os.remove(os.path.join(state_dir, ".write-test"))
+    except OSError as e:
+        print(f"lgs: cannot write the map to {state_dir} ({e.strerror or e}). Allow writing to this folder, or copy "
+              "the project to a folder of yours and open that (or save elsewhere with --dir)", file=sys.stderr)  # fmt: skip
+        return 3
     from concurrent.futures import ThreadPoolExecutor
 
     from langgraph_swagger import history, importguard, redact
@@ -334,12 +344,19 @@ def _static_fallback(args: argparse.Namespace, root: str) -> dict | None:
         # "env": the app knows the project's environment is missing or failed to install
         model["meta"]["static"]["reason"] = os.environ.get("LGS_STATIC_REASON") or None
     if model is not None:  # (otherwise the caller re-raises and Python prints it)
-        print(error, file=sys.stderr, end="")
+        # the whole traceback is in the map (the bell in the app, the banner in a browser)
+        last = error.strip().splitlines()[-1]
         print(
-            "lgs: import failed, so this map comes from static analysis only "
-            "(LLM/tool call tracing is missing)",
+            f"lgs: the project could not be imported ({last}), so this map is drawn from the source text only: "
+            "calls inside nodes are estimated",
             file=sys.stderr,
         )
+        if last.startswith("ModuleNotFoundError"):
+            print(
+                "lgs: for the full map, install the project's packages into its .venv (`uv sync`, or "
+                "`uv venv && uv pip install -r requirements.txt`) and run lgs again",
+                file=sys.stderr,
+            )
     return model
 
 
@@ -442,6 +459,11 @@ def cmd_inbox(args: argparse.Namespace) -> int:
     return 0
 
 
+def port_error(port: int, e: OSError) -> str:
+    return (f"lgs: cannot listen on 127.0.0.1:{port} ({e.strerror or e}). Another program uses this port: "
+            "pick another with --port, or leave --port out")  # fmt: skip
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from langgraph_swagger import bridge
 
@@ -455,7 +477,11 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind outside localhost; the bridge writes files", file=sys.stderr)
         return 2
-    server = bridge.serve(state_dir, args.host, args.port, rebuild, args.mermaid_js, args.live)
+    try:
+        server = bridge.serve(state_dir, args.host, args.port, rebuild, args.mermaid_js, args.live)
+    except OSError as e:
+        print(port_error(args.port, e), file=sys.stderr)
+        return 1
     url = f"http://{args.host}:{server.server_address[1]}/"
     print(f"langgraph-swagger page: {url}  (Ctrl+C to stop)", file=sys.stderr)
     print(f"questions from the page land in {state_dir}/inbox.jsonl", file=sys.stderr)

@@ -1,0 +1,104 @@
+# A new user's machine: GitHub-hosted runners are clean, so they install, update and first use lgs with the very
+# commands README.md prints (.github/e2e/everyone.py reads them from it).
+# - every pull request: this commit; install and first use on Windows and Linux, and
+#   install and update on one Mac when the change touches what a Mac installs (macOS runners are few: jobs queue).
+# - dev -> main, or by hand: the whole matrix (Intel Mac, pipx, updates from the previous release and ten back).
+# - after a release (release-app calls it): the whole matrix with the published version.
+name: install
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [published, candidate]
+        default: published
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: published
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MODE: ${{ inputs.mode || 'candidate' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2  # a pull request is checked out merged: HEAD^1 is its base
+      - id: plan
+        name: What to run (old = the previous release and the one ten back)
+        env:
+          SHORT: ${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, re, subprocess, tomllib
+          mine = "v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          refs = subprocess.check_output(["git", "ls-remote", "--tags", "--refs", "origin", "v*.*.*"], text=True)
+          tags = sorted(set(re.findall(r"refs/tags/(v\d+\.\d+\.\d+)$", refs, re.M)) - {mine}, key=lambda t: [int(n) for n in t[1:].split(".")])
+          prev, ten = f"update:{tags[-1]}", f"update:{tags[-10:][0]}"
+          lin, win, mac, new, intel = "ubuntu-latest", "windows-latest", "macos-15", "macos-latest", "macos-15-intel"
+          if os.environ["SHORT"] == "true":
+              jobs = [(lin, "install firstuse"), (win, "install firstuse")]
+              changed = subprocess.check_output(["git", "diff", "--name-only", "HEAD^1"], text=True)
+              if re.search(r"^(install\.sh|src/langgraph_swagger/(macos/.*|macapp\.py|update\.py)|\.github/e2e/everyone\.py)$", changed, re.M):
+                  jobs.append((mac, f"install {prev}"))
+          else:
+              jobs = [(o, d) for o in (lin, win) for d in ("install", "firstuse", "pipx", prev, ten)]
+              jobs += [(mac, "install"), (mac, "macs"), (mac, "firstuse"), (mac, f"{prev} {ten}"), (intel, "install"), (new, "install")]
+          print("matrix=" + json.dumps({"include": [{"os": o, "do": d, "name": f"{o}-{d}".replace(":", "-").replace(" ", "-")} for o, d in jobs]}))
+          PY
+
+  run:
+    needs: plan
+    name: ${{ matrix.os }} · ${{ matrix.do }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: The release files this commit would have (as release-app makes them)
+        if: env.MODE == 'candidate' && runner.os == 'macOS'
+        run: |
+          VER=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          PYTHONPATH=src python -m langgraph_swagger.macapp dist --native --version "$VER"
+          (cd dist && ditto -c -k --keepParent "LangGraph Swagger.app" LangGraph-Swagger-macOS.zip && rm -rf "LangGraph Swagger.app")
+          python -m pip wheel -q --no-deps -w dist . && python -m pip download -q truststore --no-deps --only-binary :all: --dest dist
+          ls -l dist
+      - name: Playwright (Chromium)
+        if: contains(matrix.do, 'firstuse')
+        working-directory: .github/e2e
+        run: npm install --no-audit --no-fund && npx playwright install chromium
+      - name: ${{ matrix.do }}
+        env:
+          LGS_DIST: ${{ github.workspace }}/dist
+          GH_TOKEN: ""
+        run: python .github/e2e/everyone.py "$MODE" out ${{ matrix.do }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: install-${{ matrix.name }}
+          path: out

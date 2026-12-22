@@ -14,6 +14,7 @@ Finding the graph is static (AST only): nothing is imported until the build.
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -190,26 +191,72 @@ def _returns_graph(fn: ast.FunctionDef) -> bool:
     )
 
 
+def _imported(tree: ast.AST) -> dict[str, str]:
+    """local name -> module.name of every ``from module import name`` in a file."""
+    return {
+        a.asname or a.name: f"{n.module}.{a.name}"
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and n.module
+        for a in n.names
+    }
+
+
+def is_agent_call(node: ast.AST | None, names: dict[str, str]) -> bool:
+    """``create_agent(...)`` (LangChain) or LangGraph's ``create_react_agent(...)``: a compiled graph.
+    LangChain's older function of the second name returns no graph, so the import decides."""
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+        return False
+    return bool(re.fullmatch(r"langchain\.agents(\.\w+)*\.create_agent|langgraph\.prebuilt(\.\w+)*\.create_react_agent",
+                             names.get(node.func.id, "")))  # fmt: skip
+
+
+def is_entrypoint(node: ast.AST, names: dict[str, str]) -> bool:
+    """A function under LangGraph's ``@entrypoint(...)`` (Functional API)."""
+    return any(
+        isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and names.get(d.func.id) == "langgraph.func.entrypoint"
+        for d in getattr(node, "decorator_list", [])
+    )
+
+
+def _inner_graphs(tree: ast.Module) -> set[str]:
+    """Names this file gives to ``add_node``, or uses inside a function it gives to ``add_node``:
+    a compiled graph among them is a sub-graph, not where the agent starts."""
+    given = {
+        n.id
+        for c in ast.walk(tree)
+        if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "add_node"
+        for a in [*c.args, *(k.value for k in c.keywords)]
+        for n in ast.walk(a)
+        if isinstance(n, ast.Name)
+    }
+    for fn in tree.body:
+        if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name in given:
+            given |= {n.id for n in ast.walk(fn) if isinstance(n, ast.Name)}
+    return given
+
+
 def scan_file(root: Path, path: Path) -> list[dict]:
-    """Compiled graphs and graph-returning functions defined at module level."""
+    """Compiled graphs, agents, entrypoints and graph-returning functions defined at module level."""
     try:
         text = path.read_text("utf-8")
     except (OSError, UnicodeDecodeError):
         return []
-    if ".compile(" not in text and "StateGraph" not in text:
+    if not any(w in text for w in (".compile(", "StateGraph", "create_agent", "create_react_agent", "entrypoint")):
         return []
     try:
         tree = ast.parse(text)
     except SyntaxError:
         return []
-    mod, out = module_name(root, path), []
+    mod, out, names, inner = module_name(root, path), [], _imported(tree), _inner_graphs(tree)
     for node in tree.body:
-        if isinstance(node, ast.Assign) and _is_compile(node.value):
-            recv = node.value.func.value
+        if isinstance(node, ast.Assign) and (_is_compile(node.value) or is_agent_call(node.value, names)):
+            recv = getattr(node.value.func, "value", None)
             size = _add_nodes(tree, recv.id) if isinstance(recv, ast.Name) else 0
             for t in node.targets:
                 if isinstance(t, ast.Name):
-                    out.append({"target": f"{mod}:{t.id}", "name": t.id, "nodes": size})
+                    out.append({"target": f"{mod}:{t.id}", "name": t.id, "nodes": size, "inner": t.id in inner})
+        elif is_entrypoint(node, names):
+            out.append({"target": f"{mod}:{node.name}", "name": node.name, "nodes": 0})
         elif isinstance(node, ast.FunctionDef) and _no_required_args(node) and _returns_graph(node):
             out.append(
                 {"target": f"{mod}:{node.name}", "name": node.name, "nodes": _add_nodes(node)}
@@ -226,23 +273,35 @@ def from_langgraph_json(root: Path) -> list[dict]:
     except (OSError, ValueError):
         return []
     out = []
-    for spec in graphs.values():
+    for key, spec in graphs.items() if isinstance(graphs, dict) else ():
+        if isinstance(spec, dict):  # {"path": "./agent.py:graph", "description": ...}
+            spec = spec.get("path") or ""
         file, _, attr = str(spec).partition(":")
         if file.endswith(".py"):
-            file = module_name(root, (root / file).resolve())
+            try:
+                file = module_name(root, Path(os.path.normpath(root / file)))
+            except ValueError:  # ../elsewhere.py: not in this project
+                continue
         out.append({"target": f"{file}:{attr}", "name": attr, "nodes": 0, "langgraph_json": True})
+        out[-1]["key"] = key
     return out
 
 
 def find_graphs(root: Path) -> list[dict]:
-    """Best first: langgraph.json, then create_*graph-style names, then most nodes."""
-    cands = from_langgraph_json(root)
+    """Best first: langgraph.json (the key main or agent, then most nodes, then as listed), then graphs
+    that are not a sub-graph of another one, create_*graph-style names, most nodes."""
+    cands = {c["target"]: c for c in reversed(from_langgraph_json(root))}  # listed twice: its first place counts
     for f in py_files(root):
-        cands += scan_file(root, f)
+        for c in scan_file(root, f):
+            cands.setdefault(c["target"], c)["nodes"] = c["nodes"]
+    listed = [c for c in reversed(cands.values()) if c.get("langgraph_json")]
+    listed.sort(key=lambda c: (c["key"] not in ("main", "agent"), -c["nodes"]))
+    rank = {c["target"]: i for i, c in enumerate(listed)}
     return sorted(
-        cands,
+        cands.values(),
         key=lambda c: (
-            not c.get("langgraph_json"),
+            rank.get(c["target"], len(rank)),
+            c.get("inner", False),
             not PREFERRED.match(c["name"]),
             -c["nodes"],
             c["target"],
@@ -281,17 +340,60 @@ def find_api(root: Path, target: str) -> str | None:
 
 
 # --------------------------------------------------------------------------- interpreter
+def envs_dir() -> Path:
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "langgraph-swagger" / "envs"
+
+
+def own_env(root: Path) -> Path:
+    """The environment ``uv run`` makes for a project that has a lock file but no .venv: in the cache folder,
+    so that opening a project adds nothing to it."""
+    root = Path(os.path.abspath(root))
+    return envs_dir() / f"{root.name}-{hashlib.sha1(str(root).encode()).hexdigest()[:8]}"
+
+
+STATE_NOTE = "environment from uv.lock, kept outside the project"
+UV_FAILED = 97  # the exit code of uv_python's command when uv could not make the environment
+
+
+def uv_python(root: Path) -> list[str]:
+    """``python`` for a project with a lock file and no .venv: ``uv sync`` into ``own_env`` first, then that Python.
+    The lock file is used as it is (--frozen), and the project itself is not built (egg-info would land in its
+    folder); ``load_target`` finds a src/ layout by itself."""
+    uv, env, ver = shutil.which("uv") or "uv", str(own_env(root)), choose(root)["version"]  # uv's newest may lack wheels
+    code = (
+        "import os, subprocess as s, sys; uv, root, env, ver, *args = sys.argv[1:]; "
+        "os.environ['UV_PROJECT_ENVIRONMENT'] = env; "
+        f"s.run([uv, 'sync', '--frozen', '--no-install-project', '--project', root, '--python', ver]).returncode and sys.exit({UV_FAILED}); "
+        "open(os.path.join(env, 'lgs-ready'), 'w').close(); "  # an install that was cut off must not pass for a whole one
+        "sys.exit(s.run([os.path.join(env, *(('Scripts', 'python.exe') if os.name == 'nt' else ('bin', 'python'))), *args]).returncode)"
+    )
+    return [sys.executable, "-c", code, uv, str(root), env, ver]
+
+
+def runs(python: Path) -> bool:
+    """Is there a Python behind this path? A virtualenv copied from another computer, or whose Python was removed,
+    has a launcher that only prints an error (on Windows; elsewhere it is a dead link)."""
+    if not python.exists() or os.name != "nt":
+        return python.exists()
+    try:
+        cfg = (python.parent.parent / "pyvenv.cfg").read_text("utf-8", errors="replace")
+    except OSError:
+        return True
+    home = re.search(r"^home\s*=\s*(.+?)\s*$", cfg, re.M)
+    return not home or Path(home.group(1)).exists()
+
+
 def project_python(root: Path, remembered: str | None) -> list[str]:
     if os.environ.get("LGS_PYTHON"):
         return [os.environ["LGS_PYTHON"]]
-    if remembered and os.path.exists(remembered):
+    if remembered and runs(Path(remembered)) and envs_dir() not in Path(remembered).parents:
         return [remembered]
     bindir = "Scripts" if os.name == "nt" else "bin"
     # root, then parents up to the repo top (e.g. examples/ inside a repo with one .venv)
     for d in (root, *root.parents):
         for venv in (d / ".venv", d / "venv"):
             for exe in ("python", "python.exe"):
-                if (venv / bindir / exe).exists():
+                if runs(venv / bindir / exe):
                     return [str(venv / bindir / exe)]
         if (d / ".git").exists():
             break
@@ -300,8 +402,13 @@ def project_python(root: Path, remembered: str | None) -> list[str]:
         if exe.exists():
             return [str(exe)]
     if (root / "uv.lock").exists() and shutil.which("uv"):
-        # no .venv yet: uv run creates one; pin its Python (uv's newest may lack wheels)
-        return ["uv", "run", "--project", str(root), "--python", choose(root)["version"], "python"]
+        made, exe = own_env(root), "Scripts/python.exe" if os.name == "nt" else "bin/python"
+        try:
+            if runs(made / exe) and (made / "lgs-ready").stat().st_mtime >= (root / "uv.lock").stat().st_mtime:
+                return [str(made / exe)]
+        except OSError:
+            pass
+        return uv_python(root)
     return [sys.executable]
 
 
@@ -376,8 +483,13 @@ def run(argv: list[str]) -> int:
 
     python = project_python(root, remembered.get("python") if not argv else None)
     cmd = build_command({"python": python, "argv": build_argv})
-    print(f"lgs: building with {' '.join(python)}", file=sys.stderr)
+    shown = f"uv ({STATE_NOTE})" if len(python) > 1 else python[0]
+    print(f"lgs: building with {shown}", file=sys.stderr)
     code = subprocess.run(cmd, cwd=root).returncode
+    if code == UV_FAILED and len(python) > 1:  # offline, a package without a wheel, ...: a map from the source text instead
+        print("lgs: uv could not make the project's environment; reading the source text only", file=sys.stderr)
+        cmd = build_command({"python": sys.executable, "argv": build_argv})
+        code = subprocess.run(cmd, cwd=root).returncode
     if code:
         return code
     out_dir = Path(
@@ -420,9 +532,24 @@ def utf8_mode(module: str) -> None:
             pass
 
 
+def no_git_dialog() -> None:
+    """A Mac without Apple's command line tools has a /usr/bin/git that only opens a dialog asking to install
+    them, at every call. There, git is simply missing: a stand-in on PATH says so and nothing pops up."""
+    if sys.platform != "darwin" or shutil.which("git") != "/usr/bin/git":
+        return
+    if subprocess.run(["/usr/bin/xcode-select", "-p"], capture_output=True).returncode == 0:
+        return
+    d = envs_dir().parent / "no-git"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "git").write_text("#!/bin/sh\necho 'git is not installed (run: xcode-select --install)' >&2\nexit 127\n")
+    (d / "git").chmod(0o755)
+    os.environ["PATH"] = f"{d}{os.pathsep}{os.environ['PATH']}"
+
+
 def entry(argv: list[str] | None = None) -> int:
     if argv is None:
         utf8_mode("langgraph_swagger.lgs")
+        no_git_dialog()
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] in (["--version"], ["-V"]):  # before v1.23.2 this was taken for a folder to map
         return main(argv)
@@ -446,5 +573,42 @@ def entry(argv: list[str] | None = None) -> int:
     return run(argv)
 
 
+def _demo() -> None:
+    """python -m langgraph_swagger.lgs --selftest: which graph is picked first."""
+    import tempfile
+
+    sub = """
+from langgraph.graph import StateGraph
+from langgraph.prebuilt import create_react_agent
+from langgraph.func import entrypoint
+s = StateGraph(dict)
+s.add_node("a", a); s.add_node("b", b); s.add_node("c", c)
+inner_search = s.compile()
+m = StateGraph(dict)
+m.add_node("search", inner_search)
+main_app = m.compile()
+helper = create_react_agent("openai:x", [])
+@entrypoint()
+def flow(x): ...
+"""
+    old = "from langchain.agents import create_react_agent\nexecutor = create_react_agent(llm, tools, prompt)\n"
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        (root / "agent.py").write_text(sub, "utf-8")
+        (root / "old.py").write_text(old, "utf-8")
+        (root / "cron.py").write_text("graph = g.compile()\n", "utf-8")
+        got = [c["target"] for c in find_graphs(root)]
+        assert got[:2] == ["cron:graph", "agent:main_app"] and got[-1] == "agent:inner_search", got
+        assert {"agent:helper", "agent:flow"} <= set(got) and "old:executor" not in got, got
+        spec = {"graphs": {"cron": "./cron.py:graph", "first": {"path": "./agent.py:main_app"}, "agent": "./agent.py:helper"}}
+        (root / "langgraph.json").write_text(json.dumps(spec), "utf-8")
+        got = [c["target"] for c in find_graphs(root)]
+        assert got[:3] == ["agent:helper", "agent:main_app", "cron:graph"], got
+        assert len(got) == len(set(got)), got
+    print("ok")
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest"]:
+        raise SystemExit(_demo())
     raise SystemExit(entry())

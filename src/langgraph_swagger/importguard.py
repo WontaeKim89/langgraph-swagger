@@ -261,8 +261,25 @@ def stub_config(on: bool) -> None:
     os.environ.__class__ = _StubEnviron if on else _Environ
 
 
+def keep_clean(root: str) -> None:
+    """Import the project without leaving ``__pycache__`` in its folder. Installed packages (its .venv) still get
+    their bytecode cached, or every build would compile them again."""
+    from importlib.machinery import SourceFileLoader
+
+    top, write = os.path.realpath(root) + os.sep, SourceFileLoader.set_data
+
+    def set_data(self, path, data, **kw):
+        real = os.path.realpath(path)
+        if real.startswith(top) and "site-packages" not in real:
+            return None
+        return write(self, path, data, **kw)
+
+    SourceFileLoader.set_data = set_data  # type: ignore[method-assign]
+
+
 def prepare(root: str) -> None:
     """Everything above, logged by name only (values are never printed)."""
+    keep_clean(root)
     # a past commit's map (the app's hidden checkout) reads the project's own .env (git ignores it)
     loaded = load_dotenv(os.environ.get("LGS_DOTENV_DIR") or root)
     injected = stub_credentials()

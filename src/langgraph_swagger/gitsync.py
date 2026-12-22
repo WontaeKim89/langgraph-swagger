@@ -37,13 +37,16 @@ REMOTE = re.compile(
 )
 GITHUB_HOSTS = {"github.com", "ssh.github.com"}  # ssh.github.com = SSH over port 443
 
+# Windows: a repo's own paths plus the app folder's pass 260 characters easily
+GIT = ["git", *(["-c", "core.longpaths=true"] if os.name == "nt" else [])]
+
 
 def git(
     args: list[str], cwd: str | Path | None = None, timeout: float = 60
 ) -> subprocess.CompletedProcess:
     try:
         return subprocess.run(
-            ["git", *args],
+            [*GIT, *args],
             cwd=cwd,
             env={**os.environ, **ENV},
             capture_output=True,
@@ -56,7 +59,15 @@ def git(
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(args, 124, "", f"timed out after {timeout:.0f}s")
     except OSError as e:
-        return subprocess.CompletedProcess(args, 127, "", str(e))
+        return subprocess.CompletedProcess(args, 127, "", str(e) if has_git() else NO_GIT)
+
+
+NO_GIT = "git is not installed"  # also what lgs.no_git_dialog's stand-in says
+
+
+def has_git() -> bool:
+    found = shutil.which("git")
+    return bool(found) and Path(found).parent.name != "no-git"  # lgs.no_git_dialog's stand-in
 
 
 def out(r: subprocess.CompletedProcess) -> str:
@@ -65,6 +76,7 @@ def out(r: subprocess.CompletedProcess) -> str:
 
 # --------------------------------------------------------------------------- errors
 _KINDS = [
+    (NO_GIT, "no_git", "git 이 설치되어 있지 않습니다. 설치한 다음 앱을 다시 실행하세요 (https://git-scm.com/downloads)"),
     (r"Permission denied \(publickey|Host key verification failed|sign_and_send_pubkey",
      "ssh_key", "SSH 키로 GitHub 에 접속하지 못했습니다"),
     (r"Authentication failed|could not read (Username|Password)|terminal prompts disabled"

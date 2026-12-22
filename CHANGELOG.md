@@ -4,6 +4,33 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.44.0 · 2026-12-22
+
+**Installs and opens on everyone's computer**
+
+### New
+
+- Agents made with create_agent, create_react_agent and the Functional API (@entrypoint, @task) are drawn, with their model, tools and the calls of each task.
+- Infra reads YAML (compose, Kubernetes and others) for projects without a Python environment too.
+
+### Improved
+
+- Opening a project changes nothing in it except the .langgraph-swagger folder: uv.lock stays as it is, and no egg-info or __pycache__ is left.
+- The graph shown first is picked better: main or agent in langgraph.json, then the graph with the most nodes, with sub-graphs last.
+- When git is missing, the folder is not writable, the port is taken or the disk is full, the app says what to do.
+- Older maps are redrawn when you open them.
+
+### Fixed
+
+- On a Mac that never had uv, lgs was not found in the terminal after the install. If you installed before, run ~/.local/bin/uv tool update-shell once and open a new terminal.
+- The install works on a Mac without Apple's command line tools.
+- A project with a .venv copied from another computer showed no map.
+- LLM calls through init_chat_model or a function that returns a model were missing.
+- The same graph appeared twice in projects with a src folder, and the State screen stopped on graphs without a state schema.
+- Static maps missed nodes reached with Send and edges added by helper functions.
+- After installing the environment, Versions said that merges changing only dependencies added nodes.
+- Packages that let you choose the license were reported as GPL.
+
 ## v1.43.0 · 2026-12-22
 
 **What an API request needs**

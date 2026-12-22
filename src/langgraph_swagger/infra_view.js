@@ -172,9 +172,7 @@ function renderInfra() {
   const empty = !IXD.resources.length && !IXD.tables.length;
   if (empty) { v.innerHTML = head + emptyView(); bindInfra(); return; }
   const A = ixArch();
-  const yamlSkip = (cov.skipped || []).filter(s => s.reason === "yaml-missing").length;
-  const notes = NOTIFY ? "" : [IXD.static ? `<div class="ix-note">${icon("info")}<span><b>정적 분석 모드</b>라 노드 연결은 없습니다. 파일에서 읽은 정의만 보입니다.</span></div>` : "",
-    yamlSkip ? `<div class="ix-note">${icon("warn")}<span>YAML ${yamlSkip}개를 못 읽었습니다 (PyYAML 없음).</span></div>` : ""].join("");
+  const notes = NOTIFY ? "" : [IXD.static ? `<div class="ix-note">${icon("info")}<span><b>정적 분석 모드</b>라 노드 연결은 없습니다. 파일에서 읽은 정의만 보입니다.</span></div>` : ""].join("");
   const grp = (l, items, body) => `<span class="grp"><span class="l">${l}</span>${items}${body}</span>`;
   const runTop = A.app ? grp("실행", rIcon(A.app, 18), esc(A.app.label)) : "";
   const dataTop = A.data.filter(r => r.kind !== "code").length ? grp("데이터", A.data.filter(r => r.kind !== "code").slice(0, 3).map(r => rIcon(r, 18)).join(""), esc([...new Set(A.data.filter(r => r.kind !== "code").map(rTitle))].slice(0, 3).join(" · "))) : "";
@@ -203,7 +201,7 @@ function renderInfra() {
 function filePop() {
   const c = IXD.coverage, KO = { terraform: "Terraform", tfvars: "tfvars", docker: "Dockerfile", compose: "compose", k8s: "k8s", ci: "CI", litellm: "LiteLLM", envtpl: ".env 템플릿", python: "Python" };
   const files = [...new Set([...IXD.resources.map(r => r.file), ...IXD.tables.flatMap(t => t.sources.map(s => s.file)), ...IXD.env.flatMap(e => e.defined_in.map(d => d.file))].filter(Boolean))].sort();
-  const why = { size: "1MB 초과", parse: "읽기 실패", "yaml-missing": "PyYAML 없음", time: "시간 초과" };
+  const why = { size: "1MB 초과", parse: "읽기 실패", time: "시간 초과" };
   return `<div class="filepop" role="dialog" aria-label="읽은 파일"><h4>종류별</h4><div class="chips">${Object.entries(c.by_kind).map(([k, n]) => `<span class="chip">${esc(KO[k] || k)} ${n}</span>`).join("")}</div>
     <h4>정의가 나온 파일 ${files.length}</h4>${files.map(f => `<div class="fl">${icon("file")}${loc(f, null, true)}</div>`).join("")}
     ${(c.skipped || []).length ? `<h4>건너뛴 파일 ${c.skipped.length}</h4>${c.skipped.map(s => `<div class="fl">${icon("warn")}${esc(s.file)}<span class="w">${esc(why[s.reason] || s.reason)}</span></div>`).join("")}` : ""}
