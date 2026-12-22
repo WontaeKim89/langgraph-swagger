@@ -159,6 +159,8 @@
     for (const x of NODES[f] || []) (at[x.line] ||= []).push(x);
     return `<div class="cd-rows" id="cdRows">${d.lines.map((l, i) => `<div class="r${i + 1 === K.line ? " hl" : ""}" id="cdL${i + 1}"><span class="n">${i + 1}</span><span class="x">${l || " "}</span>${at[i + 1] ? `<span class="lens">${at[i + 1].map((x) => nodeBtn(x)).join("")}</span>` : ""}</div>`).join("")}</div>`;
   }
+  // the pane only: scrollIntoView would also scroll the clipped page around it
+  const center = (r) => { const p = $("#cdPane"); p.scrollTop = r.offsetTop - p.clientHeight / 2 + 10; };
   function paintMain() {
     const tabs = $("#cdTabs"), pane = $("#cdPane"); if (!pane) return;
     const f = K.active, d = f && K.cache[f];
@@ -169,7 +171,7 @@
     $("#cdFindBox").innerHTML = K.find && d && d.lines ? findHTML() : "";
     if (K.jump && $("#cdRows")) {
       const r = K.line && $("#cdL" + K.line);
-      if (r) { r.classList.add("flash"); r.scrollIntoView({ block: "center" }); } else pane.scrollTop = 0;
+      if (r) { r.classList.add("flash"); center(r); } else pane.scrollTop = 0;
       K.jump = false;
     } else if (same) pane.scrollTop = top;
     K.rendered = d && !d.loading ? f : null;
@@ -206,7 +208,7 @@
     if (hl) { hl.set("cd-find", new Highlight(...F.hits.map((h) => h.r))); hl.set("cd-cur", F.hits[F.i] ? new Highlight(F.hits[F.i].r) : new Highlight()); }
     else $$("#cdRows .r").forEach((r) => r.classList.toggle("hit", F.hits.some((h) => h.row === r)));
     const c = $("#cdCnt"); if (c) { c.textContent = q ? (F.hits.length ? `${F.i + 1}/${F.hits.length}` : "없음") : ""; c.classList.toggle("none", !!q && !F.hits.length); }
-    if (F.hits[F.i] && move !== undefined) F.hits[F.i].row.scrollIntoView({ block: "center" });
+    if (F.hits[F.i] && move !== undefined) center(F.hits[F.i].row);
   }
   function stepFind(d) { const F = K.find; if (!F || !F.hits.length) return; F.i += d; runFind(true); }
   function closeFind() { K.find = null; if (window.CSS && CSS.highlights) { CSS.highlights.delete("cd-find"); CSS.highlights.delete("cd-cur"); } $(".cd-find")?.remove(); }
