@@ -7,6 +7,7 @@ only the log after the retry marker is classified. Causes:
 ``conflict``  the pinned versions cannot all be installed together
 ``build``     a package has no wheel and compiling it failed or took too long
 ``python``    the project (or a package) does not support the chosen Python
+``disk``      no space left on the disk
 ``network``   the package index could not be reached (TLS, proxy, DNS, offline)
 ``manifest``  pyproject.toml / requirements.txt is missing or does not parse
 ``other``     anything else (the raw log says it)
@@ -18,6 +19,7 @@ import re
 
 RETRY_MARK = "lgs: wheel 만으로는"
 
+_DISK = re.compile(r"No space left on device|os error 28\b|ENOSPC|not enough space on the disk|os error 112\b|[Dd]isk quota exceeded")
 _NETWORK = re.compile(
     r"error sending request|tcp connect error|dns error|failed to lookup address|"
     r"Connection (?:refused|reset)|certificate|UnknownIssuer|invalid peer|\bSSL\b|"
@@ -83,6 +85,8 @@ def classify(log: list[str], timed_out: bool = False, building: list[str] | None
         out["builds"] = builds
     if timed_out:
         return {**out, "cause": "build" if builds else "other", "timeout": True}
+    if _DISK.search(last):  # before network: uv words a full cache disk as a failed download
+        return {**out, "cause": "disk"}
     if _NETWORK.search(last):
         return {**out, "cause": "network"}
     if _MANIFEST.search(last):
@@ -139,6 +143,8 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.envfail
     numba = [RETRY_MARK, "error: Failed to build `numba==0.58.1`", "  cause: The build backend returned an error",
              "         RuntimeError: Cannot install on Python version 3.12.16; only versions >=3.8,<3.12 are supported."]  # fmt: skip
     assert classify(numba)["cause"] == "python" and classify(numba)["requires"] == ">=3.8,<3.12"
+    full = [RETRY_MARK, "error: Failed to download `torch==2.9.0`", "  Caused by: No space left on device (os error 28)"]
+    assert classify(full)["cause"] == "disk"
     toml = [
         "error: Failed to parse: `pyproject.toml`",
         "  Caused by: TOML parse error at line 3, column 1",

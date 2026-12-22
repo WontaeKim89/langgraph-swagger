@@ -63,9 +63,9 @@ Tracing shows what one request did. This shows everything the code can do, inclu
 
 - Python 3.10 or newer (tested on 3.10, 3.12 and 3.13)
 - LangGraph 1.x (tested on 1.0 and 1.2)
-- macOS, Windows and Linux. The native app window is macOS only; on Windows and Linux `lgs app` opens the same screens in the browser. Every pull request runs the build and the app end to end on `windows-latest` and `ubuntu-latest` with the network blocked (see [폐쇄망 반입](#폐쇄망-반입-closed-networks-windows-linux-macos)).
+- macOS 12 or later (Apple silicon and Intel), Windows and Linux. The native app window is macOS only; on Windows and Linux `lgs app` opens the same screens in the browser. Every pull request runs the build and the app end to end on `windows-latest` and `ubuntu-latest` with the network blocked (see [폐쇄망 반입](#폐쇄망-반입-closed-networks-windows-linux-macos)).
 
-The package itself has no dependencies. It runs inside your project's environment because it has to import your graph.
+The package has one dependency (`truststore`, the OS certificate verifier). The build runs inside your project's environment because it has to import your graph.
 
 ## Install
 
@@ -437,7 +437,7 @@ lgs            # build the map and open it in your browser
 `lgs` finds the graph, builds the map with your project's Python and opens it in the browser. What it does:
 
 - **Finds the graph without importing anything.** It reads `langgraph.json` if there is one, otherwise it looks for `X = builder.compile()` at module level and functions with no required arguments that return a compiled graph or a `StateGraph`. Names like `create_*graph`, `build_graph`, `get_graph` win, then the graph with the most nodes. The other candidates are printed; pick one with `lgs app.graph:build_graph`.
-- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, `uv run --python <version>` when there is a `uv.lock` (the version is picked as in the app: `.python-version`, else 3.12 or the closest one `requires-python` allows), and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
+- **Uses your project's Python**: `LGS_PYTHON` if set, otherwise `.venv/` or `venv/` (in the project or a parent up to the repo top), `$VIRTUAL_ENV`, an environment `uv sync --frozen --no-install-project` makes in `~/.cache/langgraph-swagger/envs` when there is a `uv.lock` (your folder is not touched; the Python version is picked as in the app: `.python-version`, else 3.12 or the closest one `requires-python` allows), and finally the Python `lgs` runs on. Your project does not need langgraph-swagger installed.
 - **Maps your HTTP entry point** when exactly one FastAPI app (or router) file imports the graph module (`--import` is added for you).
 - **Remembers the choice** in `.langgraph-swagger/build.json`, so the next `lgs` rebuilds the same graph. Pass a target again to change it.
 - Defaults: `--root` is the current folder (or the first parent that is not a Python package), `tests/`, `scripts/` and virtualenvs are left out, and your app's logging is silenced while it imports. Add `--no-open` to skip the browser. Any `build` option below can follow the target.
@@ -656,7 +656,7 @@ Node links need the live analysis: in 정적 분석 모드 the tab still shows w
 
 Try it: open `examples/travel_infra` in the app (or `cd examples/travel_infra && lgs build travel_agent.graph:create_graph`).
 
-Limits: YAML needs PyYAML, which every environment with LangGraph has; when the build runs without it (no project venv), YAML files are skipped and the Infra view says so. Files over 1 MB are skipped, the scan stops after 5 seconds and says what it read, at most 200 resources are kept. Not read yet: Bicep, Helm rendering, Django and Prisma models, infra in another repo. Brand marks come from Simple Icons 16.41.0 (see [Credits](#credits)); Azure services use the app's own line icons.
+Limits: without PyYAML in the project's environment, a small built-in reader reads the YAML files (everything compose, Kubernetes and Actions files normally use; a file it cannot read is listed as skipped). Files over 1 MB are skipped, the scan stops after 5 seconds and says what it read, at most 200 resources are kept. Not read yet: Bicep, Helm rendering, Django and Prisma models, infra in another repo. Brand marks come from Simple Icons 16.41.0 (see [Credits](#credits)); Azure services use the app's own line icons.
 
 ## Use it from a coding agent
 
@@ -959,6 +959,8 @@ It is a heuristic on purpose: a false positive only hides a value from view.
 
 ## Troubleshooting
 
+Install problems (`lgs: command not found`, no git, a port in use, a folder that is not writable, `Nothing to upgrade`) are in the [README's table](README.md#quick-start).
+
 | Problem | Fix |
 |---|---|
 | 업데이트를 눌러 다시 시작해도 버전이 그대로이고 `업데이트 있음` 이 계속 남음 (v1.23.0 → v1.23.1) | `install.sh` installed the moving tag `v1`, which v1.23.1 was released without moving, so it reinstalled v1.23.0 and reported success. Fixed in v1.23.2: `install.sh` installs the latest release's tag and checks the installed version, the release workflow moves `v1`, and the restarted app compares its version with the one it installed (a mismatch shows 업데이트 실패 with the log). Press 업데이트 once more: the old app runs the fixed `install.sh`. The whole log of the last install is in `~/Library/Application Support/langgraph-swagger/update.log` |
@@ -983,7 +985,7 @@ It is a heuristic on purpose: a false positive only hides a value from view.
 
 - It is static analysis over live objects. Paths chosen purely by runtime data (a tool name read from a database, `getattr(obj, name)` with a computed name) show up as dispatch over the known candidates or as unresolved, not as one answer.
 - A branch that returns a value read from state is shown as "any mapped destination, decided by `state.<field>`".
-- The functional API (`@entrypoint`) and graphs without a `StateGraph` builder fall back to `get_graph()` structure only.
+- The functional API (`@entrypoint` / `@task`) is drawn as its tasks with their calls; an arrow means "calls it", not "runs next" (the order is plain Python code). Other graphs without a `StateGraph` builder fall back to `get_graph()` structure only.
 
 ## 용어 기준 (Terminology)
 

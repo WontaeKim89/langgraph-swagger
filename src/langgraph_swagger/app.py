@@ -57,17 +57,20 @@ from langgraph_swagger import (
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
 from langgraph_swagger.bridge import Server
-from langgraph_swagger.cli import SCHEMA, STATE_DIR, build_command
+from langgraph_swagger.cli import SCHEMA, STATE_DIR, build_command, port_error
 from langgraph_swagger.lgs import (
+    UV_FAILED,
     find_graphs,
     icloud_place,
     infra_files,
     is_dataless,
     load_build_json,
+    own_env,
     plan,
     project_python,
     project_root,
     py_files,
+    runs,
     touch_files,
 )
 
@@ -214,7 +217,7 @@ def venv_python(folder: Path) -> str | None:
     bindir = "Scripts" if os.name == "nt" else "bin"
     for venv in (folder, folder / ".venv", folder / "venv"):
         for exe in ("python", "python.exe"):
-            if (venv / bindir / exe).exists():
+            if runs(venv / bindir / exe):
                 # keep the venv path: resolving the symlink would lose the venv's packages
                 return str(venv / bindir / exe)
     return None
@@ -258,6 +261,7 @@ class Job:
         timeout: float | None = None,
     ) -> None:
         self.kind, self.path, self.cmd, self.mode = kind, path, cmd, mode
+        self.cwd, self.env = cwd, env or {}
         self.timed_out = False
         self.log: list[str] = [f"$ {title or ' '.join(cmd)}"]
         self.code: int | None = None
@@ -471,12 +475,14 @@ def sync_command(
     prefers versions that have wheels; when that fails the log names the packages without
     a wheel, and a second run allows builds. ``build``: source builds from the start.
     """
-    q, py = shlex.quote(uv), f" --python {shlex.quote(python)}" if python else ""
+    q, py, frozen = shlex.quote(uv), f" --python {shlex.quote(python)}" if python else "", ""
+    if (root / "uv.lock").exists():  # install what the lock says; never rewrite the project's lock file
+        frozen = " --frozen"
     plan = install_plan(root)
     if not plan:
         return None
     if plan[1] is None:
-        first, second = f"{q} sync{py} --no-build", f"{q} sync{py}"
+        first, second = f"{q} sync{frozen}{py} --no-build", f"{q} sync{frozen}{py}"
     else:
         pip = f"{q} pip install -p .venv {' '.join(shlex.quote(a) for a in plan[1])}"
         venv = f"{q} venv .venv --clear{py}"
@@ -547,7 +553,7 @@ def pick_python(root: Path, chosen: str | None, spec: dict) -> tuple[list[str], 
         return py, "LGS_PYTHON"
     if remembered and py == [remembered]:
         return py, "build.json"
-    return py, "uv run" if py[0] == "uv" else "detected"
+    return py, "uv run" if len(py) > 1 else "detected"
 
 
 def _py_version(py: list[str]) -> str | None:
@@ -880,8 +886,12 @@ class App:
                 self.save()
                 self.check(path)
                 return  # map is there: show it, and rebuild only when code changes
+            bad = e.get("env_issue") or {}
+            if len(r["python"]) > 1 and bad.get("kind") == "sync_failed" and time.time() - bad["at"] < 600:
+                r["python"] = [sys.executable]  # uv just failed here: not again at every save
             cmd = build_command({"python": r["python"], "argv": r["build_argv"]})
-            title = f"{' '.join(r['python'])}  (langgraph-swagger build {r['build_argv'][0]})"
+            who = r["python"][0] if len(r["python"]) == 1 else "uv sync --frozen"
+            title = f"{who}  (langgraph-swagger build {r['build_argv'][0]})"
             # the map names what it was drawn from: the checkout is detached in remote mode
             ref = (
                 {"LGS_MAP_REF": f"origin/{e['branch']}", "LGS_MAP_NAME": project_name(e)}
@@ -892,6 +902,7 @@ class App:
                 ref["LGS_STATIC_REASON"] = "env"
             self.job = Job("build", path, cmd, r["root"], on_done=self._built, title=title, env=ref)
             self.job.quiet = "auto_run" in e
+            self.job.argv = r["build_argv"]
             self.job.sig = r["sig"]  # the code this map is drawn from (map_sig once it succeeds)
             self.save()
 
@@ -904,6 +915,16 @@ class App:
     def _step_built(self, job: Job) -> None:
         with self.lock:
             e = self.entry(job.path)
+            if job.code == UV_FAILED:
+                # uv could not make the environment (offline, no wheel, ...): the build never started.
+                # Say why in the bell and draw the map from the source text.
+                e["env_issue"] = self._env_failed(job, pyver.choose(Path(job.path))["version"], [])
+                self.save()
+                cmd = build_command({"python": sys.executable, "argv": job.argv})
+                self.job = Job("build", job.path, cmd, job.cwd, on_done=self._built, title="langgraph-swagger build",
+                               env={**job.env, "LGS_STATIC_REASON": "env"})  # fmt: skip
+                self.job.quiet, self.job.sig = job.quiet, getattr(job, "sig", None)
+                return
             tail = [ln for ln in job.log[1:] if ln.strip()]
             summary = next((ln for ln in reversed(tail) if ln.startswith("graphs=")), "")
             e["last_build"] = {"at": _now(), "ok": job.code == 0, "seconds": job.seconds}
@@ -912,6 +933,7 @@ class App:
                 e.pop("stale", None)
                 e["map_sig"] = getattr(job, "sig", None)
                 e["last_build"]["summary"] = summary
+                e["static"] = "mode=static" in summary
                 if "mode=static" not in summary:  # imported for real: the environment works
                     e.pop("env_issue", None)
                 if e.get("source") == "remote" and e.get("remote"):
@@ -919,11 +941,15 @@ class App:
             else:
                 text = "\n".join(tail)
                 kind = "no_env" if "No module named 'langgraph'" in text else "build_failed"
+                if job.code == 3 and "cannot write the map" in text:
+                    kind = "read_only"
                 e["error"] = {
                     "kind": kind,
-                    "message": "그래프를 불러오지 못했습니다."
-                    if kind == "build_failed"
-                    else "이 Python 에는 langgraph 가 설치돼 있지 않습니다.",
+                    "message": {
+                        "build_failed": "그래프를 불러오지 못했습니다.",
+                        "no_env": "이 Python 에는 langgraph 가 설치돼 있지 않습니다.",
+                        "read_only": "이 폴더에 지도를 저장할 수 없습니다.",
+                    }[kind],
                     "traceback": "\n".join(tail[-40:]),
                 }
             self.save()
@@ -947,7 +973,7 @@ class App:
 
     def sync(self, path: str, python: str | None = None, build: bool = False) -> dict:
         if not _uv():
-            return {"error": "uv 가 설치돼 있지 않습니다."}
+            return {"error": "환경 설치에는 uv 가 필요합니다. https://docs.astral.sh/uv/ 의 한 줄로 설치하고 앱을 다시 실행하세요. 이미 만든 환경이 있으면 그 폴더를 선택해도 됩니다."}
         if python is not None and not re.fullmatch(r"[\w.+-]{1,32}", python):
             return {"error": f"Python 버전이 올바르지 않습니다: {python}"}
         with self.lock:
@@ -990,26 +1016,30 @@ class App:
             e.pop("error", None)
             if job.code != 0:
                 choice = e.get("py_choice") or {}
-                py = choice.get("version")
-                e["env_issue"] = {
-                    "kind": "sync_failed",
-                    "at": time.time(),
-                    "python": py,
-                    "alts": choice.get("alts") or [v for v in pyver.ORDER[:3] if v != py][:2],
-                    "minutes": round(job.seconds / 60, 1),
-                    "manifest": (install_plan(Path(job.path)) or ("설치 파일",))[0],
-                    **envfail.classify(job.log, job.timed_out, _needs_build(job.log)),
-                    "log": "\n".join([ln for ln in job.log if ln.strip()][-80:]),
-                }
-                need = e["env_issue"].get("requires")
-                if need:  # Python versions the project / package allows, best wheel coverage first
-                    ok = [v for v in pyver.ORDER if v != py and pyver.allows(need, v)]
-                    e["env_issue"]["alts"] = ok[:2]
+                e["env_issue"] = self._env_failed(job, choice.get("version"), choice.get("alts") or [])
             else:
                 e.pop("env_issue", None)
             self.save()
             first = e.get("source") == "remote" and not e.get("remote")  # a fresh clone
         threading.Timer(0.2, self.refresh if first else self.build, args=(job.path,)).start()
+
+    def _env_failed(self, job: Job, py: str | None, alts: list[str]) -> dict:
+        """Why uv could not make the project's environment, for the bell and its dialog."""
+        issue = {
+            "kind": "sync_failed",
+            "at": time.time(),
+            "python": py,
+            "alts": alts or [v for v in pyver.ORDER[:3] if v != py][:2],
+            "minutes": round(job.seconds / 60, 1),
+            "manifest": (install_plan(Path(job.path)) or ("설치 파일",))[0],
+            **envfail.classify(job.log, job.timed_out, _needs_build(job.log)),
+            "free_mb": shutil.disk_usage(self.home).free >> 20,
+            "log": "\n".join([ln for ln in job.log if ln.strip()][-80:]),
+        }
+        need = issue.get("requires")
+        if need:  # Python versions the project / package allows, best wheel coverage first
+            issue["alts"] = [v for v in pyver.ORDER if v != py and pyver.allows(need, v)][:2]
+        return issue
 
     # ---- open a repo by URL: ls-remote -> branch -> shallow clone -> check -> sync -> map
     def clone(self, url: str, branch: str) -> dict:
@@ -1047,7 +1077,7 @@ class App:
                 return {"ok": True, "path": path}
             dest.parent.mkdir(parents=True, exist_ok=True)
             shallow = ["--depth", "1", "--single-branch", "--no-tags"]
-            cmd = ["git", "clone", *shallow, "--branch", branch, "--progress", url, path]
+            cmd = [*gitsync.GIT, "clone", *shallow, "--branch", branch, "--progress", url, path]
             title = f"git clone --depth 1 --branch {branch} {url}"
             self.job = Job(
                 "clone", path, cmd, str(self.home), self._cloned, title=title, env=gitsync.ENV
@@ -1096,7 +1126,7 @@ class App:
         with self.lock:
             if self._busy():
                 return {"error": "다른 작업이 진행 중입니다."}
-            cmd = ["git", "clone", "--progress", "--branch", e["branch"], e["clone_url"], str(dest)]
+            cmd = [*gitsync.GIT, "clone", "--progress", "--branch", e["branch"], e["clone_url"], str(dest)]
             title = f"git clone --branch {e['branch']} {e['clone_url']}"
             done = lambda j: j.code == 0 and self.open(str(dest), "clone-local")  # noqa: E731
             self.job = Job(
@@ -1140,6 +1170,7 @@ class App:
             tracemod.forget(self.home, path)  # imported traces are this project's: they go too
             trash = [t for t in (_to_trash(self.home, p) for p in folders) if t]
             cleared = [str(t) for t in trash]
+            trash.append(own_env(Path(path)))  # the environment uv made for it
             if not own_clone:  # a slow (iCloud) folder must not hold the request
                 cleared += _with_timeout(lambda: _clear_map(Path(path)), 3, [])
         threading.Thread(target=_empty_trash, args=(trash,), daemon=True).start()
@@ -1677,9 +1708,10 @@ class App:
 
     # ---- Versions (map comments, phase 2): maps of past commits, built on demand and cached
     def _vmaps(self, path: str) -> Path:
-        """Past maps of this project, drawn by this app version (another builder's map would
-        make every diff noisy)."""
-        return tracemod.store_dir(self.home, path) / "maps" / re.sub(r"[^\w.+-]", "_", version())
+        """Past maps of this project, drawn by this app version and the way the current map is (another
+        builder's map, or one from the source text beside an imported one, would make every diff noisy)."""
+        way = "-static" if any(e["path"] == path and e.get("static") for e in self.recent) else ""
+        return tracemod.store_dir(self.home, path) / "maps" / (re.sub(r"[^\w.+-]", "_", version()) + way)
 
     def _reuse(self, top: str, sha: str, out: Path) -> Path | None:
         """Look for a cached map to reuse for ``sha``. When the commits between touch none of
@@ -1876,7 +1908,7 @@ class App:
                 now = time.time()
                 for e in list(self.recent):
                     info = self.info.get(e["path"])
-                    if not info or now - info["checked"] > 3:
+                    if not info or now - info.get("checked", 0) > 3:
                         self.check(e["path"])
                 if now - last_tick >= POLL_SECONDS:
                     last_tick = now
@@ -2699,7 +2731,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(git_connect(path, str(body.get("url") or "").strip()))
         elif route == "/api/git-init":
             r = gitsync.git(["-C", path, "init"], timeout=20)
-            self._json({"ok": True} if r.returncode == 0 else {"error": r.stderr.strip()})
+            self._json({"ok": True} if r.returncode == 0 else {"error": r.stderr.strip() if gitsync.has_git() else gitsync.classify(r.stderr)["message"]})  # noqa: E501
         elif route == "/api/https-remote":
             self._json(use_https(path))
         elif route == "/api/pull-local":
@@ -3041,7 +3073,11 @@ def main(argv: list[str]) -> int:
 
     app = App(home)
     stop = threading.Event()
-    server = Server(("127.0.0.1", args.port), _Handler)
+    try:
+        server = Server(("127.0.0.1", args.port), _Handler)
+    except OSError as e:
+        print(port_error(args.port, e), file=sys.stderr)
+        return 1
     port = server.server_address[1]
     restart: list = []
     attrs = {"app": app, "port": port, "stop": stop, "restart": restart}

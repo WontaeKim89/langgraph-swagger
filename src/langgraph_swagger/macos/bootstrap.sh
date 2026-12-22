@@ -37,6 +37,25 @@ find_uv() {
 	done
 }
 
+# the release's wheels by curl: no git (a Mac without Apple's command line tools has a /usr/bin/git that only
+# opens a dialog to install them), or github.com's git access is blocked
+from_wheel() {
+	[ -n "${TAG:-}" ] || return 1
+	W=$(mktemp -d) F="langgraph_swagger-${TAG#v}-py3-none-any.whl"
+	for f in "$F" $(curl -fsSL "$REPO/releases/expanded_assets/$TAG" | grep -o 'truststore-[^"/]*\.whl' | sort -u); do
+		curl -fsSL "$REPO/releases/download/$TAG/$f" -o "$W/$f" || { rm -rf "$W"; return 1; }
+	done
+	"$UV" tool install --quiet --force --no-index --find-links "$W" "$W/$F"; r=$?
+	rm -rf "$W"
+	return $r
+}
+
+install_lgs() {
+	GIT=$(command -v git)
+	if [ "$GIT" = /usr/bin/git ] && ! xcode-select -p >/dev/null 2>&1; then GIT=""; fi
+	{ [ -n "$GIT" ] && "$UV" tool install --quiet --force --upgrade "$SRC" >>"$LOG" 2>&1; } || from_wheel >>"$LOG" 2>&1
+}
+
 start() {
 	if pid_alive "$(cat "$STARTING" 2>/dev/null)"; then return; fi  # already starting
 	echo $$ >"$STARTING"
@@ -64,22 +83,21 @@ start() {
 	# and a daily upgrade from it would put back an older version than the app's update installed
 	# (only when it installs: a plain start makes no request)
 	if [ -z "${LGS_SOURCE:-}" ] && { [ ! -x "$BIN/lgs" ] || [ -z "$(find "$STAMP" -mtime -1 2>/dev/null)" ]; }; then
-		REPO=https://github.com/WontaeKim89/langgraph-swagger
+		REPO="${LGS_REPO:-https://github.com/WontaeKim89/langgraph-swagger}"
 		TAG=$(curl -fsSLI --max-time 15 -o /dev/null -w '%{url_effective}' "$REPO/releases/latest" 2>/dev/null | sed -n 's#.*/releases/tag/##p')
 		[ -n "$TAG" ] && SRC="git+$REPO@$TAG"
 	fi
 	if [ ! -x "$BIN/lgs" ]; then
 		notify "처음 실행: langgraph-swagger 를 설치하는 중입니다"
 		say "installing $SRC"
-		"$UV" tool install --quiet --force "$SRC" >>"$LOG" 2>&1 \
-			|| fail "langgraph-swagger 설치에 실패했습니다 (git 과 인터넷 연결이 필요합니다)."
+		install_lgs || fail "langgraph-swagger 설치에 실패했습니다. 인터넷 연결(github.com)을 확인한 뒤 앱을 다시 실행하세요."
 		touch "$STAMP"
 	elif [ -z "$(find "$STAMP" -mtime -1 2>/dev/null)" ]; then
 		say "daily upgrade"
 		# a failed `uv tool install --force` can remove the installed env: keep a copy to put back
 		ENV="$("$UV" tool dir)/langgraph-swagger" BAK="$SUPPORT/env-backup"
 		rm -rf "$BAK"; cp -Rp "$ENV" "$BAK" 2>/dev/null
-		if ! "$UV" tool install --quiet --force --upgrade "$SRC" >>"$LOG" 2>&1 || ! "$BIN/langgraph-swagger" --help >/dev/null 2>&1; then
+		if ! install_lgs || ! "$BIN/langgraph-swagger" --help >/dev/null 2>&1; then
 			say "upgrade failed; using the installed version"
 			if [ -d "$BAK" ]; then
 				rm -rf "$ENV" && mv "$BAK" "$ENV"

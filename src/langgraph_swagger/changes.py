@@ -24,6 +24,7 @@ from functools import lru_cache
 
 from langgraph_swagger import history, redact
 from langgraph_swagger import versions as v
+from langgraph_swagger.gitsync import has_git
 
 NOISE = re.compile(
     r"(^|/)(tests?|docs?)/|\.(md|rst|txt)$|(^|/)test_[^/]*\.py$|(^|/)[^/]*_test\.py$|(^|/)conftest\.py$|(^|/)(LICENSE|\.github/)"
@@ -1089,7 +1090,7 @@ def listing(app, path: str, n: int = LIST_N, f: dict | None = None, commits: boo
             "removed": ex["removed"] if ex else [], "rename": ex.get("rename", []) if ex else [], "chips": chips(ex) if ex else [],
             "current": r["sha"] == head, "reused": reused.get(r["sha"]), "by_file": bool(r.get("by_file")),
         })  # fmt: skip
-    return {"rows": out, "ref": ref, "head": head, "need": list(dict.fromkeys(need)), "build": app.vbuild.get(path), "pending": pending(path),
+    return {"rows": out, "no_git": not has_git(), "ref": ref, "head": head, "need": list(dict.fromkeys(need)), "build": app.vbuild.get(path), "pending": pending(path),
             "repo_url": f"https://github.com/{slug[0]}/{slug[1]}" if slug else None, **meta,
             "saved": (app.prefs.get("chg_filter") or {}).get(path)}  # fmt: skip
 

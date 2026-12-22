@@ -347,8 +347,8 @@ def is_llm(obj: Any, _depth: int = 0) -> bool:
     """Chat model, a runnable wrapping one, or a project object holding one."""
     if obj is None or isinstance(obj, (str, bytes, int, float, dict, list, tuple)):
         return False
-    if _isinst(obj, "BaseLanguageModel"):
-        return True
+    if _isinst(obj, "BaseLanguageModel") or type(obj).__name__ == "_ConfigurableModel":
+        return True  # the second: init_chat_model(configurable_fields=...), the model picked per run
     if _depth > 2:
         return False
     if _isinst(obj, "Runnable"):
@@ -371,6 +371,20 @@ def is_llm(obj: Any, _depth: int = 0) -> bool:
     return any(_isinst(v, "BaseLanguageModel") for v in list(attrs.values())[:50])
 
 
+def returns_model(fn: Any) -> bool:
+    """A factory of chat models: LangChain's ``init_chat_model``, or a function annotated to return one."""
+    if getattr(fn, "__name__", "") == "init_chat_model":
+        return True
+    ann = (getattr(fn, "__annotations__", None) or {}).get("return")
+    if isinstance(ann, str):  # from __future__ import annotations
+        name = ann.rpartition(".")[2]
+        ann = getattr(fn, "__globals__", {}).get(name)
+        if ann is None and name in ("BaseChatModel", "BaseLanguageModel"):  # imported under TYPE_CHECKING
+            return True
+    base = _t("BaseLanguageModel")
+    return inspect.isclass(ann) and base is not None and issubclass(ann, base)
+
+
 def llm_model_name(obj: Any) -> str | None:
     """Best-effort model identifier without calling anything."""
     seen = 0
@@ -378,6 +392,9 @@ def llm_model_name(obj: Any) -> str | None:
     while stack and seen < 20:
         cur = stack.pop()
         seen += 1
+        if type(cur).__name__ == "_ConfigurableModel":
+            name = (vars(cur).get("_default_config") or {}).get("model")
+            return name if isinstance(name, str) else "configurable model"
         if _isinst(cur, "BaseLanguageModel"):
             for attr in ("model_name", "model", "deployment_name", "azure_deployment"):
                 val = getattr(cur, attr, None)
@@ -1852,7 +1869,8 @@ class _Walker:
                     )
             if not followed:
                 self._callbacks(target, node, args, kwargs)
-                return [UNKNOWN]
+        if returns_model(target) and not any(isinstance(a, LLMRef) for a in out):
+            return [LLMRef(origin=target)]
         return out or [UNKNOWN]
 
     def _resource_event(self, module: str, op: str, node: Any, client: str = "") -> None:

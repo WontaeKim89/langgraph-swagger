@@ -10,7 +10,14 @@
 import Cocoa
 import WebKit
 
-let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()  // as bootstrap.sh sees it
+// After an update `open` starts this app with the old server's environment, and macOS garbles non-ASCII letters in it:
+// a HOME that is no folder is replaced by the account's own (bootstrap.sh, started from here, gets the same one).
+let home: String = {
+    if let h = ProcessInfo.processInfo.environment["HOME"], isDir(h) { return h }
+    let h = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+    setenv("HOME", h, 1)
+    return h
+}()
 let support = URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/langgraph-swagger")
 
 func log(_ msg: String) {

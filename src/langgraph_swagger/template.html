@@ -3642,6 +3642,10 @@ function renderState() {
   const ids = Object.keys(M.schemas);
   if (!S.schema || !M.schemas[S.schema]) S.schema = G[S.graph]?.state_schema || ids[0];
   const sc = M.schemas[S.schema];
+  if (!sc) {  // a library, an agent factory, a state class outside the project: there is a map but no fields to list
+    $("#v-state").innerHTML = `<div class="head"><div><h1>State</h1></div></div><div class="panel" style="flex:1"><div class="empty">${icon("state")}<div><b>이 지도에서 State 클래스를 찾지 못했습니다</b><br>그래프의 state 가 dict 이거나, 프로젝트 밖(라이브러리)에서 정의됐거나, 실행할 때 정해지는 경우입니다.</div></div></div>`;
+    return;
+  }
   const statusChip = (s) => !s ? `<span class="chip">not used by a graph</span>` : s === "ok" ? `<span class="chip ok">${icon("check")}read + written</span>`
     : s.startsWith("unused") ? `<span class="chip warn">${icon("warn")}${esc(s)}</span>` : s.startsWith("accessed") ? `<span class="chip bad">${icon("x")}${esc(s)}</span>` : `<span class="chip">${esc(s)}</span>`;
   // chips open the node; past 8, a "+N" chip expands the rest in place
@@ -4997,8 +5001,6 @@ function mapNotices() {
     text: `${[...new Set(un.map(x => x.n.name))].slice(0, 4).join(", ")}${new Set(un.map(x => x.n.name)).size > 4 ? " 외" : ""} — 노드 상세의 Not resolved 에서 볼 수 있습니다`,
     detail: un.map(x => `${displayName(x.g)} › ${x.n.name}: ${x.u.reason} ${x.u.what}${x.u.file ? ` (${x.u.file}${x.u.line ? ":" + x.u.line : ""})` : ""}`).join("\n"), detailLabel: "목록 보기",
     acts: [["첫 지점 보기", `map:node:${un[0].g.id}:${un[0].n.name}`]] });
-  const ix = typeof IXD !== "undefined" && IXD && IXD.coverage, yaml = ix ? (ix.skipped || []).filter(x => x.reason === "yaml-missing").length : 0;
-  if (yaml) xs.push({ id: id("yaml"), sec: "analysis", level: "info", at, stamp: yaml, title: `Infra: YAML ${yaml}개를 못 읽었습니다`, text: "PyYAML 이 없어 YAML 설정 파일은 건너뛰었습니다.", acts: [["Infra 보기", "map:go:infra"]] });
   if (typeof IND !== "undefined") {
     if (!IND) xs.push({ id: id("oldmap"), sec: "inspect", level: "info", at, stamp, title: "이전 버전 앱으로 만든 지도입니다", text: "다시 분석하면 보안약점·오픈소스·설정 점검 결과가 함께 표시됩니다.", acts: [["다시 분석", "rebuild", true]] });
     else {
