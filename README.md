@@ -67,13 +67,19 @@ The examples below are the demo travel agent in this repo. Most of the app's but
 
 ### Map
 
-The first screen. The graph top to bottom or left to right, with a legend that doubles as a filter (LLM, Decision, Tool, HTTP, HITL, Sub-agent). Click a node to see its input and output types, the state fields it reads and writes, every call with its model, bound tools and prompts, and the outgoing routes with the `if` conditions behind them. The line above the graph says which merged PR the map was drawn from. Zoom with the mouse wheel or a trackpad pinch, and fold the right panel to give the graph the full width.
+The first screen. The graph top to bottom or left to right, with a legend that doubles as a filter (LLM, Decision, Tool, HTTP, HITL, Sub-agent). Click a node to see which of the state fields it receives it really uses and on which line, its Output, every Call with its model, bound tools and prompts, and the outgoing routes with the `if` conditions behind them. The line above the graph says which merged PR the map was drawn from. Zoom with the mouse wheel or a trackpad pinch, and fold the right panel to give the graph the full width.
 
 - **Direction:** 자동 (auto) picks top-down for deep graphs and left-right for wide ones; 세로 / 가로 force one (`L` flips).
-- **Find a field** (`/`): type a state field, schema, node or tool. A field shows where it is declared and every place that writes it, reads it or branches on it, with the nodes marked on the map and a button to each code line.
+- **One search box** (`/`): state fields, schemas, nodes, tools, files (`⌘P`) and code (`⌘⇧F`; case, whole word, regex). A code result opens beside the list of all results.
+- **Node panel**: the values the node really uses come first, each with its code line and why it counts (a decision, an LLM, tool or HTTP input). The full received state opens as a list in place of the graph.
+- **Find a field**: a field shows where it is declared and every place that writes it, reads it or branches on it, with the nodes marked on the map and a button to each code line.
 - **Big view** (크게 보기, `F`): the flow over the whole window, node details in a drawer, `/` to jump to a node by name.
 - **Sub-agents** that a node invokes from code fold into one card; click to expand them in place or open one on the right.
 - **Many sub-agents, schemas or agents**: a row keeps what fits and folds the rest into **+N ▾**, a list with search, recent picks and module groups (`↑` `↓` `Enter` `Esc`, `/` to search). 120 sub-agents still draw in about a second.
+
+![The trip_planner node: 38 fields received, 15 really used, then Output and Call](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-node-panel.webp)
+
+![The search box: map items first, then code lines with their file, function and node](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-search.webp)
 
 ![The route field: its declaration, the four places that write it and the two branch conditions, with the nodes marked on the map](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-field-finder.webp)
 
@@ -83,7 +89,7 @@ The first screen. The graph top to bottom or left to right, with a legend that d
 
 ### Code
 
-The project's source, read only, as a sidebar view of the app (`⌘8`). A file tree with name search (`⌘P`), tabs, line numbers, Python highlighting and find in file (`⌘F`). Each node's function line carries a chip that opens the node on the Map, and every **코드** button in the map (and every `file:line` the chat cites) lands here at that line. Links look like `#tab=code&file=<path>&line=<n>`. Secret files (`.env`, key files, `*.tfvars`) are never opened and key values in other files are masked.
+The project's source, read only, as a sidebar view of the app (`⌘8`). A file tree with name search, tabs, line numbers, Python highlighting and find in file (`⌘F`); `⌘P` finds a file and `⌘⇧F` searches all the code. Each node's function line carries a chip that opens the node on the Map, and every **코드** button in the map (and every `file:line` the chat cites) lands here at that line. Links look like `#tab=code&file=<path>&line=<n>`. Secret files (`.env`, key files, `*.tfvars`) are never opened and key values in other files are masked.
 
 ![Code: graph.py with a node chip on each node's function line](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-code.webp)
 

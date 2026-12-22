@@ -46,9 +46,10 @@
   // the same file pane over the Flow, beside the node panel: a panel row shows its line without leaving the map.
   // It lives inside #v-map, so any full redraw of the map takes it away; the big Code view stays one button off
   const docked = () => !!$("#cdDock");
-  async function dock(file, line) {
-    const lp = $("#v-map .lp");
-    if (!lp || getComputedStyle($("#work")).display !== "grid") return open(file, line);  // stacked (narrow) layout: no room beside the panel
+  async function dock(file, line, keep) {
+    const lp = $("#v-map .lp"), stacked = lp && getComputedStyle($("#work")).display !== "grid";
+    if (!lp || (stacked && !keep)) return open(file, line);  // stacked (narrow) layout: no room beside the panel
+    if (stacked) lp.scrollIntoView({ block: "start" });  // a search result: the code above, its list below
     if (!docked()) {
       lp.insertAdjacentHTML("beforeend", `<section class="cd-main cd-dock" id="cdDock" aria-label="코드"><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane"></div><div id="cdFindBox"></div></section>`);
       K.rendered = null;
@@ -81,17 +82,28 @@
     if (!K.cache[file]?.lines) { const d = await get("file", { file }); if (!K.cache[file]?.lines) K.cache[file] = d; }
     return K.cache[file].lines || null;
   }
-  async function quick() {
-    if (S.tab !== "code") await open();
-    const q = $("#cdQ"); q?.focus(); q?.select();
+  // ---------------------------------------------------------------- for the one search box (template.html)
+  const PAGE = Math.random().toString(36).slice(2);  // the server drops this page's older search, not another window's
+  const search = (q, o, signal) => fetch("/api/code/search?" + new URLSearchParams({ path: PATH, page: PAGE, q, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ? 1 : 0])) }), { signal })
+    .then((r) => r.json()).catch((e) => (e.name === "AbortError" ? null : { error: "앱 서버에 연결하지 못했습니다" }));
+  // file names that match, best first; null while the list is read (then `later` runs)
+  function findFiles(raw, later) {
+    if (!K.files || Date.now() - K.filesAt > 15000) {
+      K.filesAt = Date.now();
+      get("files", {}).then((j) => { const first = !K.files; K.files = j.files || K.files || []; if (first && $("#results").classList.contains("open")) later(); });
+    }
+    const q = raw.toLowerCase().replace(/\s+/g, "");
+    return K.files && K.files.map((f) => [f, score(f, q)]).filter((x) => x[1] >= 0).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
   }
+  // names of the nodes whose function starts on one of these lines of the file (all of its nodes without lines)
+  const nodesIn = (file, at) => [...new Set((NODES[file] || []).filter((x) => !at || at.includes(x.line)).map((x) => x.n.name))];
 
   // ---------------------------------------------------------------- the view
   function view() {
     const p = proj(), remote = p && p.source === "remote" && p.remote;
     $("#v-code").innerHTML = `<div class="cd-wrap">
       <aside class="cd-side panel">
-        <label class="cd-q">${icon("search")}<input id="cdQ" autocorrect="off" autocapitalize="off" value="${esc(K.q)}" placeholder="파일 이름으로 찾기" spellcheck="false" autocomplete="off" aria-label="파일 찾기"><span class="kbd">${MODK}P</span></label>
+        <label class="cd-q">${icon("search")}<input id="cdQ" autocorrect="off" autocapitalize="off" value="${esc(K.q)}" placeholder="파일 이름으로 찾기" spellcheck="false" autocomplete="off" aria-label="파일 찾기"></label>
         <div class="cd-root" title="${esc(p?.code_root || "")}">${icon(remote ? "merge" : "file")}<b>${esc(p?.name || PROJECT)}</b>${remote ? `<span class="cd-where" title="지도용 체크아웃">origin/${esc(p.branch)} · <span class="mono">${esc(p.remote.short)}</span></span>` : `<span class="cd-where">내 작업 폴더</span>`}</div>
         <div class="cd-tree" id="cdTree"></div>
       </aside>
@@ -156,7 +168,7 @@
   function paneHTML(d) {
     const f = K.active;
     if (!f) return `<div class="empty cd-empty">${icon("code")}<b>파일을 선택하세요</b><p>왼쪽 트리에서 고르거나 이름으로 찾습니다. 지도 곳곳의 <span class="cd-pill">${icon("code")}코드</span> 버튼을 누르면 그 줄로 바로 옵니다.</p>
-      <div class="keys"><span><span class="kbd">${MODK}P</span>파일 찾기</span><span><span class="kbd">${MODK}F</span>파일 안에서 찾기</span><span><span class="kbd">Esc</span>이전 화면</span></div></div>`;
+      <div class="keys"><span><span class="kbd">${MODK}P</span>파일 찾기</span><span><span class="kbd">${IS_MAC ? "⌘⇧" : "Ctrl+Shift+"}F</span>전체 코드에서 찾기</span><span><span class="kbd">${MODK}F</span>파일 안에서 찾기</span><span><span class="kbd">Esc</span>이전 화면</span></div></div>`;
     if (!d || d.loading) return `<div class="empty cd-empty">${window.lgsLoading ? lgsLoading("여는 중") : "여는 중"}</div>`;
     if (d.error) return `<div class="empty cd-empty">${icon("lock")}<b>열 수 없습니다</b><p>${esc(d.error)}</p></div>`;
     if (d.too_big || d.binary) return `<div class="empty cd-empty">${icon("warn")}<b>${d.binary ? "바이너리 파일이라 표시하지 않습니다" : `파일이 너무 커서 표시하지 않습니다 (${(d.size / 1048576).toFixed(1)} MB, 1.5 MB 까지)`}</b><p><a class="btn" href="vscode://file${encodeURI(d.abs)}">${icon("ext")}VS Code에서 열기</a></p></div>`;
@@ -249,7 +261,7 @@
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.code === "Digit8" && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); open(); return; }
     if (S.tab !== "code" && !docked()) return;
-    if (mod && e.code === "KeyF" && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); openFind(); return; }
+    if (mod && e.code === "KeyF" && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); openFind(); return; }
     if (mod && e.code === "KeyG" && K.find) { e.preventDefault(); e.stopImmediatePropagation(); stepFind(e.shiftKey ? -1 : 1); return; }
     if (e.key === "Escape" && K.find && !document.activeElement?.closest?.("#cdQ")) { e.stopImmediatePropagation(); closeFind(); }
   }, true);
@@ -262,7 +274,8 @@
   const H = window.lgsHooks, nav0 = H.nav;
   H.views.code = view;
   H.nav = (row) => (nav0?.(row) || "") + row("code", "Code", "code", "", `${MODK}8`);
-  window.lgsCode = { open, quick, dock, undock, lines, docked, state: () => ({ file: K.active, line: K.line }) };
+  window.lgsCode = { open, quick: (area) => openSearch(area || "file"), search, findFiles, nodesIn, dock, undock, lines, docked, state: () => ({ file: K.active, line: K.line }) };
+  $("#q").placeholder = "필드, 노드, 파일, 코드 찾기  ( / )";
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tab") === "code") open(h.get("file") || null, h.get("line")); else renderNavList();
   addEventListener("hashchange", () => {  // a pasted #tab=code link on an open map (the map itself only reads its hash at load)

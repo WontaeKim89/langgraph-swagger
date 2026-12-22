@@ -84,12 +84,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .searchbox { position: relative; }
 .search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; width: clamp(150px, 26vw, 420px); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); color: var(--muted); }
 .search input { border: 0; background: none; outline: none; font: inherit; color: var(--ink); flex: 1; min-width: 0; }
-.results { position: absolute; top: 38px; right: 0; width: min(600px, calc(100vw - 32px)); max-height: min(470px, calc(100vh - 80px)); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); z-index: 30; padding: 6px; display: none; }
-.results.open { display: block; }
+.results { position: absolute; top: 38px; right: 0; width: min(600px, calc(100vw - 32px)); max-height: min(560px, calc(100vh - 80px)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--e3); z-index: 30; padding: 6px; display: none; flex-direction: column; }
+.results.open { display: flex; }
+#qlist { position: relative; min-height: 0; overflow: auto; }
 @media (max-width: 760px) { .results { position: fixed; top: 50px; left: 16px; right: 16px; width: auto; } }
-.results button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 9px; width: 100%; align-items: center; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: var(--r-sm); color: var(--ink); }
-.results button:hover { background: var(--surface-2); }
-.results button[aria-selected="true"] { background: var(--tint); }
+.results [data-hit] { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 9px; width: 100%; align-items: center; text-align: left; border: 0; background: none; padding: 7px 9px; border-radius: var(--r-sm); color: var(--ink); }
+.results [data-hit]:hover { background: var(--surface-2); }
+.results [data-hit][aria-selected="true"] { background: var(--tint); }
 .results .hn { font-weight: 650; font-size: 13px; overflow-wrap: anywhere; }
 .results .hm { grid-column: 2; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .results .ht { grid-column: 3; grid-row: 1 / 3; display: flex; gap: 4px; }
@@ -97,7 +98,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .results .hf { display: flex; gap: 14px; margin-top: 6px; padding: 8px 9px 3px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .results kbd { font: 600 11px var(--mono); border: 1px solid var(--line-2); border-radius: 4px; padding: 1px 5px; }
 .ftag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 650; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
-.ftag.w { background: var(--ok-bg); color: var(--ok); } .ftag.r { background: var(--tint); color: var(--accent-ink); }
+.ftag.w { background: var(--ok-bg); color: color-mix(in srgb, var(--ok) 85%, var(--ink)); } .ftag.r { background: var(--tint); color: var(--accent-ink); }
 .ftag.b { background: var(--k-agent-bg); color: var(--k-agent); } .ftag.warn { background: var(--warn-bg); color: var(--warn); }
 /* the field / schema panel */
 .fp { padding: 12px 14px 20px; outline: 0; container-type: inline-size; }
@@ -125,6 +126,25 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fxt { width: 100%; border-collapse: collapse; } .fxt :is(th, td) { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: left; font-size: 12px; } .fxt th { color: var(--muted); font-weight: 600; } .fxt td { overflow-wrap: anywhere; } .fxt td:last-child { white-space: nowrap; } .fxt .ftag + .ftag { margin-left: 4px; }
 .fxt .linkbtn, .ftable .linkbtn { font-size: 12px; text-align: left; } .fxt .linkbtn:hover, .ftable .linkbtn:hover { text-decoration: underline; }
 @container (max-width: 330px) { .frow:not(.fdef) .fbt { grid-column: 1; grid-row: auto; margin-top: 3px; } }
+.qtabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 2px 2px 7px; border-bottom: 1px solid var(--line); }
+.qtabs[hidden] { display: none; }
+.qtabs button { display: inline-flex; gap: 5px; align-items: center; padding: 6px 10px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 650 12.5px/1.2 var(--body); cursor: pointer; }
+.qtabs button:hover { background: var(--surface-2); }
+.qtabs button[aria-pressed="true"] { background: var(--tint); color: var(--accent-ink); }
+.qopt { margin-left: auto; display: flex; gap: 2px; } .qopt button { padding: 6px 8px; font: 650 12px/1.2 var(--mono); }
+.qopt button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.results .all { font-weight: 650; font-size: 12.5px; color: var(--accent-ink); }
+.cline { font: 12.5px/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.results .cline mark, .cline mark { background: var(--warn-bg); color: inherit; text-decoration: none; border-radius: 3px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent); }
+.results [data-stale] { opacity: .55; }
+/* code results kept in the right panel (openRes) */
+.resl { padding: 8px 10px 20px; }
+.resf { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 8px 6px 4px; background: var(--surface); font: 650 12.5px var(--mono); overflow: hidden; white-space: nowrap; } .resf svg.i { width: 14px; height: 14px; color: var(--muted); flex: none; } .resf .muted { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.resr { display: grid; grid-template-columns: 5ch minmax(0, 1fr) auto; gap: 9px; align-items: center; width: 100%; padding: 5px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.resr > .num { font: 12px var(--mono); color: var(--muted); text-align: right; }
+.resr:hover { background: var(--surface-2); } .resr[aria-current="true"] { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
+.resr:focus-visible, .qtabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.resn { margin: 0 0 4px; padding: 0 8px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .results .grp { font-size: 11px; font-weight: 700; color: var(--muted); padding: 8px 9px 4px; }
 .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-md); color: var(--muted); }
 .icon-btn:hover { color: var(--ink); background: var(--surface-2); }
@@ -983,6 +1003,38 @@ button.eno { cursor: pointer; }
 .erow.cmt .ecx { font: 650 11.5px/1.85 var(--body); color: var(--muted); }
 .erow.cmt:not(:first-child) { margin-top: 3px; }
 .erow.mut { background: var(--warn-bg); }
+.edio { display: grid; gap: 8px; }
+.edio > * { min-width: 0; }
+.esub { font-weight: 500; }
+.etg { flex: none; display: flex; gap: 4px; margin-left: auto; padding: 0 8px; align-self: center; }
+.etg + .elin { margin-left: 0; padding-left: 0; }
+.etg .ftag { padding: 0 6px; font: 650 11px/17px var(--body); border-radius: 5px; }
+.erow.ureal .ef { min-width: 0; margin-right: 1ch; }
+/* 받는 state: the one obvious way to the full list */
+.recv { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 7px 12px; border: 1px solid var(--accent); border-radius: var(--r-md); background: var(--tint); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.recv > span { flex: 1; min-width: 0; } .recv b { font-size: 13.5px; }
+.recv small { display: block; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recv i { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 12.5px; font-weight: 650; color: var(--accent-ink); white-space: nowrap; }
+.recv i svg.i { width: 14px; height: 14px; }
+.recv:hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+.recv[aria-expanded="true"], .recv[aria-expanded="true"] :is(small, i) { background: var(--accent); color: var(--on-accent); }
+.recv:focus-visible, .efold > summary:focus-visible, .nmo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.efold > summary:focus-visible { outline-offset: -2px; }
+.efold > summary { display: flex; align-items: center; gap: 8px; padding: 6px 10px; margin-top: 4px; border-top: 1px solid var(--line); background: var(--surface); font: 12px/1.5 var(--body); cursor: pointer; list-style: none; }
+.efold > summary::-webkit-details-marker { display: none; }
+.efold > summary:hover { background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.efold > summary b { font-weight: 650; white-space: nowrap; } .efold > summary svg.i { width: 13px; height: 13px; color: var(--muted); transition: transform var(--t-fast) var(--ease); }
+.efold[open] > summary svg.i { transform: rotate(90deg); } .efold[open] > summary .npv { visibility: hidden; }
+.editor > .efold:last-child:not([open]) { margin-bottom: -5px; } .editor > .efold:last-child > summary { border-radius: 0 0 var(--r-md) var(--r-md); }
+.nmo { font-size: 12px; color: var(--muted); cursor: help; border-radius: 4px; }
+/* the list over the Flow (openRecv) */
+.work > .lp { position: relative; }
+.stdock { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: var(--surface); border-radius: inherit; }
+body.big.big-drawer .stdock { right: 456px; }
+.stbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; font-size: 12.5px; color: var(--muted); } .stbar b.mono { color: var(--ink); }
+.stbar .seg { flex-wrap: wrap; height: auto; }
+.sttags { display: flex; flex-wrap: wrap; gap: 4px; }
+.stnote { display: flex; gap: 7px; margin: 12px 14px 18px; font-size: 12px; line-height: 1.6; color: var(--muted); } .stnote svg.i { width: 14px; height: 14px; flex: none; margin-top: 3px; }
 .erow .kc { height: 17px; margin-right: 7px; vertical-align: 1px; }
 .ef { display: inline-block; min-width: 14ch; font-weight: 650; }
 .ef-w { min-width: 16ch; }
@@ -1301,8 +1353,8 @@ td .mono { word-break: break-all; }
     <div class="top-title" id="topTitle"></div>
 <div class="top-actions">
       <div class="searchbox">
-        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" autocorrect="off" autocapitalize="off" placeholder="필드, 스키마, 노드, tool 찾기  ( / )" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" aria-label="필드, 스키마, 노드, tool 찾기"></label>
-        <div class="results" id="results" role="listbox" aria-label="찾기 결과"></div>
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><input id="q" autocorrect="off" autocapitalize="off" placeholder="필드, 노드, tool 찾기  ( / )" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="qlist" aria-autocomplete="list" aria-label="찾기"></label>
+        <div class="results" id="results"><div class="qtabs" id="qtabs" role="group" aria-label="찾을 영역" hidden></div><div id="qlist" role="listbox" aria-label="찾기 결과"></div></div>
       </div>
       <span class="meta-pill" id="metaPill"></span>
       <button class="btn" id="rebuildBtn" hidden title="Re-run the analysis on the current code"><svg class="i"><use href="#i-route"/></svg><span class="lbl">Re-analyze</span></button>
@@ -1483,7 +1535,7 @@ addEventListener("mouseup", (e) => { if (e.button === 3) { e.preventDefault(); b
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-back]")) { back(); return; }
   const cb = e.target.closest("[data-code]"); if (cb) { parent.postMessage({ lgs: "code", file: cb.dataset.code, line: cb.dataset.line }, location.origin); return; }
-  const fd = e.target.closest("[data-find]"); if (fd) { showFind(fd.dataset.find, !!fd.closest(".fp")); return; }
+  const fd = e.target.closest("[data-find]"); if (fd) { showFind(fd.dataset.find, !!fd.closest(".fp, .stdock")); return; }
   const fn = e.target.closest("[data-fnode]"); if (fn) { showNode(...JSON.parse(fn.dataset.fnode)); return; }
   const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast(`Copied ${c.dataset.copy}`); }
   const j = e.target.closest("[data-goto]"); if (j) { go(JSON.parse(j.dataset.goto)); return; }
@@ -1753,7 +1805,11 @@ document.addEventListener("click", (e) => { if (!e.target.closest("#setPop, [dat
 document.addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
   const mod = e.metaKey || e.ctrlKey;
-  if (IN_APP && mod && e.code === "KeyP") { e.preventDefault(); parent.postMessage({ lgs: "quick" }, location.origin); return; }
+  if (IN_APP && mod && (e.code === "KeyP" ? !e.shiftKey : e.code === "KeyF" && e.shiftKey) && !e.altKey) {  // a past version's frame asks the app, whose main map has the files
+    e.preventDefault(); const area = e.code === "KeyP" ? "file" : "code";
+    if (hasCode()) openSearch(area); else parent.postMessage({ lgs: "quick", area }, location.origin);
+    return;
+  }
   if (IN_APP && mod && e.code === "KeyK" && parent.lgsChat) { e.preventDefault(); parent.lgsChat.toggle(); return; }
   if (IN_APP && mod && e.shiftKey && e.code === "KeyA" && parent.lgsChat?.nextAccount?.()) { e.preventDefault(); return; }
   if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
@@ -1764,7 +1820,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "ArrowLeft") rpPrev(); else if (e.shiftKey) rpOver(); else rpNext();
     return;
   }
-  if (e.key === "/" && !typing) { e.preventDefault(); if ($("#gPop").classList.contains("on")) $("#gQ").focus(); else if (isBig()) bigFind(); else { $("#q").focus(); $("#q").select(); } return; }
+  if (e.key === "/" && !typing) { e.preventDefault(); if ($("#gPop").classList.contains("on")) $("#gQ").focus(); else if (isBig()) bigFind(); else openSearch("all"); return; }
   if (e.code === "KeyF" && !typing && !mod && !e.altKey && !e.shiftKey && S.tab === "map") { e.preventDefault(); setBig(!isBig()); return; }
   if (e.code === "KeyL" && !typing && !mod && !e.altKey && !e.shiftKey && S.tab === "map" && FLOW.dir) { e.preventDefault(); setDir(S.graph, FLOW.dir === "LR" ? "TB" : "LR"); return; }
   if (mod && e.key === "[" && !typing) { e.preventDefault(); back(); return; }
@@ -1780,6 +1836,8 @@ document.addEventListener("keydown", e => {
     if (IN_APP && parent.lgsChat?.esc()) return;  // chat open (or AI marks shown): Esc is the chat's
     if (S.mopen) { S.mopen = null; render(); return; }
     if (S.tab === "map" && window.lgsCode?.undock?.()) return;  // code beside the panel
+    if (S.tab === "map" && S.res) { closeRes(); return; }
+    if (S.tab === "map" && closeRecv(true)) return;  // the received state over the graph
     if (S.tab === "map" && S.find && !RP) { closeFind(); return; }
     // the right panel closes from the inside out: drawer → sub-graph → selection, then the previous screen
     if (RP && S.tab === "map") { if (isBig()) setBig(false); return; }
@@ -2092,7 +2150,7 @@ function openSub(gid, node = null) {
   const same = S.sub === gid;
   // a sub-agent opened while a field is marked keeps the field's panel only if the field is used in it
   if (node || (S.find && !finder().by.get(S.find).sites.some(s => s.g.id === gid))) dropFind();
-  S.sub = gid; S.subNode = node; S.node = null;
+  S.sub = gid; S.subNode = node; S.node = null; S.res = null;
   mapHash(); markSelected(FLOW);
   if (same) { renderSubNode(); return; }
   renderRight();
@@ -2584,10 +2642,11 @@ function zoomAt(F, z, cx, cy) {
 function renderRight() {
   const rp = $("#rp"), work = $("#work");
   if (!rp || !work) return;
-  hideTip();
+  hideTip(); keepRecv();
   drawerState();
   $$("#v-map .gchips [data-sub]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.sub === S.sub)));
   fitMapChips();  // the opened one joins the chips that fit
+  if (S.res) { renderRes(rp, work); return; }
   if (window.lgsHooks?.right?.(rp, work)) return;  // a map comment thread (app only)
   const sub = S.sub && G[S.sub];
   work.classList.toggle("wide", !!sub);
@@ -2901,8 +2960,8 @@ function ioTipHtml(g, n, info) {
   const args = io.doc.args.filter(a => a.desc).slice(0, 3), ret = io.doc.returns;
   const isStatic = (n.events || []).some(e => e.extra?.static);
   return `<div class="th"><b>${esc(n.name)}</b>${n.func?.doc ? `<p>${esc(n.func.doc)}</p>` : ""}${parts ? `<div class="kcs">${parts}</div>` : ""}</div>
-    <div class="io"><div><h4>${icon("read")}입력 · 읽는 state <span class="num">${io.reads.length}</span></h4>${ioRows(io.reads, 5)}</div>
-      <div><h4>${icon("write")}출력 · 쓰는 state <span class="num">${io.writes.length}</span></h4>${ioRows(io.writes, 5)}</div></div>
+    <div class="io"><div><h4>${icon("read")}받는 state <span class="num">${io.reads.length}</span></h4>${ioRows(io.reads, 5)}</div>
+      <div><h4>${icon("write")}Output <span class="num">${io.writes.length}</span></h4>${ioRows(io.writes, 5)}</div></div>
     ${io.sig ? `<div class="so"><h4>함수 시그니처</h4><code class="sig">${esc(sigText(n.func))}</code>
       ${args.length || ret ? `<div class="dargs">${args.map(a => `<div><b>${esc(a.name)}</b> ${esc(a.desc)}</div>`).join("")}${ret ? `<div><b>Returns</b> ${esc(ret)}</div>` : ""}</div>` : ""}</div>` : ""}
     ${io.outputs.slice(0, 2).map(o => `<div class="so"><h4>LLM 구조화 출력 · ${esc(o.name)}</h4><pre>${esc(schemaPre(o.fields))}</pre></div>`).join("")}
@@ -3221,9 +3280,10 @@ const firstSentence = (t) => (t.trim().split(/(?<=[.!?。])\s/)[0] || "").slice(
 
 function nodeTrail(g, n, out) {
   const nb = (t, tip) => t.startsWith("__") ? `<span class="nb end">${nodeName(t)}</span>` : `<button class="nb" data-pick="${esc(t)}" data-tip="${esc(tip)}">${esc(t)}</button>`;
-  const cut = (list) => list.slice(0, 4).join("") + (list.length > 4 ? `<span class="nb end" data-tip="${esc(list.length - 4)}개 더">+${list.length - 4}</span>` : "");
-  const prev = [...new Map(g.edges.filter(e => e.target === n.name).map(e => [e.source, e])).values()].map(e => nb(e.source, `${nodeName(e.source)} → ${n.name}\n${condText(e)}`));
-  const next = out.map(e => nb(e.target, `${n.name} → ${nodeName(e.target)}\n${condText(e)}`));
+  // one neighbour a side; the rest are in 들어오는 경로 / 다음 경로 below
+  const cut = (list) => !list.length ? "" : list[0][1] + (list.length > 1 ? `<span class="nmo num" tabindex="0" data-tip="${esc(list.slice(1).map(x => x[0]).join("\n"))}">+${list.length - 1}</span>` : "");
+  const prev = [...new Map(g.edges.filter(e => e.target === n.name).map(e => [e.source, e])).values()].map(e => [nodeName(e.source), nb(e.source, `${nodeName(e.source)} → ${n.name}\n${condText(e)}`)]);
+  const next = [...new Map(out.map(e => [e.target, e])).values()].map(e => [nodeName(e.target), nb(e.target, `${n.name} → ${nodeName(e.target)}\n${condText(e)}`)]);
   return `<div class="ntrail">${cut(prev) || `<span class="nb end">—</span>`}${icon("arrow")}<span class="nb me">${esc(n.name)}</span>${icon("arrow")}${cut(next) || `<span class="nb end">—</span>`}</div>`;
 }
 function nodeFlags(g, n, out) {
@@ -3231,10 +3291,10 @@ function nodeFlags(g, n, out) {
   const add = (cls, ic, text, tip) => F.push(`<span class="nflag ${cls}" tabindex="0" data-tip="${esc(tip)}">${icon(ic)}${esc(text)}</span>`);
   if (of("interrupt").length) add("hitl", "hitl", "사람 응답 대기", "interrupt()로 실행을 멈추고 사람의 답을 기다립니다");
   if (n.mutations?.length) add("warn", "warn", `state 직접 수정 ${n.mutations.length}`, `${n.mutations.join(", ")}\n반환하지 않고 state를 직접 바꿉니다. reducer와 체크포인트를 거치지 않습니다`);
-  if (n.writes_partial) add("warn", "warn", "일부 반환 미해석", "반환 경로 일부를 해석하지 못해 씀 목록이 빠졌을 수 있습니다");
+  if (n.writes_partial) add("warn", "warn", "일부 반환 미해석", "반환 경로 일부를 해석하지 못해 Output 목록에서 빠진 값이 있을 수 있습니다");
   if (n.unresolved?.length) add("warn", "warn", `해석 못 한 지점 ${n.unresolved.length}`, n.unresolved.map(u => `${u.what}: ${u.reason}`).join("\n"));
   const dead = out.filter(e => e.unreachable_by_code);
-  if (dead.length) add("warn", "warn", `도달 불가 경로 ${dead.length}`, dead.map(e => `→ ${nodeName(e.target)}: 이 키를 돌려주는 return이 없습니다`).join("\n"));
+  if (dead.length) add("warn", "warn", `도달 불가 경로 ${dead.length}`, dead.map(e => `→ ${nodeName(e.target)}: 이 키를 반환하는 return이 없습니다`).join("\n"));
   const cond = out.filter(e => e.kind === "conditional");
   if (cond.length > 1) add("rt", "route", `분기 ${cond.length}갈래`, `${cond[0].branch?.name || "branch"}\n→ ${cond.map(e => nodeName(e.target)).join(", ")}`);
   if (of("command").length || n.gotos?.length) add("hitl", "route", "Command로 이동", `반환값 Command(goto=…)로 다음 노드를 정합니다${n.gotos?.length ? `\n→ ${n.gotos.join(", ")}` : ""}`);
@@ -3247,26 +3307,38 @@ function nodeFlags(g, n, out) {
   if (ag.length || of("dispatch").length) add("sub", "sub", ag.length ? `sub-agent ${ag.length}개 실행` : "sub-agent 실행", ag.map(t => displayName(G[t])).join(", ") || "등록부에서 골라 실행합니다");
   if (of("send").length) add("rt", "route", "병렬 실행(Send)", "Send로 여러 입력을 동시에 보냅니다");
   if (ev.some(e => e.extra?.stream)) add("llm", "llm", "스트리밍", "LLM 응답을 스트리밍으로 받습니다");
-  const deadW = n.writes.filter(f => SCHEMA_OF(g)?.fields.some(x => x.name === f) && !fieldPeers(g, n, f, "readers").length);
-  if (deadW.length) add("warn", "warn", `읽는 노드 없는 씀 ${deadW.length}`, `${deadW.join(", ")}\n이 값을 읽는 노드가 없습니다. 그래프 밖(API 응답 등)에서 쓴다면 괜찮습니다`);
+  const deadW = n.writes.filter(f => SCHEMA_OF(g)?.fields.some(x => x.name === f) && !n.reads.includes(f) && !fieldPeers(g, n, f, "readers").length);
+  if (deadW.length) add("warn", "warn", `읽는 노드 없는 Output ${deadW.length}`, `${deadW.join(", ")}\n이 값을 읽는 노드가 없습니다. 그래프 밖(API 응답 등)에서 쓴다면 괜찮습니다`);
   const rf = nodeFindings(g, n);
   if (rf.length) add("warn", "audit", `품질 지적 ${rf.length}`, rf.map(it => `${it.title}: ${it.why}`).join("\n"));
   const rw = n.writes.filter(f => n.reads.includes(f));
-  if (rw.length) add("info", "redo", `읽고 다시 씀 ${rw.length}`, `${rw.join(", ")}\n들어온 값을 이 노드가 덮어씁니다`);
+  if (rw.length) add("info", "redo", `읽고 바꿈 ${rw.length}`, `${rw.join(", ")}\n들어온 값을 이 노드가 덮어씁니다`);
   return F.join("");
 }
-// reads -> calls -> returns, written like the code it came from
+// {field: [[file, line, kind, function, code]]}: where a received value decides something or goes into a call (uses.py).
+// Its own function's lines first. A sub-graph node: its inner nodes' uses. null: a map drawn before v1.42 has none.
+function usesOf(g, n) {
+  if (n.uses) return n.uses;
+  if (!n.io_via_subgraph) return n.reads.length ? null : {};
+  const out = {};
+  (G[n.subgraph]?.nodes || []).forEach(x => Object.entries(usesOf(G[n.subgraph], x) || {}).forEach(([f, l]) => n.reads.includes(f) && (out[f] ||= []).push(...l.map(u => [u[0], u[1], u[2], u[3] || x.name, u[4]]))));
+  return out;
+}
+const useTag = (l) => [...new Set(l.map(u => u[2]))].map(k => k === "if" ? `<span class="ftag b">판단</span>` : `<span class="ftag r">${esc(KIND[k]?.[0] || k)} 입력</span>`).join("");
+const outputsOf = (n) => [...new Set([...n.writes, ...(n.mutations || [])])];  // a field both returned and edited in place is one field
+const RECV_MAX = 6, USE_MAX = 6, OUT_MAX = 12;
+// received -> really used -> output -> calls, written like the code it came from
 function ioEditor(g, n) {
   // [file, line]; a static-mode map records the line only (the node's own file). The node's own body first, then its helpers
   const own = (s) => s[0] !== n.func?.file ? 2 : s[1] < n.func.line ? 1 : 0;
-  const at = (list) => (list || []).map(s => Array.isArray(s) ? s : [n.func?.file || "", s]).filter(s => s[0] && s[1]).sort((a, b) => own(a) - own(b));
+  const at = (list) => [...new Map((list || []).map(s => Array.isArray(s) ? s : [n.func?.file || "", s]).filter(s => s[0] && s[1]).map(s => [s.join(":"), s])).values()].sort((a, b) => own(a) - own(b));
   let gut = 3;
-  const L = (cls, html, sites = [], lin = "") => {
+  const L = (cls, html, sites = [], lin = "", codes = null) => {
     const s = sites[0], many = IN_APP && sites.length > 1 ? `1/${sites.length}` : "";
     if (s) gut = Math.max(gut, String(Math.max(...sites.map(x => x[1]))).length + many.length);
     const num = s ? `${many && `<small>${many}</small>`}<span>${s[1]}</span>` : "";
-    return `<div class="erow ${cls}${s && IN_APP ? " jump" : ""}">${s && IN_APP
-      ? `<button class="eno" data-sites="${esc(JSON.stringify(sites))}" aria-label="코드 보기 ${esc(s.join(":"))}">${icon("code")}${num}</button>` : `<span class="eno">${num}</span>`}<span class="ecx">${html}</span>${lin}</div>`;
+    return `<div class="erow ${cls}${s && IN_APP ? " jump" : ""}"${codes && many ? ` data-codes="${esc(JSON.stringify(codes))}"` : ""}>${s && IN_APP
+      ? `<button class="eno" data-sites="${esc(JSON.stringify(sites))}" aria-label="코드 보기 ${esc(s.join(":"))}">${icon("code")}${num}</button>` : `<span class="eno"${sites.length > 1 ? ` title="${esc(sites.map(x => x.join(":")).join("\n"))}"` : ""}>${num}</span>`}<span class="ecx">${html}</span>${lin}</div>`;
   };
   // lineage at the line's end: who wrote what this node reads, who reads what it writes
   const peers = (list, arrow, none, warn) => { const nm = list.slice(0, 2).map((p, i) => p.pick ? `<button class="elk p${i + 1}" data-pick="${esc(p.pick)}">${esc(p.txt)}</button>` : `<span class="ep p${i + 1}">${esc(p.txt)}</span>`);
@@ -3274,32 +3346,105 @@ function ioEditor(g, n) {
     return `<span class="elin${!list.length && warn ? " warn" : ""}" data-all="${esc(list.map(p => p.txt).join("\n"))}"><span>${arrow}</span>${n ? nm.join("") + more : `<span>${none}</span>`}</span>`; };
   const known = (f) => SCHEMA_OF(g)?.fields.some(x => x.name === f);
   const linR = (f) => known(f) ? peers(fieldPeers(g, n, f, "writers"), "←", "입력값") : "";
-  const linW = (f) => known(f) ? peers(fieldPeers(g, n, f, "readers"), "→", "읽는 노드 없음", true) : "";
+  const linW = (f) => known(f) ? peers(fieldPeers(g, n, f, "readers"), "→", n.reads.includes(f) ? "이 노드만 읽음" : "읽는 노드 없음", !n.reads.includes(f)) : "";
   const ty = (f) => { const t = fieldInfo(g, f).type; return t ? `<span class="ety">: ${esc(t)}</span>` : `<span class="ety none">: 타입 없음</span>`; };
+  const tags = (t) => t ? `<span class="etg">${t}</span>` : "";
   // a field line: name, type (or note) and tail are separate boxes, so CSS picks what is cut first
   const F = (pre, cls, f, note, tail = "") => `<span class="enm">${pre}<span class="ef ${cls}">${esc(f)}</span></span>${note}${tail ? `<span class="ecm">${tail}</span>` : ""}`;
-  const ev = (n.events || []).filter(e => e.kind !== "resource");
-  const rows = [L("cmt", `# 받음 · state 에서 읽는 값 ${n.reads.length}${n.io_via_subgraph ? " · 안쪽 노드 기준" : ""}`)];
-  if (!n.reads.length) rows.push(L("", `<span class="ety"># 없음${ev.some(e => e.kind === "interrupt") ? " · interrupt() 로 사람 응답을 받음" : ""}</span>`));
-  n.reads.forEach(f => rows.push(L("fld", F(`<span class="ekw">state</span>.`, "ef-r", f, ty(f)), at(n.read_sites?.[f]), linR(f))));
-  rows.push(L("cmt", `# 호출 ${ev.length}`));
-  if (!ev.length) rows.push(L("", `<span class="ety"># 모델·도구·HTTP 호출 없음</span>`));
-  ev.forEach(e => rows.push(L("call", `${kcOf(e.kind)}<span class="ecall">${esc(callLabel(e))}</span>${MODEL_KINDS.includes(e.kind) ? `<span class="ety">  # ${esc(modelShort(e))}</span>` : ""}`, at([[e.file, e.line]]))));
+  const box = (rows) => `<div class="editor">${rows.join("")}</div>`;
+  // past `max` rows: one fold row that names what is inside
+  const cap = (list, max, row, label) => { const rest = list.slice(max);
+    return list.slice(0, max).map(row).join("") + (rest.length ? `<details class="efold"><summary>${icon("chev")}<b>${label(rest)} <span class="num">${rest.length}</span></b><span class="npv">${esc(rest.map(x => x[0] || x).join(", "))}</span></summary>${rest.map(row).join("")}</details>` : ""); };
+  const ev = (n.events || []).filter(e => e.kind !== "resource"), U = usesOf(g, n), few = n.reads.length <= RECV_MAX, out = [];
+  if (few) {
+    const rows = [L("cmt", `# 받는 state ${n.reads.length}${n.io_via_subgraph ? " · 안쪽 노드 기준" : ""}`)];
+    if (!n.reads.length) rows.push(L("", `<span class="ety"># 없음${ev.some(e => e.kind === "interrupt") ? " · interrupt() 로 사람 응답을 받음" : ""}</span>`));
+    n.reads.forEach(f => rows.push(L("fld", F(`<span class="ekw">state</span>.`, "ef-r", f, ty(f)), at(n.read_sites?.[f]), tags(U?.[f] ? useTag(U[f]) : "") + linR(f))));
+    out.push(box(rows));
+  } else {
+    const used = Object.entries(U || {}).sort(([, [a]], [, [b]]) => !!a[3] - !!b[3] || (a[3] ? 0 : a[1] - b[1]));
+    const lead = [...new Set([...used.map(x => x[0]), ...n.reads])].slice(0, 6), open = recvOpen(g, n);
+    out.push(`<button class="recv" data-recv aria-expanded="${open}"><span><b>받는 state <span class="num">${n.reads.length}</span></b><small>${esc(lead.join(", "))} …</small></span><i>${open ? "그래프로 돌아가기" : `${icon("back")}왼쪽에 펼쳐 보기`}</i></button>`);
+    if (U) out.push(box([L("cmt", `# 실제로 쓰는 값 ${used.length} <span class="esub">· 받은 ${n.reads.length}개 중${n.io_via_subgraph ? " · 안쪽 노드 기준" : ""}</span>`),
+      used.length ? cap(used, USE_MAX, ([f, l]) => { const code = (u) => `${u[3] ? `${u[3]}() · ` : ""}${u[4]}`;
+        return L("fld ureal", `${F("", "ef-r", f, `<span class="ety ucode">${esc(code(l[0]))}</span>`)}`, l.map(u => [u[0], u[1]]), tags(useTag(l)), l.map(code)); },
+        (rest) => rest.every(([, l]) => l[0][3]) ? (n.io_via_subgraph ? "안쪽 노드에서 쓰는 값" : "도우미 함수에서 쓰는 값") : "실제로 쓰는 값 더 보기")
+        : L("", `<span class="ety"># 조건이나 LLM·tool 입력으로 쓰는 줄을 코드에서 확인하지 못했습니다</span>`)]));
+  }
+  // what the next route depends on, then new values, then received ones it changes
+  const next = new Set(g.edges.filter(e => e.source === n.name).flatMap(e => e.branch?.reads || [])), got = new Set(n.reads), wr = new Set(n.writes), mut = new Set(n.mutations || []);
+  const O = outputsOf(n), rank = (f) => (next.has(f) ? 0 : 2) + got.has(f);
+  const sorted = (l) => l.map((f, i) => [f, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const oTags = (f) => tags((next.has(f) ? `<span class="ftag b">다음 경로</span>` : "") + (mut.has(f) ? `<span class="ftag warn">직접 수정</span>` : got.has(f) ? `<span class="ftag">읽고 바꿈</span>` : `<span class="ftag w">새 값</span>`));
+  const oSites = (f) => at([...(n.write_sites?.[f] || []), ...(n.mutation_sites?.[f] || [])]);
   const isCmd = /Command/.test(n.func?.sig?.returns || "") || ev.some(e => e.kind === "command");
-  rows.push(L("cmt", `# 돌려줌 ${n.writes.length}${n.writes_partial ? " · 일부 미해석" : ""}`));
+  const rows = [L("cmt", `# Output ${O.length || "없음"}${n.writes_partial ? " · 일부 미해석" : ""}`)];
   const goto = (n.gotos || []).length === 1 ? `"${esc(n.gotos[0])}"` : `[${(n.gotos || []).map(t => `"${esc(t)}"`).join(", ")}]`;
+  const rest = () => "나머지", ret = sorted(n.writes);
   if (n.returns_state) {
-    rows.push(L("", `<span class="ekw">return</span> state  <span class="ety"># 고친 필드를 씀으로 봄</span>`));
-    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0state.", "ef-w", f, ty(f)), at(n.write_sites?.[f]), linW(f))));
-  } else if (!n.writes.length && !isCmd) rows.push(L("", `<span class="ekw">return</span> {}  <span class="ety"># 쓰는 state 없음</span>`));
+    rows.push(L("", `<span class="ekw">return</span> state  <span class="ety"># 고친 필드가 Output</span>`));
+    rows.push(cap(ret, OUT_MAX, f => L("fld", F("\u00a0\u00a0state.", "ef-w", f, ty(f)), oSites(f), oTags(f) + linW(f)), rest));
+  } else if (!n.writes.length && !isCmd) rows.push(L("", `<span class="ekw">return</span> {}  <span class="ety"># 반환하는 state 없음</span>`));
   else {
     rows.push(L("", isCmd ? `<span class="ekw">return</span> Command(goto=${goto}, update={` : `<span class="ekw">return</span> {`));
-    n.writes.forEach(f => rows.push(L("fld", F("\u00a0\u00a0", "ef-w", `"${f}"`, ty(f), ","), at(n.write_sites?.[f]), linW(f))));
+    rows.push(cap(ret, OUT_MAX, f => L("fld", F("\u00a0\u00a0", "ef-w", `"${f}"`, ty(f), ","), oSites(f), oTags(f) + linW(f)), rest));
     rows.push(L("", isCmd ? "})" : "}"));
   }
-  (n.mutations || []).forEach(f => rows.push(L("fld mut", F(`<span class="ekw">state</span>.`, "ef-m", f, `<span class="ety"> # 반환 없이 직접 수정</span>`), at(n.mutation_sites?.[f]))));
-  return `<div class="editor" style="--gut:${gut}">${rows.join("")}</div>`;
+  const inPlace = sorted(O.filter(f => !wr.has(f)));
+  if (inPlace.length) rows.push(cap(inPlace, Math.max(0, OUT_MAX - ret.length), f => L("fld mut", F(`<span class="ekw">state</span>.`, "ef-m", f, ty(f)), oSites(f), oTags(f) + linW(f)), rest));
+  out.push(box(rows));
+  // the same call written on several lines is one row
+  const calls = new Map();
+  ev.forEach(e => { const k = [e.kind, callLabel(e), modelShort(e)].join("|"); (calls.get(k) || calls.set(k, []).get(k)).push(e); });
+  out.push(box([L("cmt", `# Call ${ev.length}`), ...(ev.length ? [...calls.values()].map(l => { const [e] = l;
+    return L("call", `${kcOf(e.kind)}<span class="ecall">${esc(callLabel(e))}</span>${MODEL_KINDS.includes(e.kind) ? `<span class="ety">  # ${esc(modelShort(e))}</span>` : ""}`, at(l.map(x => [x.file, x.line])), l.length > 1 ? tags(`<span class="ftag num">${l.length}회</span>`) : ""); })
+    : [L("", `<span class="ety"># 모델·도구·HTTP Call 없음</span>`)])]));
+  return `<div class="edio" style="--gut:${gut}">${out.join("")}</div>`;
 }
+/* 받는 state: the whole list in the graph's place, beside the node panel. A field opens its panel on the right and the list
+   stays, so the next one is a click away; 그래프로 (or Esc) closes it. Any full redraw of the map takes it away. */
+const RCV = { key: "", f: "in" };
+const recvKey = (g, n) => `${g.id}|${n.name}`;
+const recvOpen = (g, n) => !!$("#stDock") && RCV.key === recvKey(g, n);
+function openRecv(g, n) {
+  window.lgsCode?.undock?.(); $("#stDock")?.remove();
+  Object.assign(RCV, { key: recvKey(g, n), g, n, f: "in" });
+  $("#v-map .lp").insertAdjacentHTML("beforeend", `<section class="stdock" id="stDock" aria-label="받는 state"></section>`);
+  drawRecv();
+  $("#stDock .seg button").focus({ preventScroll: true });
+  if (narrow.matches) $("#v-map .lp").scrollIntoView({ block: "start" });
+  renderRight();
+}
+function closeRecv(focus) {
+  if (!$("#stDock")) return false;
+  $("#stDock").remove(); RCV.key = "";
+  if (focus) { renderRight(); ($("[data-recv]") || $(".fp"))?.focus(); }
+  return true;
+}
+// the list is about one node: another node on the right closes it, a field opened from it does not
+function keepRecv() { if ($("#stDock") && !S.find && RCV.key !== (S.sub && S.subNode ? `${S.sub}|${S.subNode}` : `${S.graph}|${S.node}`)) closeRecv(); }
+function drawRecv() {
+  const { g, n } = RCV, sc = SCHEMA_OF(g), U = usesOf(g, n), O = new Set(outputsOf(n)), R = new Set(n.reads);
+  const all = [...n.reads.filter(f => !sc?.fields.some(x => x.name === f)).map(name => ({ name })), ...(sc?.fields || [])];
+  const FL = { in: ["받음", f => R.has(f)], use: ["실제로 쓰는 값", f => U?.[f]], out: ["Output", f => O.has(f)], all: ["전체", () => true] };
+  if (!U) delete FL.use;
+  const list = all.filter(f => FL[RCV.f][1](f.name)), id = (f) => `f:state|${f.name}|${f.type}`;
+  $("#stDock").innerHTML = `<div class="panel-h">${icon("state")}<h2>${esc(sc?.name || "State")}</h2><span class="chip">전체 state <b class="num">${sc?.fields.length || all.length}</b></span><div class="act"><button class="btn" data-recvx title="그래프로 돌아가기 (Esc)">${icon("graph")}그래프로</button></div></div>
+    <div class="stbar"><span><b class="mono">${esc(n.name)}</b> 기준</span><div class="seg" role="group" aria-label="필터">${Object.entries(FL).map(([k, [l, hit]]) => `<button data-rf="${k}" aria-pressed="${RCV.f === k}">${l} <span class="num muted">${all.filter(f => hit(f.name)).length}</span></button>`).join("")}</div></div>
+    <div class="scroll"><table class="ftable"><thead><tr><th>필드</th><th>타입</th><th>이 노드에서</th><th>읽는 노드</th></tr></thead><tbody>${list.map(f => `<tr>
+      <td>${finder().by.has(id(f)) ? `<button class="linkbtn mono" data-find="${esc(id(f))}" title="Output · 읽는 곳 · 코드 보기">${esc(f.name)}</button>` : `<span class="mono">${esc(f.name)}</span>`}</td><td class="mono muted">${esc(shortT(f.type) || "")}</td>
+      <td><span class="sttags">${R.has(f.name) ? `<span class="ftag r">받음</span>` : ""}${O.has(f.name) ? `<span class="ftag w">Output</span>` : ""}${U?.[f.name] ? useTag(U[f.name]) : R.has(f.name) && U ? `<span class="ftag">쓰임 확인 안 됨</span>` : ""}</span></td>
+      <td class="num">${new Set((f.readers || []).filter(w => w.split(" › ")[0] === g.id)).size}</td></tr>`).join("") || `<tr><td colspan="4"><div class="empty">해당하는 필드가 없습니다.</div></td></tr>`}</tbody></table>
+      ${U ? `<p class="stnote">${icon("info")}<span><b>쓰임 확인 안 됨</b>: 조건이나 LLM·tool 입력으로 쓰는 줄을 코드에서 찾지 못한 값입니다. 여러 함수를 거쳐 프롬프트에 들어가면 놓칠 수 있습니다. 값이 없을 때 실패하는지는 코드만으로 알 수 없습니다.</span></p>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-recvx]")) { closeRecv(true); return; }
+  const f = e.target.closest("[data-rf]");
+  if (f) { RCV.f = f.dataset.rf; drawRecv(); $(`[data-rf="${RCV.f}"]`).focus(); return; }
+  if (!e.target.closest("[data-recv]")) return;
+  const g = G[S.sub && S.subNode ? S.sub : S.graph], n = g.nodes.find(x => x.name === (S.sub && S.subNode || S.node));
+  if (recvOpen(g, n)) closeRecv(true); else openRecv(g, n);
+});
 /* rows -> code. Resting on a row (hover or focus) previews its line when the code is open beside the panel; a click or
    Enter opens it there, or moves an open one at once. More clicks on the same row walk through its other lines. */
 const JUMP = { row: null, t: 0, x: 0, y: 0 };
@@ -3310,6 +3455,7 @@ function jumpRow(row, open) {
   $$(".erow.at, .frow.at").forEach(r => { r.classList.remove("at"); if (r !== row) delete r.dataset.pin; });
   row.classList.add("at"); row.dataset.k = k; if (open) row.dataset.pin = 1;
   const [f, l] = sites[k];
+  if (row.dataset.codes) $(".ucode", row).textContent = JSON.parse(row.dataset.codes)[k];
   $("span", b).textContent = l; if (sites.length > 1) $("small", b).textContent = `${k + 1}/${sites.length}`;
   b.setAttribute("aria-label", `코드 보기 ${f}:${l}`);
   if (window.lgsCode?.dock) lgsCode.dock(f, l); else parent.postMessage({ lgs: "code", file: f, line: l }, location.origin);  // a past version's map has no Code view of its own
@@ -3319,7 +3465,7 @@ function restRow(row) {
   clearTimeout(JUMP.t); JUMP.row = row;
   if (row) JUMP.t = setTimeout(() => row.isConnected && jumpRow(row, false), 150);
 }
-const jumpOf = (e) => e.target.closest?.(".elk, .ep, [data-find], [data-fnode], [data-more]") ? null : e.target.closest?.(".erow.jump, .frow.jump") || null;
+const jumpOf = (e) => e.target.closest?.(".elk, .ep, [data-find], [data-fnode], [data-more], summary") ? null : e.target.closest?.(".erow.jump, .frow.jump") || null;
 // moves only: a panel redrawn or scrolled under a still mouse is not a visit
 document.addEventListener("pointermove", (e) => { if (e.pointerType !== "touch") restRow(jumpOf(e)); });
 document.documentElement.addEventListener("pointerleave", () => restRow(null));
@@ -3353,7 +3499,7 @@ const NFOLD = new Set();
 function foldRows(g, n, out) {
   const ev = (n.events || []).filter(e => e.kind !== "resource"), rows = [];
   const pv = (e) => MODEL_KINDS.includes(e.kind) ? `${KIND[e.kind][0]} ${modelShort(e)}` : `${KIND[e.kind]?.[0] || e.kind} ${callLabel(e)}`;
-  if (ev.length) rows.push(["calls", "llm", "모델·도구 호출", ev.length, ev.map(pv).join(" · "),
+  if (ev.length) rows.push(["calls", "llm", "모델·도구 Call", ev.length, ev.map(pv).join(" · "),
     ev.filter(e => MODEL_KINDS.includes(e.kind)).map(modelCard).join("") + ev.filter(e => !MODEL_KINDS.includes(e.kind)).map(eventRow).join("")]);
   if (out.length) {
     const branchFn = out.find(e => e.branch?.func)?.branch?.func;
@@ -3377,7 +3523,7 @@ function foldRows(g, n, out) {
   if (ext.length) rows.push(["ext", "http", "외부 의존", ext.length, ext.map(x => shortUrl(`${x.method} ${x.url}`)).join(", "),
     ext.map(x => `<div class="xrow"><span class="kc kc-http">${esc(x.method || "HTTP")}</span><span class="mono">${esc(shortUrl(x.url))}</span><span class="muted">${esc(x.how)}${x.via ? ` · ${esc(x.via)} 안` : ""}</span></div>`).join("")]);
   const agents = agentTargets(n);
-  if (agents.length) rows.push(["agents", "sub", "호출하는 sub-agent", agents.length, agents.map(t => displayName(G[t])).join(", "),
+  if (agents.length) rows.push(["agents", "sub", "Sub-agent Call", agents.length, agents.map(t => displayName(G[t])).join(", "),
     moreChips(agents, 8, (t) => `<button class="chip achip" data-sub="${esc(t)}" title="오른쪽에 열기"><i class="ag-dot" style="--ag:${agColor(t)}"></i>${esc(displayName(G[t]))}</button>`)]);
   if (n.prompts?.length) rows.push(["prompts", "prompt", "프롬프트", n.prompts.length, n.prompts.map(p => M.prompts?.[p] ? `${p} · ${M.prompts[p].chars.toLocaleString()}자` : p).join(", "),
     n.prompts.map(p => { const t = M.prompts?.[p], vars = t ? promptVars(t.text) : []; return `<div class="pbox"><div class="pbox-h">${icon("prompt")}<b class="mono">${esc(p)}</b>${t ? `<span class="muted num">${t.chars.toLocaleString()}자</span>${t.file ? loc(t.file, t.line) : ""}` : ""}</div>${t ? `<p class="pfirst">${esc(firstSentence(t.text))}</p><div class="pvars">${vars.length ? `변수 ${vars.map(v => `<code>{${esc(v)}}</code>`).join(" ")}` : "변수 없음 (고정 문장)"}</div><pre class="ptext fade">${esc(t.text.slice(0, 600))}</pre>` : `<div class="muted">프롬프트 원문을 찾지 못함 (실행 중에 만들어짐)</div>`}</div>`; }).join("")]);
@@ -3422,6 +3568,7 @@ addEventListener("scroll", () => { dtip.hidden = true; }, true);
 // a node's detail: in the right panel (main graph) or in the drawer over an opened sub-graph (inSub)
 function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), body = $("#detail"), inSub = false) {
   if (!head || !body) return;
+  keepRecv();
   if (S.find) { renderFind(head, body, inSub); return; }
   const n = g.nodes.find(x => x.name === name);
   if (!n && !inSub) { ctxPanel(g); return; }
@@ -3444,8 +3591,8 @@ function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), bo
   const out = g.edges.filter(e => e.source === n.name);
   const ev = (n.events || []).filter(e => e.kind !== "resource");
   // no docstring: say so, then the facts the map already has
-  const wrote = new Set([...n.writes, ...(n.mutations || [])]).size;  // a field both returned and edited in place is one field
-  const facts = [`읽음 ${n.reads.length}`, ev.length && `호출 ${[...new Set(ev.map(e => KIND[e.kind]?.[0] || e.kind))].join("·")}`, `씀 ${wrote}`, out.length > 1 && `다음 ${out.length}갈래`].filter(Boolean).join(" · ");
+  const wrote = outputsOf(n).length, U = usesOf(g, n);
+  const facts = [`받는 state ${n.reads.length}`, ev.length && `Call ${[...new Set(ev.map(e => KIND[e.kind]?.[0] || e.kind))].join("·")}`, `Output ${wrote}`, out.length > 1 && `다음 ${out.length}갈래`].filter(Boolean).join(" · ");
   const flags = nodeFlags(g, n, out);
   body.innerHTML = `<div class="detail nd">
     <div class="nsum">
@@ -3453,11 +3600,11 @@ function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), bo
       <div class="npur">${n.func?.doc ? `<p class="npurp">${esc(n.func.doc)}</p>` : `<p class="npurp none">설명(docstring) 없음 · ${esc(n.kind === "subgraph" && n.subgraph ? `sub-graph ${displayName(G[n.subgraph] || { name: n.subgraph })} 실행 · ` : "")}${esc(facts)}</p>`}
         ${n.func ? `<div class="nsrc">${icon("file")}<span class="mono">${esc(n.func.qualname.split(".").pop())}</span>${loc(n.func.file, n.func.line, true)}</div>` : ""}</div>
       ${flags ? `<div class="nblk"><span class="nlbl">${icon("warn")}특이사항</span><div class="nflags">${flags}</div></div>` : ""}
-      <div class="nblk"><span class="nlbl">${icon("code")}입출력 <span class="nsub">받음 ${n.reads.length} → 호출 ${ev.length} → 씀 ${wrote}</span></span>${ioEditor(g, n)}</div>
+      <div class="nblk"><span class="nlbl">${icon("code")}입출력 <span class="nsub">받는 state ${n.reads.length}${U && n.reads.length > RECV_MAX ? ` → 실제로 쓰는 값 ${Object.keys(U).length}` : ""} → Output ${wrote} · Call ${ev.length}</span></span>${ioEditor(g, n)}</div>
     </div>
     <div class="nblk nmore"><span class="nlbl">필요할 때 보기 <span class="nsub">올리면 미리보기 · 누르면 펼침</span></span>${foldRows(g, n, out)}</div>
   </div>`;
-  IO_FIT.observe($(".editor", body));
+  IO_FIT.observe($(".edio", body));
   window.lgsHooks?.detail?.(g, n, head, body, inSub);
 }
 
@@ -3479,11 +3626,11 @@ function renderState() {
     <div class="seg" role="group" aria-label="Schemas">${ids.map(id => `<button aria-pressed="${id === S.schema}" data-goto='${JSON.stringify({ schema: id, field: null })}'>${icon("state")}${esc(M.schemas[id].name)} <span class="num muted">${M.schemas[id].fields.length}</span></button>`).join("")}</div>
     <div class="panel" style="flex:1"><div class="panel-h">${icon("state")}<h2>${esc(sc.name)}</h2><span class="mono muted">${esc(sc.id)}</span>
       <div class="act"><label class="filter">${icon("search")}<input id="fq" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Filter fields" value="${esc(S.field || "")}"></label></div></div>
-      <div class="scroll"><table class="ftable"><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Default</th><th>Read by</th><th>Written by</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
+      <div class="scroll"><table class="ftable"><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Default</th><th>Read by</th><th>Output of</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
   const draw = () => {
     const q = $("#fq").value.toLowerCase();
     $("#ftb").innerHTML = sc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).map(f => `<tr>
-      <td><button class="linkbtn mono" data-find="${esc(`f:state|${f.name}|${f.type}`)}" title="쓰는 곳 · 읽는 곳 · 코드 보기">${esc(f.name)}</button> ${askBtn(refField(sc.name, f.name), true)}${f.owner && f.owner !== sc.name ? `<div class="muted" style="font-size:11px">from ${esc(f.owner)}</div>` : ""}${f.api_input ? `<div><span class="chip acc">API input</span></div>` : ""}</td>
+      <td><button class="linkbtn mono" data-find="${esc(`f:state|${f.name}|${f.type}`)}" title="Output · 읽는 곳 · 코드 보기">${esc(f.name)}</button> ${askBtn(refField(sc.name, f.name), true)}${f.owner && f.owner !== sc.name ? `<div class="muted" style="font-size:11px">from ${esc(f.owner)}</div>` : ""}${f.api_input ? `<div><span class="chip acc">API input</span></div>` : ""}</td>
       <td class="mono muted">${esc(f.type)}</td><td class="mono">${esc(f.reducer || "replace")}</td><td class="mono muted">${esc(f.default || "")}</td>
       <td title="${esc((f.readers || []).join("\n"))}">${who(f.readers)}</td><td title="${esc((f.writers || []).join("\n"))}">${who(f.writers)}</td><td>${statusChip(f.status)}</td></tr>`).join("")
       || `<tr><td colspan="7"><div class="empty">No field matches.</div></td></tr>`;
@@ -3828,7 +3975,7 @@ const nodesOf = (sites, roles) => new Set(sites.filter(s => roles.includes(s.rol
 function useTags(it, sid) {
   if (it.kind !== "state") return `<span class="ftag">${FK[it.kind]}</span>`;
   const l = sid ? it.sites.filter(s => s.sid === sid) : it.sites;
-  const t = [["w", "씀", nodesOf(l, "wm")], ["r", "읽음", nodesOf(l, "r")], ["b", "분기", siteRows(l, "b").length]].filter(x => x[2]).map(([c, n, k]) => `<span class="ftag ${c}">${n} <b class="num">${k}</b></span>`).join("");
+  const t = [["w", "Output", nodesOf(l, "wm")], ["r", "읽음", nodesOf(l, "r")], ["b", "분기", siteRows(l, "b").length]].filter(x => x[2]).map(([c, n, k]) => `<span class="ftag ${c}">${n} <b class="num">${k}</b></span>`).join("");
   return t || (it.api.length ? `<span class="ftag">API 입력</span>` : it.counted && !it.whole.size ? `<span class="ftag warn">안 쓰임</span>` : "");
 }
 const parentOf = (it) => it.kind !== "state" ? it.owner : it.defs.length > 1 ? `스키마 ${it.defs.length}곳` : it.defs[0].x.name;
@@ -3878,7 +4025,7 @@ function fieldHtml(it) {
   const same = finder().fields.filter(x => x !== it && x.name === it.name);
   return `${folded(boxes, 3)}<p class="fsum">${sum}</p>${fl.length ? `<div class="nflags">${fl.join("")}</div>` : ""}
     ${it.api.length ? `<section class="fsec"><h3>${icon("entry")}API 에서 채움</h3>${folded(it.api.map(a => `<div class="frow${jumps(a.at)}"><span class="fwho"><b class="mono">${esc(a.route)}</b></span>${srcText(a.at, a.at ? a.at.join(":") : "")}<span class="fbt">${IN_APP ? srcBtn(a.at) : ""}</span></div>`))}</section>` : ""}
-    ${siteSec("write", "쓰는 곳", W)}${siteSec("read", "읽는 곳", R)}${siteSec("dec", "분기 조건", B)}${siteSec(it.kind === "out" ? "llm" : "tool", it.kind === "out" ? "이 형식으로 답하는 호출" : "부르거나 LLM 에 넘기는 호출", C)}
+    ${siteSec("write", "Output 으로 내는 곳", W)}${siteSec("read", "읽는 곳", R)}${siteSec("dec", "분기 조건", B)}${siteSec(it.kind === "out" ? "llm" : "tool", it.kind === "out" ? "이 형식으로 답하는 Call" : "부르거나 LLM 에 넘기는 Call", C)}
     ${same.length ? `<section class="fsec"><h3>${icon("tokens")}이름이 같은 항목 <span class="muted">이름만 같습니다. 값이 이어진다는 뜻은 아닙니다</span></h3>${folded(same.map(x => `<button class="fsame" data-find="${esc(x.id)}"><span class="mono">${esc(x.kind === "state" && x.defs.length > 1 ? x.name : `${x.defs[0].x?.name || x.owner}.${x.name}`)}</span><span class="mono muted">${esc(shortT(x.type) || "")}</span><span class="ftag">${FK[x.kind]}</span></button>`))}</section>` : ""}`;
 }
 function schemaHtml(x) {
@@ -3886,7 +4033,7 @@ function schemaHtml(x) {
   return `${defBox(x.at, `class ${x.name}`, "", [esc(x.doc.split("\n")[0]), !x.at && "선언 줄을 찾지 못함"].filter(Boolean).join(" · "))}
     <p class="fsum">${x.kind === "out" ? `노드 ${nodesOf(x.sites, "c")}개에서 LLM 이 이 형식으로 답합니다.` : g.length ? `그래프 ${g.length}개가 state 로 씁니다.` : "이 스키마를 쓰는 그래프가 지도에 없습니다."}</p>
     ${g.length ? moreChips(g, 6, y => `<button class="chip pick" data-goto="${esc(JSON.stringify({ tab: "map", graph: y.id }))}">${esc(displayName(y))}</button>`) : ""}
-    ${siteSec("llm", "이 형식으로 답하는 호출", C)}
+    ${siteSec("llm", "이 형식으로 답하는 Call", C)}
     <section class="fsec"><h3>${icon("tokens")}필드 <span class="muted num">${x.fields.length}</span></h3><table class="fxt"><thead><tr><th>필드</th><th>타입</th><th>쓰임</th></tr></thead><tbody>${x.fields.map(f => `<tr><td><button class="linkbtn mono" data-find="${esc(f.id)}">${esc(f.name)}</button></td><td class="mono muted">${esc(shortT(f.type) || "")}</td><td>${f.kind === "state" ? useTags(f, x.sid) : ""}</td></tr>`).join("")}</tbody></table></section>`;
 }
 const backBtn = () => { const h = S.fh?.at(-1); return h ? `<button class="btn sm fback" data-act="find-back" title="${esc(h.label)} 로 돌아가기">${icon("back")}<span>${esc(h.label)}</span></button>` : ""; };
@@ -3926,7 +4073,7 @@ function showAt(p, fh = []) {
   window.lgsCode?.undock?.(); window.lgsHooks?.leave?.();
   if (UI.detailCollapsed) toggleDetail(false);
   if (S.tab !== "map" || p.graph !== S.graph) go({ tab: "map", node: null, ...p, fh });
-  else { Object.assign(S, { node: null, sub: null, subNode: null, find: null }, p, { fh }); mapHash(); renderRight(); markSelected(FLOW); inView("#diagram .node.sel"); inView("#diagram .node.fm"); }
+  else { Object.assign(S, { node: null, sub: null, subNode: null, find: null, res: null }, p, { fh }); mapHash(); renderRight(); markSelected(FLOW); inView("#diagram .node.sel"); inView("#diagram .node.fm"); }
   if (narrow.matches) $("#rp")?.scrollIntoView({ block: "start" });
   $(".fp")?.focus({ preventScroll: true });
 }
@@ -3940,10 +4087,10 @@ function showNode(gid, name) {  // a row's 노드 button: the node's own panel, 
   showAt(graphParent(g) ? { graph: rootOf(g).id, sub: gid, subNode: name } : { graph: gid, node: name }, fh);
 }
 function findBack() { const fh = [...S.fh], p = fh.pop(); if (p) showAt({ graph: p.graph, sub: p.sub, node: p.node, subNode: p.subNode, find: p.find }, fh); }
-const dropFind = () => { S.find = null; S.fh = []; };
+const dropFind = () => { S.find = null; S.fh = []; S.res = null; };
 function closeFind() { dropFind(); mapHash(); renderRight(); markSelected(FLOW); }
 
-/* on the map: nodes that touch the field stay, marked 씀 / 읽음 / 분기; a sub-agent card or a sub-graph's node stands for the nodes inside */
+/* on the map: nodes that touch the field stay, marked Output / 읽음 / 분기; a sub-agent card or a sub-graph's node stands for the nodes inside */
 function drawnAs(F, gid, name) {
   const out = F.gid === gid && name ? [mid(name)] : [];
   Object.entries(F.nodes || {}).forEach(([id, x]) => { if (x.jump ? x.jump.graph === gid && (!name || x.jump.node === name) : x.card && (x.agent === gid || x.group?.includes(gid))) out.push(id); });
@@ -3953,7 +4100,7 @@ function drawnAs(F, gid, name) {
   }
   return out.filter(id => F.nodes[id]);
 }
-const MARK = { w: ["w", "씀"], m: ["w", "씀"], r: ["r", "읽음"], b: ["b", "분기"], c: ["r", "호출"] };
+const MARK = { w: ["w", "Output"], m: ["w", "Output"], r: ["r", "읽음"], b: ["b", "분기"], c: ["r", "Call"] };
 function applyFind(F) {
   const svg = F.el?.querySelector("svg"); if (!svg) return;
   const it = !RP && S.find?.[0] === "f" ? finder().by.get(S.find) : null, on = !!it?.sites.length;
@@ -3976,7 +4123,7 @@ function applyFind(F) {
     el.classList.add(`fm-${["w", "r", "b"].find(k => m.has(k))}`);
     const tg = document.createElementNS("http://www.w3.org/2000/svg", "g"), k = Math.min(F.lodK || 1, 1.7); let x = 0;
     tg.setAttribute("class", "fbadge"); tg.dataset.x = +r.getAttribute("x") + 6; tg.dataset.y = +r.getAttribute("y") + 5;
-    tg.innerHTML = [...m].map(([c, t]) => { const w = t.length * 11 + 11, h = `<g class="b-${c}" transform="translate(${x},-17)"><rect width="${w}" height="17" rx="5"/><text x="${w / 2}" y="8.5" dy=".35em" text-anchor="middle">${t}</text></g>`; x += w + 3; return h; }).join("");
+    tg.innerHTML = [...m].map(([c, t]) => { const w = [...t].reduce((a, ch) => a + (ch > "~" ? 11 : 6.5), 11), h = `<g class="b-${c}" transform="translate(${x},-17)"><rect width="${w}" height="17" rx="5"/><text x="${w / 2}" y="8.5" dy=".35em" text-anchor="middle">${t}</text></g>`; x += w + 3; return h; }).join("");
     tg.setAttribute("transform", `translate(${tg.dataset.x}, ${tg.dataset.y}) scale(${k})`);
     el.appendChild(tg);
   });
@@ -4021,41 +4168,165 @@ function markHit(name, n) {
   const a = at[i], b = at[i + n.length - 1] + 1;
   return `${esc(name.slice(0, a))}<mark>${esc(name.slice(a, b))}</mark>${esc(name.slice(b))}`;
 }
+/* Four areas in one box. Files and code need the project's source, so only the app's own map has them (code_view.js gives
+   lgsCode.findFiles / search); an exported file or a past version looks through the map and says so. */
+const AREAS = [["all", "전체"], ["map", "지도 항목"], ["file", "파일"], ["code", "코드"]];
+const OPTS = [["case", "Aa", "대소문자 구분", "KeyC"], ["word", "ab", "단어 단위", "KeyW"], ["regex", ".*", "정규식", "KeyR"]];
+const hasCode = () => !!window.lgsCode?.search && !RP;
+Object.assign(Q, { area: "all", opt: {}, code: null, t: 0, wait: null });
+function openSearch(area) {
+  if (isBig()) setBig(false);
+  const q = $("#q"); Q.area = hasCode() ? area : "all"; Q.at = 0;
+  q.focus({ preventScroll: true }); q.select(); drawHits();
+}
+// the server's answer for what is typed now; the older request is dropped here and there
+function askCode(q) {
+  const o = Q.area === "code" ? { ...Q.opt } : {}, key = JSON.stringify([q, o]);
+  if (Q.code?.key === key || Q.wait?.key === key) return;
+  clearTimeout(Q.t); Q.wait?.ac.abort(); Q.wait = null;
+  if (q.length < 2) { Q.code = { key, q, o, total: 0, files: 0, hits: [], short: true }; return; }
+  const w = Q.wait = { key, ac: new AbortController() };
+  Q.t = setTimeout(async () => {
+    const got = await lgsCode.search(q, o, w.ac.signal);
+    if (Q.wait !== w || !got || got.dropped) return;
+    Q.wait = null; Q.code = { hits: [], total: 0, files: 0, ...got, key, q, o };
+    if ($("#results").classList.contains("open")) drawHits();
+  }, Q.code ? 90 : 0);
+}
+const markCode = (h) => { let o = "", i = 0; h.at.forEach(([a, b]) => { a = Math.max(a, i); if (b > a) { o += `${esc(h.text.slice(i, a))}<mark>${esc(h.text.slice(a, b))}</mark>`; i = b; } }); return o + esc(h.text.slice(i)); };
+const nodeTag = (h) => { const n = lgsCode.nodesIn(h.file, h.in); return n.length ? `<span class="ftag b" title="${esc(n.join(", "))}">${esc(n[0])}${n.length > 1 ? ` 외 ${n.length - 1}` : ""} 노드</span>` : ""; };
 function drawHits() {
-  const q = $("#q").value, box = $("#results"), { n, hits } = search(q);
-  Q.hits = hits; Q.at = Math.max(0, Math.min(Q.at, hits.length - 1));
-  if (!q.trim()) { closeHits(); return; }
+  const raw = $("#q").value, q = raw.trim(), box = $("#results"), app = hasCode(), A = app ? Q.area : "map", { n, hits: H } = search(raw);
+  if (!q && !app) { closeHits(); return; }
+  const F = app && q ? lgsCode.findFiles(q, drawHits) : [];  // null: the file list is still on its way
+  if (app) askCode(q);
+  const C = app && q && Q.code || { hits: [], total: 0 }, stale = !!Q.wait, mapN = H.reduce((a, h) => a + h.head, 0);
+  const cnt = { map: mapN, file: F?.length || 0, code: C.total }; cnt.all = cnt.map + cnt.file + cnt.code;
+  const L = [], grp = (name, k, note = "") => L.push({ html: `<div class="grp" role="presentation">${name} <span class="num">${k.toLocaleString()}</span>${note}</div>` });
+  const more = (area, text) => L.push({ more: area, text });
+  if (A === "all" && mapN) {
+    grp("지도 항목", mapN);
+    [...H].sort((a, b) => a.r - b.r).slice(0, 5).forEach(h => L.push({ h, t: 1 }));
+    if (mapN > 5) more("map", `지도 항목 ${mapN}개 모두 보기`);
+  }
+  if (A === "map") H.forEach(h => { if (h.head) grp(h.t, h.head, h.head > 40 ? ` <span class="muted">· 앞의 40개만 표시합니다. 더 입력해 좁혀 보세요</span>` : ""); L.push({ h }); });
+  if ((A === "all" || A === "file") && cnt.file) {
+    const m = A === "all" ? 3 : 80;
+    grp("파일", cnt.file, A === "file" && cnt.file > m ? ` <span class="muted">· 앞의 ${m}개만 표시합니다. 더 입력해 좁혀 보세요</span>` : "");
+    F.slice(0, m).forEach(f => L.push({ f }));
+    if (A === "all" && cnt.file > m) more("file", `파일 ${cnt.file}개 모두 보기`);
+  }
+  if ((A === "all" || A === "code") && cnt.code) {
+    grp("코드", cnt.code, C.cut ? ` <span class="muted">· 앞의 ${C.hits.length}줄만 찾아 둡니다. 더 좁혀서 검색해 보세요</span>` : "");
+    C.hits.slice(0, A === "all" ? 6 : 60).forEach((c, i) => L.push({ c, i }));
+    if (A === "code" || cnt.code > 6) more("res", `코드 결과 ${cnt.code.toLocaleString()}줄${A === "all" ? " 모두 보기" : "을 옆에 펼치기"}`);
+  }
+  Q.hits = L.filter(x => !x.html); Q.at = Math.max(0, Math.min(Q.at, Q.hits.length - 1));
   const meta = ({ t, x }) => t === "필드" ? `${esc(shortT(x.type) || "타입 없음")} · ${esc(parentOf(x))}` : t === "스키마" ? `필드 ${x.fields.length}개${x.at ? ` · ${esc(x.at[0].split("/").pop())}` : ""}` : esc(x.sub);
   const tag = ({ t, x }) => t === "필드" ? useTags(x) : t === "스키마" ? `<span class="ftag">${FK[x.kind]}</span>` : "";
-  box.innerHTML = hits.map((h, i) => `${h.head ? `<div class="grp" role="presentation">${h.t} <span class="num">${h.head}</span>${h.head > 40 ? ` <span class="muted">· 앞의 40개만 표시합니다. 더 입력해 좁혀 보세요</span>` : ""}</div>` : ""}<button type="button" role="option" id="qh${i}" data-hit="${i}" tabindex="-1" aria-selected="${i === Q.at}">${icon(h.x.ic || (h.t === "스키마" ? "state" : "tokens"))}<span class="hn mono">${markHit(h.x.name, n)}</span><span class="hm">${meta(h)}</span><span class="ht">${tag(h)}</span></button>`).join("")
-    + (hits.length ? `<div class="hf"><span><kbd>↑</kbd> <kbd>↓</kbd> 이동</span><span><kbd>Enter</kbd> 선택</span><span><kbd>Esc</kbd> 닫기</span></div>`
-      : `<div class="empty"><div><b>"${esc(q.trim())}" 와 맞는 항목이 없습니다</b><br>state 필드와 스키마, LLM 출력, tool 과 그 인자, 노드에서 찾았습니다. dict 안쪽 키와 API 요청 본문은 찾지 않습니다.</div></div>`);
+  let i = -1;
+  const row = (x) => {
+    if (x.html) return x.html;
+    const at = `type="button" role="option" id="qh${++i}" data-hit="${i}" tabindex="-1" aria-selected="${i === Q.at}"`;
+    if (x.more) return `<button ${at}>${icon(x.more === "res" ? "side" : "down")}<span class="all">${x.text}</span></button>`;
+    if (x.f) { const name = x.f.split("/").pop(), k = lgsCode.nodesIn(x.f).length; return `<button ${at}>${icon("file")}<span class="hn mono">${markHit(name, norm(q))}</span><span class="hm">${esc(x.f)}</span><span class="ht">${k ? `<span class="ftag b">노드 ${k}</span>` : ""}</span></button>`; }
+    if (x.c) return `<button ${at}${stale ? " data-stale" : ""}>${icon("code")}<span class="cline">${markCode(x.c)}</span><span class="hm">${esc(x.c.file)}:${x.c.line}${x.c.fn ? ` · ${esc(x.c.fn)}()` : ""}</span><span class="ht">${nodeTag(x.c)}</span></button>`;
+    return `<button ${at}>${icon(x.h.x.ic || (x.h.t === "스키마" ? "state" : "tokens"))}<span class="hn mono">${markHit(x.h.x.name, n)}</span><span class="hm">${x.t ? `${x.h.t} · ` : ""}${meta(x.h)}</span><span class="ht">${tag(x.h)}</span></button>`;
+  };
+  const none = () => {
+    const b = (t, d) => `<div class="empty"><div><b>${t}</b>${d ? `<br>${d}` : ""}</div></div>`;
+    if (!q) return b({ all: "필드, 노드, 파일 이름, 코드 내용을 한 번에 찾습니다", map: "필드, 스키마, 노드, tool 이름을 입력하세요", file: "파일 이름의 일부를 입력하세요", code: "코드에서 찾을 글자를 입력하세요" }[A], A === "code" ? "두 글자부터 찾습니다." : "");
+    if (A === "code" && C.error) return b(esc(C.error), "");
+    if (A === "code" && C.short) return b("코드 검색은 두 글자부터 시작합니다", "");
+    if (app && A !== "map" && (Q.wait || !F)) return b("찾는 중", "");
+    return b(`"${esc(q)}" 와 맞는 항목이 없습니다`, { all: "지도 항목, 파일 이름, 코드 내용에서 찾았습니다.", file: "Git 이 무시하는 파일은 찾지 않습니다. Tab 을 눌러 다른 영역에서 찾아보세요.", code: "Git 이 무시하는 파일, 1.5MB 가 넘는 파일, 비밀 값이 들어 있을 수 있는 파일은 찾지 않습니다. Tab 을 눌러 다른 영역에서 찾아보세요.",
+      map: "state 필드와 스키마, LLM 출력, tool 과 그 인자, 노드에서 찾았습니다. dict 안쪽 키와 API 요청 본문은 찾지 않습니다." }[A]);
+  };
+  const tabs = $("#qtabs"); tabs.hidden = !app;
+  if (app) tabs.innerHTML = AREAS.map(([k, l]) => `<button type="button" data-area="${k}" tabindex="-1" aria-pressed="${k === A}">${l}${q ? ` <span class="num">${cnt[k].toLocaleString()}</span>` : ""}</button>`).join("")
+    + (A === "code" ? `<span class="qopt">${OPTS.map(([k, l, t, c]) => `<button type="button" data-opt="${k}" tabindex="-1" aria-pressed="${!!Q.opt[k]}" title="${t} (${IS_MAC ? "⌥" : "Alt+"}${c[3]})" aria-label="${t}">${l}</button>`).join("")}</span>` : "");
+  $("#qlist").innerHTML = (Q.hits.length ? L.map(row).join("") : none());
+  let f = $("#results .hf"); if (!f) { f = document.createElement("div"); f.className = "hf"; box.appendChild(f); }
+  f.innerHTML = `<span><kbd>↑</kbd> <kbd>↓</kbd> 이동</span>${app ? `<span><kbd>Tab</kbd> 영역 바꾸기</span>` : ""}<span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span>${app ? "" : `<span>${RP ? "trace 화면" : IN_APP ? "지난 버전" : "내보낸 지도"}에서는 지도 항목만 찾습니다</span>`}`;
   box.classList.add("open"); $("#q").setAttribute("aria-expanded", "true");
   atHit();
 }
 function atHit() {
   $$("#results [data-hit]").forEach((b, i) => b.setAttribute("aria-selected", String(i === Q.at)));
-  const b = $(`#qh${Q.at}`), box = $("#results"); $("#q").setAttribute("aria-activedescendant", b ? b.id : "");
+  const b = $(`#qh${Q.at}`), box = $("#qlist"); $("#q").setAttribute("aria-activedescendant", b ? b.id : "");
   if (!b) return;
   if (!Q.at) box.scrollTop = 0; else if (b.offsetTop < box.scrollTop) box.scrollTop = b.offsetTop - 6; else if (b.offsetTop + b.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = b.offsetTop + b.offsetHeight - box.clientHeight + 6;
 }
 function closeHits() { $("#results").classList.remove("open"); $("#q").setAttribute("aria-expanded", "false"); $("#q").removeAttribute("aria-activedescendant"); }
+function setArea(a) { Q.area = a; Q.at = 0; drawHits(); }
 function takeHit(h) {
   if (!h) return;
-  closeHits(); $("#q").value = ""; $("#q").blur();
-  h.x.go ? go(h.x.go) : showFind(h.x.id);
+  if (h.more && h.more !== "res") { setArea(h.more); return; }
+  closeHits(); $("#q").blur();
+  if (h.more) { openRes(Q.code, 0); return; }
+  if (h.c) { openRes(Q.code, h.i); return; }
+  $("#q").value = "";
+  if (h.f) { if (S.tab === "map") { S.res = null; renderRight(); lgsCode.dock(h.f, null, true); } else lgsCode.open(h.f); return; }
+  closeRecv();
+  h.h.x.go ? go(h.h.x.go) : showFind(h.h.x.id);
 }
 $("#q").addEventListener("input", () => { Q.at = 0; drawHits(); });
-$("#q").addEventListener("focus", () => { if ($("#q").value.trim()) drawHits(); });
+$("#q").addEventListener("focus", () => { if (hasCode() || $("#q").value.trim()) drawHits(); });
+$("#q").addEventListener("mousedown", () => { if (document.activeElement !== $("#q")) Q.area = "all"; else if (hasCode()) drawHits(); });
 $("#q").addEventListener("keydown", (e) => {
   if (e.isComposing || e.keyCode === 229) return;  // Korean input: this Enter ends the syllable (229: Safari reports it after the composition)
-  const n = Q.hits.length, open = $("#results").classList.contains("open");
+  const n = Q.hits.length, open = $("#results").classList.contains("open"), opt = e.altKey && Q.area === "code" && OPTS.find(o => o[3] === e.code);
   if (open && n && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); Q.at = (Q.at + (e.key === "ArrowDown" ? 1 : -1) + n) % n; atHit(); }
   else if (open && e.key === "Enter") { e.preventDefault(); takeHit(Q.hits[Q.at]); }
+  else if (open && hasCode() && e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); setArea(AREAS[(AREAS.findIndex(a => a[0] === Q.area) + (e.shiftKey ? 3 : 1)) % 4][0]); }
+  else if (open && opt) { e.preventDefault(); Q.opt[opt[0]] = !Q.opt[opt[0]]; setArea("code"); }
 });
 $("#results").addEventListener("mousedown", (e) => e.preventDefault());  // the input keeps focus, so leaving it is what closes the list
-$("#results").addEventListener("click", (e) => { const b = e.target.closest("[data-hit]"); if (b) takeHit(Q.hits[+b.dataset.hit]); });
+$("#results").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-hit]"), t = e.target.closest("[data-area],[data-opt]");
+  if (b) takeHit(Q.hits[+b.dataset.hit]);
+  else if (t?.dataset.area) setArea(t.dataset.area);
+  else if (t) { Q.opt[t.dataset.opt] = !Q.opt[t.dataset.opt]; setArea("code"); }
+});
 $("#q").addEventListener("blur", closeHits);
+
+/* Code results stay in the right panel while the line is open over the graph; ↑ ↓ (or a click) opens the next one. */
+function openRes(c, i) {
+  window.lgsHooks?.leave?.(); closeRecv();
+  if (UI.detailCollapsed) toggleDetail(false);
+  const res = { ...c, i };
+  if (S.tab !== "map") go({ tab: "map" });
+  S.res = res; renderRight(); stepRes(i);
+}
+function closeRes() { S.res = null; window.lgsCode?.undock?.(); renderRight(); }
+function renderRes(rp, work) {
+  const R = S.res, of = {}; R.hits.forEach(h => of[h.file] = (of[h.file] || 0) + 1);
+  work.classList.remove("wide", "pinned"); $("#pdrawer")?.remove(); FSUB.el = null; FSUB.ro?.disconnect(); applySplit();
+  Object.assign(rp.dataset, { open: "", mode: "res" });
+  let last = "";
+  rp.innerHTML = `<div class="panel-h">${icon("search")}<h2 class="mono fname" title="${esc(R.q)}">${esc(R.q)}</h2><span class="chip num">${R.total.toLocaleString()}줄 · 파일 ${R.files}개</span><div class="act"><button class="icon-btn" data-resx title="결과 닫기 (Esc)" aria-label="결과 닫기">${icon("x")}</button></div></div>
+    <div class="scroll" id="resl"><div class="resl">${R.cut ? `<p class="resn">앞의 ${R.hits.length}줄만 표시합니다. 더 좁혀서 검색해 보세요.</p>` : ""}${R.partial ? `<p class="resn">프로젝트가 커서 일부 파일만 찾았습니다.</p>` : ""}${R.hits.map((h, i) => {
+      const head = h.file !== last ? `<div class="resf" title="${esc(h.file)}">${icon("file")}${esc(h.file.split("/").pop())}<span class="num muted">${of[h.file]}</span><span class="muted">${esc(h.file.split("/").slice(0, -1).join("/"))}</span></div>` : ""; last = h.file;
+      return `${head}<button class="resr" data-res="${i}" tabindex="-1" title="${esc(`${h.file}:${h.line}${h.fn ? ` · ${h.fn}()` : ""}`)}"><span class="num">${h.line}</span><span class="cline">${markCode(h)}</span>${nodeTag(h)}</button>`; }).join("")}</div></div>`;
+  const b = $(`[data-res="${R.i}"]`); b.setAttribute("aria-current", "true"); b.tabIndex = 0;
+}
+function stepRes(i) {
+  const R = S.res, h = R.hits[i]; if (!h) return;
+  const old = $("#resl [aria-current]"), b = $(`[data-res="${i}"]`);
+  old?.removeAttribute("aria-current"); if (old) old.tabIndex = -1;
+  R.i = i; b.setAttribute("aria-current", "true"); b.tabIndex = 0; b.focus({ preventScroll: true });
+  const box = $("#resl"), a = b.getBoundingClientRect(), p = box.getBoundingClientRect();
+  if (a.top < p.top + 40 || a.bottom > p.bottom - 20) box.scrollTop += a.top - p.top - p.height / 3;
+  lgsCode.dock(h.file, h.line, true);
+}
+document.addEventListener("keydown", (e) => {
+  const b = e.target.closest?.("[data-res]"), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (b && d && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); stepRes(Math.max(0, Math.min(S.res.hits.length - 1, S.res.i + d))); }
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-res]");
+  if (b) stepRes(+b.dataset.res); else if (e.target.closest("[data-resx]")) closeRes();
+});
 
 /* ---------- the lgs app's chat (same-origin parent): what is on screen, and AI marks ---------- */
 const AI = { graph: null, nodes: new Set(), edges: new Set(), glow: null, hover: null };
@@ -4106,7 +4377,7 @@ function nodeFacts(g, n) {
 window.lgsMap = {
   // the app swaps in a new map only when the user is not in the middle of something, and keeps this view
   view() {
-    const busy = !!(S.node || S.sub || S.find || $(".setpop.on, .verpop.on") || window.lgsHooks?.busy?.());
+    const busy = !!(S.node || S.sub || S.find || S.res || $("#stDock") || $(".setpop.on, .verpop.on") || window.lgsHooks?.busy?.());
     return { busy, zoom: FLOW.zoom, x: FLOW.box?.scrollLeft || 0, y: FLOW.box?.scrollTop || 0, dir: FLOW.dir };
   },
   setStatus(st) {
@@ -4337,7 +4608,7 @@ function rpDetail(head, body) {
       <div class="where">${!bad && s.file ? loc(s.file, s.line) : `<span class="muted">코드 위치 ${bad ? "없음" : "모름"}</span>`}<span class="at num muted">${rpTime(s.at)}</span></div>${warn}${pause}</div>
     <div class="sec"><details class="rp-in"><summary>${icon("chev")}<b>들어온 state</b><span class="muted hint-sm">${inKeys.length}개 필드 · 입력부터 앞 단계 출력을 차례로 적용한 값</span></summary>
       <div class="rp-kv">${inKeys.map(k => `<div class="kv"><span class="f mono">${esc(k)}</span><span class="dv">${rpVal(s.input_state[k])}</span></div>`).join("") || `<span class="muted">비어 있음</span>`}</div></details></div>
-    <div class="sec"><h3>${icon("write")}변경된 state <span class="n num">${changed.length}</span><span class="muted hint-sm">개 필드 · 이 노드가 돌려준 값</span></h3><div class="rp-diff">${diff}</div></div>
+    <div class="sec"><h3>${icon("write")}변경된 state <span class="n num">${changed.length}</span><span class="muted hint-sm">개 필드 · 이 노드의 Output</span></h3><div class="rp-diff">${diff}</div></div>
     ${rpWhy(s, bad)}
     ${rpCalls(s, n)}
   </div>`;

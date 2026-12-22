@@ -234,7 +234,7 @@ function archView(A) {
   const box = `<div class="app-box${rel ? " sel-rel" : ""}" id="appbox">${app ? `<div class="hd" data-r="${esc(app.id)}" role="button" tabindex="0">${rIcon(app, 24)}<div style="min-width:0"><b>${esc(rName(app) || app.label)}</b><small>${esc([app.label, app.attrs?.port ? ":" + app.attrs.port : "", app.attrs?.replicas ? `×${app.attrs.replicas}` : ""].filter(Boolean).join(" · "))}</small></div></div>`
       : `<div class="hd">${lineIc("container", 24)}<div><b>${esc(PROJECT)}</b><small>실행 정의 없음</small></div></div>`}
     ${rows || (IXD.static ? "" : `<div class="zempty">리소스를 쓰는 노드가 없습니다</div>`)}
-    ${A.llmCalls ? stat("np-llm", "llm", `LLM 호출 ${A.llmCalls}곳`) : ""}${A.httpCalls ? stat("np-http", "http", `HTTP ${A.httpCalls}곳`, httpFn) : ""}</div>`;
+    ${A.llmCalls ? stat("np-llm", "llm", `LLM Call ${A.llmCalls}곳`) : ""}${A.httpCalls ? stat("np-http", "http", `HTTP ${A.httpCalls}곳`, httpFn) : ""}</div>`;
   const zone = (ic, label, items, emptyTxt) => `<div class="ix-zone"><div class="zh">${icon(ic)}${label}<span class="zs num">${items.length}</span></div>${items.map(r => ixCard(r, A)).join("") || `<div class="zempty">${emptyTxt}</div>`}</div>`;
   const bundle = {};
   A.ops.forEach(r => { const k = r.kind === "deploy" ? "deploy" : r.id; (bundle[k] ||= []).push(r); });
@@ -275,7 +275,7 @@ const drawerHead = (ic, title, chip, ref) => `<div class="ix-dh">${ic}<h2 title=
 function resDrawer(id, A) {
   if (id.startsWith("ext.")) {
     const h = A.hosts.find(x => x.id === id); if (!h) return "";
-    return drawerHead(lineIc("ext", 22), h.label, cfChip("inferred")) + `<div class="ix-d"><div class="dsec"><h3>${icon("graph")}호출 노드 <span class="n num">${h.uses.length}</span></h3>${useRows(h.uses.map(u => ({ ...u, rw: "use", extra: u.label })))}</div>
+    return drawerHead(lineIc("ext", 22), h.label, cfChip("inferred")) + `<div class="ix-d"><div class="dsec"><h3>${icon("graph")}Call 하는 노드 <span class="n num">${h.uses.length}</span></h3>${useRows(h.uses.map(u => ({ ...u, rw: "use", extra: u.label })))}</div>
       <div class="dsec"><div class="muted" style="font-size:12px">코드의 HTTP 주소입니다. 인프라 파일에는 정의가 없습니다.</div></div></div>`;
   }
   if (id.startsWith("code.")) {
