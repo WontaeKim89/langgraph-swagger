@@ -408,6 +408,29 @@ def _type_text(hint: Any) -> str:
 
 
 # --------------------------------------------------------------------------- build
+def lift_subgraph_io(graphs: list, schemas: dict) -> None:
+    """A subgraph node reads/writes whatever its inner nodes do on shared keys."""
+    by_id = {g["id"]: g for g in graphs}
+    for g in graphs:
+        parent_fields = {
+            f["name"]
+            for f in schemas.get(g.get("state_schema") or "", {}).get("fields", [])
+        }
+        for n in g["nodes"]:
+            sub = by_id.get(n.get("subgraph") or "")
+            if n["kind"] != "subgraph" or sub is None:
+                continue
+            reads, writes = set(), set()
+            for inner in sub["nodes"]:
+                reads |= set(inner.get("reads", []))
+                writes |= set(inner.get("writes", [])) | set(inner.get("mutations", []))
+            if parent_fields:
+                reads &= parent_fields | {"*all*"}
+                writes &= parent_fields | {"*all*"}
+            n["reads"], n["writes"] = sorted(reads), sorted(writes)
+            n["io_via_subgraph"] = True
+
+
 class Builder:
     """Collects everything into a JSON-serialisable dict."""
 
@@ -450,7 +473,7 @@ class Builder:
         self.enqueue(self.main, "main", "main", None)
         self._drain()
         self._orphans()
-        self._lift_subgraph_io()
+        lift_subgraph_io(self.graphs, self.schemas)
         tools = self.tools_model()
         entrypoints = self.entrypoints_model()
         model = {
@@ -498,28 +521,6 @@ class Builder:
                         ],
                     }
                 )
-
-    def _lift_subgraph_io(self) -> None:
-        """A subgraph node reads/writes whatever its inner nodes do on shared keys."""
-        by_id = {g["id"]: g for g in self.graphs}
-        for g in self.graphs:
-            parent_fields = {
-                f["name"]
-                for f in self.schemas.get(g.get("state_schema") or "", {}).get("fields", [])
-            }
-            for n in g["nodes"]:
-                sub = by_id.get(n.get("subgraph") or "")
-                if n["kind"] != "subgraph" or sub is None:
-                    continue
-                reads, writes = set(), set()
-                for inner in sub["nodes"]:
-                    reads |= set(inner.get("reads", []))
-                    writes |= set(inner.get("writes", [])) | set(inner.get("mutations", []))
-                if parent_fields:
-                    reads &= parent_fields | {"*all*"}
-                    writes &= parent_fields | {"*all*"}
-                n["reads"], n["writes"] = sorted(reads), sorted(writes)
-                n["io_via_subgraph"] = True
 
     def meta(self) -> dict:
         def version(pkg: str) -> str | None:

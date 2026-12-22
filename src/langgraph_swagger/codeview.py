@@ -239,7 +239,8 @@ class Index:
             return {"dropped": True}
         rx = q if regex else re.escape(q)
         if word:  # a side that is no word character ("interrupt(") has no word to end there
-            rx = ("" if not regex and not re.match(r"\w", q) else r"(?<!\w)") + f"(?:{rx})" + ("" if not regex and not re.search(r"\w$", q) else r"(?!\w)")
+            w = "[A-Za-z0-9_]" if q.isascii() else r"\w"  # a Korean particle after a name ("foo를") does not extend it, as in git grep -w
+            rx = ("" if not regex and not re.match(r"\w", q) else f"(?<!{w})") + f"(?:{rx})" + ("" if not regex and not re.search(r"\w$", q) else f"(?!{w})")
         flags = 0 if case else re.IGNORECASE
         files = [(f, t) for f, (_, t) in self.files.items() if t]
         if regex:
@@ -444,13 +445,14 @@ if __name__ == "__main__":  # self-check
         assert "error" in read(d, "out/hosts")
         key = "sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2"
         Path(d, "a.py").write_text(
-            f'@tool\ndef pick(x):\n    y = interrupt(x)  # 안내 문구\n    return interrupts\nKEY = "{key}"\n' + "z = '" + "a" * 5000 + "!'\n", encoding="utf-8")
+            f'@tool\ndef pick(x):\n    y = interrupt(x)  # 안내 문구, interrupts를\n    return interrupts\nKEY = "{key}"\n' + "z = '" + "a" * 5000 + "!'\n", encoding="utf-8")
         Path(d, ".env").write_text("TOKEN_VALUE=hunter22\n")
         Path(d, "big.txt").write_text("needle\n" * 300_000)
         os.symlink("/etc/hosts", Path(d, "hosts.txt"))
         find = lambda q, **k: [(h["file"], h["line"]) for h in search(d, q, **k)["hits"]]  # noqa: E731
         assert find("interrupt") == [("a.py", 3), ("a.py", 4)] and find("INTERRUPT(") == [("a.py", 3)]
         assert find("INTERRUPT", case=True) == [] and find("interrupt(", word=True) == [("a.py", 3)]
+        assert find("interrupts", word=True) == [("a.py", 3), ("a.py", 4)] and find("문", word=True) == []
         assert find("interrupt", word=True) == [("a.py", 3)] and find("안내") == [("a.py", 3)]
         hit = search(d, "interrupt(")["hits"][0]
         assert hit["fn"] == "pick" and hit["in"] == [1, 2] and hit["text"][slice(*hit["at"][0])] == "interrupt(", hit
