@@ -3,7 +3,9 @@
 # LangGraphSwagger-macOS.zip, the v1.5.5-v1.5.6 name), plus the Python wheel
 # (langgraph_swagger-<version>-py3-none-any.whl) for installs without github.com, and moves the major tag (v1) to it. v1 itself is
 # not a release, so it does not match.
-# The same wheel and sdist go to PyPI (trusted publishing: GitHub's OIDC token, no API token
+# PyPI is off for now: the pypi and verify-pypi jobs run only when the repo variable PYPI_PUBLISH is
+# 'true' (and the trusted publisher is registered on pypi.org). Installs and updates use GitHub.
+# When on, the same wheel and sdist go to PyPI (trusted publishing: GitHub's OIDC token, no API token
 # anywhere; environment `pypi`), after a scan for customer traces and secrets. A version already
 # on PyPI is skipped, so a re-run is safe. Then `uv tool install langgraph-swagger==<version>` is
 # checked on Linux, Windows and macOS.
@@ -52,6 +54,7 @@ jobs:
 
   pypi:
     needs: dist
+    if: vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -69,6 +72,7 @@ jobs:
 
   verify-pypi:
     needs: pypi
+    if: vars.PYPI_PUBLISH == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -139,11 +143,11 @@ jobs:
 
           **English**: a native macOS app (folder dialog with ⌘O, drop a folder on the window or the Dock icon). Download `LangGraph-Swagger-macOS.zip`, unzip, move `LangGraph Swagger.app` to Applications and open it. The app is not notarized, so the first launch is blocked once: System Settings → Privacy & Security → "Open Anyway". On first launch it installs uv and langgraph-swagger by itself. To skip the warning, use the one-liner above.
 
-          ## PyPI / Python wheel
+          ## Windows · Linux · Python wheel
 
-          `uv tool install langgraph-swagger` (or `pipx install langgraph-swagger`) installs this version from [PyPI](https://pypi.org/project/langgraph-swagger/); behind a company PyPI mirror add `--index-url <mirror>/simple`.
+          Install or update from GitHub (needs [uv](https://docs.astral.sh/uv/) and git): `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`, then `lgs app`.
 
-          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` is its one dependency (the OS certificate verifier, for company TLS proxies). `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <PyPI mirror>` when the dependencies come from an internal mirror, or `--offline --find-links .` with both wheels in the folder.
+          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` is its one dependency (the OS certificate verifier, for company TLS proxies). `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <mirror>/simple` when `truststore` comes from an internal package mirror, or `--offline --find-links .` with both wheels in the folder.
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*-macOS.zip dist/*.whl --clobber

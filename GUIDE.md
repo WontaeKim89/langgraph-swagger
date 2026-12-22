@@ -111,14 +111,14 @@ After the first project, the same panel lists recent projects with their build s
 
 **한국어 요약.** 반입할 것은 Release 의 wheel 두 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함)과 유일한 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 하는 순수 Python 패키지, 사내 PyPI 미러에도 있음). 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
 
-**With an internal PyPI mirror (Nexus, Artifactory) that proxies pypi.org**, nothing has to be carried in: `lgs` comes from the mirror like any other package.
+**github.com reachable, pypi.org not (an internal mirror such as Nexus or Artifactory):** nothing has to be carried in. `lgs` comes from GitHub (git needed), the build tool and `truststore` from the mirror.
 
 ```bash
-uv tool install langgraph-swagger --index-url https://nexus.example.com/repository/pypi/simple
-# or set UV_INDEX_URL once (step 3 below), then: uv tool install langgraph-swagger / uv tool upgrade langgraph-swagger
+export UV_INDEX_URL=https://nexus.example.com/repository/pypi/simple     # PowerShell: $env:UV_INDEX_URL = "..."
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 ```
 
-**Windows (PowerShell) and Linux, no mirror for lgs: the wheels**
+**github.com not reachable, Windows (PowerShell) and Linux: the wheels**
 
 ```bash
 # 1. uv itself: copy the uv binary in, or install it from the internal mirror
@@ -138,7 +138,7 @@ lgs                # or: just build the map of the current folder and open it
 - `lgs app` serves the same screens as the macOS app at `http://127.0.0.1:<port>/`, on this machine only. Open a project with **폴더 선택** (a folder dialog: PowerShell on Windows, zenity or tkinter on Linux) or by pasting its path into the field under it. A folder dropped on a browser window comes without its path, so the app asks for it with the same dialog.
 - App folder: `%LOCALAPPDATA%\langgraph-swagger` (Windows), `$XDG_DATA_HOME/langgraph-swagger` or `~/.local/share/langgraph-swagger` (Linux). Set `LGS_APP_DIR` to move it.
 - Keys and tokens (Langfuse keys for trace replay, the GitHub token for comments) go to `secrets.json` in the app folder, readable by the user only (mode 600 on Linux; the per-user `%LOCALAPPDATA%` on Windows). `LGS_SECRETS_FILE` moves it. On a Mac they stay in the Keychain.
-- Updates: there is no download from github.com. Bring the new wheels and run `uv tool install --force ./langgraph_swagger-<new>.whl --offline --find-links .` (or `uv tool upgrade langgraph-swagger` when lgs comes from the mirror). The sidebar shows **확인 불가 · <reason>** when it cannot reach GitHub (hover or click it for the whole reason, e.g. 인증서 확인 실패 behind a TLS proxy); nothing else waits on it.
+- Updates: there is no download from github.com. Bring the new wheels and run `uv tool install --force ./langgraph_swagger-<new>.whl --offline --find-links .`. The sidebar shows **확인 불가 · <reason>** when it cannot reach GitHub (hover or click it for the whole reason, e.g. 인증서 확인 실패 behind a TLS proxy); nothing else waits on it.
 
 **macOS.** The same wheel and `uv tool install`, then `lgs app`. To use the native window, also bring `LangGraph-Swagger-macOS.zip`: unzip it, move `LangGraph Swagger.app` to Applications and allow it once in System Settings → Privacy & Security. With `lgs` already installed, the app uses it.
 
@@ -423,10 +423,10 @@ Limits: no re-running with changed values; no line-by-line inside a node; values
 Install once:
 
 ```bash
-uv tool install langgraph-swagger    # or: pipx install langgraph-swagger (from PyPI)
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1    # needs uv and git
 ```
 
-Update later with `uv tool upgrade langgraph-swagger` (or `pipx upgrade langgraph-swagger`).
+`v1` always points at the latest release. Update later with `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` (also when lgs was installed from a wheel). With pipx: `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1`, and `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` to update.
 
 Then, in any LangGraph project folder:
 
@@ -449,7 +449,7 @@ Other commands pass through: `lgs serve --open`, `lgs show`, `lgs find ...` are 
 To run it with a specific environment instead, install it there and call `build` directly:
 
 ```bash
-pip install langgraph-swagger
+pip install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 langgraph-swagger build my_agent.graph:create_graph --root .
 open .langgraph-swagger/index.html        # Linux: xdg-open, Windows: start
 ```
@@ -636,7 +636,7 @@ This works with any agent that can run a command or read a file.
 
 ### MCP server (`lgs mcp`)
 
-`lgs mcp` (also `uvx langgraph-swagger mcp`) serves the map over MCP on stdio, so Claude Code, Codex, Cursor, VS Code and any other MCP client can query it without the app. Setup snippets for each client are in the [README](README.md#use-it-from-claude-code-codex-cursor-mcp).
+`lgs mcp` (also `uvx --from git+https://github.com/WontaeKim89/langgraph-swagger@v1 langgraph-swagger mcp`, which needs git) serves the map over MCP on stdio, so Claude Code, Codex, Cursor, VS Code and any other MCP client can query it without the app. Setup snippets for each client are in the [README](README.md#use-it-from-claude-code-codex-cursor-mcp).
 
 What it does when a client starts it:
 

@@ -25,6 +25,24 @@ entries in Korean (click the version at the bottom of the sidebar).
 
 - The node panel stayed empty on a map drawn in static mode.
 
+## v1.38.2 · 2026-12-22
+
+**Install and update from GitHub**
+
+### Improved
+
+- On Windows and Linux, the install and update commands now get the latest release from GitHub. The one update command the app shows works for installs from GitHub and from a wheel (needs uv and git).
+- The MCP setup (Claude Code, Codex, Cursor, VS Code) and the Claude Code plugin also run the latest release from GitHub. Installing and updating the macOS app is unchanged.
+
+## v1.38.1 · 2026-12-21
+
+**Node detail panel no longer shifts**
+
+### Fixed
+
+- On macOS with a mouse, switching nodes no longer makes the right detail panel shift sideways as its scrollbar comes and goes: the scrollbar space is always reserved.
+- The map's scrollbars follow the app theme (light / dark) instead of the OS.
+
 ## v1.38.0 · 2026-12-21
 
 **Switch Claude accounts · What's new**

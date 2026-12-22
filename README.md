@@ -25,18 +25,18 @@ curl -fsSL https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/
 
 This puts `LangGraph Swagger.app` in `~/Applications` and installs `lgs`. Run the same line again to update, or press the update button at the bottom of the app's sidebar. Click the version there to see what each release added and fixed ([CHANGELOG.md](CHANGELOG.md)). You can also download `LangGraph-Swagger-macOS.zip` from [Releases](https://github.com/WontaeKim89/langgraph-swagger/releases/latest); the app is not signed, so macOS asks you to allow it once (see [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#download-the-app-macos)).
 
-**Windows and Linux** (same screens, in the browser; needs [uv](https://docs.astral.sh/uv/)), or the `lgs` command alone on any OS, from [PyPI](https://pypi.org/project/langgraph-swagger/):
+**Windows and Linux** (same screens, in the browser), or the `lgs` command alone on any OS. Needs [uv](https://docs.astral.sh/uv/) and git:
 
 ```bash
-uv tool install langgraph-swagger     # or: pipx install langgraph-swagger
+uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 lgs app
 ```
 
-Update with `uv tool upgrade langgraph-swagger` (or `pipx upgrade langgraph-swagger`).
+`v1` always points at the latest release. Update with `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`; the same line also updates an install made from a wheel. With pipx: `pipx install git+https://github.com/WontaeKim89/langgraph-swagger@v1`, and `pipx install --force git+https://github.com/WontaeKim89/langgraph-swagger@v1` to update.
 
-**Company networks with an internal PyPI mirror** (Nexus, Artifactory): the same package comes through the mirror, `uv tool install langgraph-swagger --index-url https://nexus.example.com/repository/pypi/simple` (or set `UV_INDEX_URL` once, so `uv tool upgrade` uses it too).
+**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the one dependency (`truststore`) come from there; lgs itself still comes from GitHub.
 
-**Offline or air-gapped networks:** bring the two wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl` and `truststore-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
+**Offline or air-gapped networks, or github.com blocked:** bring the two wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl` and `truststore-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
 
 Then open a project:
 
@@ -164,7 +164,7 @@ Notices no longer sit on top of the screens. The bell in the top bar collects th
 
 `lgs mcp` is a read-only MCP server (stdio) over the same map. Start it in your agent's repository and your coding assistant can ask about graphs, nodes, edges, state readers and writers, LLM / tool / HTTP calls per node, sub-agents, HTTP entry points, what changed between two git refs, Refactoring candidates and Inspection findings. The app is not needed: the first call draws the map the way the app does (your project's Python with network blocked, or static analysis when there is no working environment) and later calls redraw it when `.py` or infra files change. It never runs the graph, calls no LLM, makes no network call and writes only inside `.langgraph-swagger/`. Source lines go through the same secret filter as the app (`.env` and key files are refused, literal keys are masked).
 
-It needs [uv](https://docs.astral.sh/uv/). `uvx langgraph-swagger mcp` runs the PyPI package; if lgs is already installed, `lgs mcp` is the same server.
+The snippets below need [uv](https://docs.astral.sh/uv/) and git: `uvx` runs the latest release straight from GitHub. The first start downloads and builds it (about 20 seconds); later starts only ask GitHub whether there is a newer release, so github.com has to be reachable. If lgs is already installed, `lgs mcp` is the same server and starts without a network: use `"command": "lgs", "args": ["mcp"]` instead.
 
 **Claude Code** (plugin: the server plus a short skill on how to use it)
 
@@ -176,7 +176,7 @@ It needs [uv](https://docs.astral.sh/uv/). `uvx langgraph-swagger mcp` runs the 
 (Claude Code 2.1.275 or later does both in one step: `/plugin install langgraph-swagger --marketplace WontaeKim89/langgraph-swagger`.) Or just the server, for this project:
 
 ```bash
-claude mcp add langgraph-swagger -- uvx langgraph-swagger mcp
+claude mcp add langgraph-swagger -- uvx --from git+https://github.com/WontaeKim89/langgraph-swagger@v1 langgraph-swagger mcp
 ```
 
 or check it into the repo as `.mcp.json` for the whole team:
@@ -184,17 +184,20 @@ or check it into the repo as `.mcp.json` for the whole team:
 ```json
 {
   "mcpServers": {
-    "langgraph-swagger": { "command": "uvx", "args": ["langgraph-swagger", "mcp"] }
+    "langgraph-swagger": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp"]
+    }
   }
 }
 ```
 
-**Codex** (`~/.codex/config.toml`, or `codex mcp add langgraph-swagger -- uvx langgraph-swagger mcp`)
+**Codex** (`~/.codex/config.toml`, or `codex mcp add langgraph-swagger -- uvx --from git+https://github.com/WontaeKim89/langgraph-swagger@v1 langgraph-swagger mcp`)
 
 ```toml
 [mcp_servers.langgraph-swagger]
 command = "uvx"
-args = ["langgraph-swagger", "mcp"]
+args = ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp"]
 ```
 
 **Cursor** (`.cursor/mcp.json`) and **VS Code** (`.vscode/mcp.json`, top-level key `"servers"` instead of `"mcpServers"`)
@@ -204,7 +207,7 @@ args = ["langgraph-swagger", "mcp"]
   "mcpServers": {
     "langgraph-swagger": {
       "command": "uvx",
-      "args": ["langgraph-swagger", "mcp", "--root", "${workspaceFolder}"]
+      "args": ["--from", "git+https://github.com/WontaeKim89/langgraph-swagger@v1", "langgraph-swagger", "mcp", "--root", "${workspaceFolder}"]
     }
   }
 }
@@ -218,7 +221,7 @@ Questions that work well:
 - "Which sub-agents can call `get_fare`, and what endpoint does it hit?"
 - "List the high-severity Inspection findings with their CWE."
 
-Tools: `overview`, `get_graph`, `get_node`, `find_path`, `search`, `state_field_usage`, `who_uses_tool`, `list_llm_calls`, `list_entry_points`, `get_infra`, `list_versions`, `compare_versions`, `get_refactor`, `get_inspection`, `read_source`, `rebuild_map`. Options: `--root <project>` when the client does not start the server in the repo, `--target package.module:attr` when the graph is not found by itself. Behind a PyPI mirror, `uvx --index-url <mirror>/simple langgraph-swagger mcp`; from GitHub, `uvx --from git+https://github.com/WontaeKim89/langgraph-swagger langgraph-swagger mcp`.
+Tools: `overview`, `get_graph`, `get_node`, `find_path`, `search`, `state_field_usage`, `who_uses_tool`, `list_llm_calls`, `list_entry_points`, `get_infra`, `list_versions`, `compare_versions`, `get_refactor`, `get_inspection`, `read_source`, `rebuild_map`. Options: `--root <project>` when the client does not start the server in the repo, `--target package.module:attr` when the graph is not found by itself. Without access to pypi.org, set `UV_INDEX_URL` to your mirror for the build tool and `truststore`.
 
 ## How it works
 
