@@ -1092,6 +1092,12 @@ class Builder:
                         "events": events[:40],
                     }
                 )
+        try:  # full paths, token, headers and request values (FastAPI); never breaks the map
+            from langgraph_swagger import api_request
+
+            out = api_request.build(self.root, tuple(getattr(self, "exclude", ()) or ()), self.graphs, self.schemas, out, self.modules)
+        except Exception as exc:
+            print(f"lgs: API request info skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
         return sorted(out, key=lambda e: (not e["invokes_graph"], e["file"], e["line"]))
 
 

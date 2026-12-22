@@ -4,6 +4,26 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.43.0 · 2026-12-22
+
+**What an API request needs**
+
+### New
+
+- The map shows the API that runs the graph as a card above start (FastAPI): the full path, the token kind and how many headers and request values it takes. With several routes the card says so and the panel lets you choose.
+- Click the card for the address, token, headers, request values (type, required, default, description and the state field each goes into) and a curl example to copy, each line with a button to its code.
+- Click a request value to mark the nodes that read the state field it goes into.
+- When the code hands every received header on, the panel does not make up names: it shows that line and the comment above it.
+
+### Improved
+
+- The Entry points table has token, header and request value columns, and a row opens the same panel. The MCP tool list_entry_points answers with the same information.
+- Entry points are also filled in on maps drawn without importing the project. Older maps are redrawn when you open them.
+
+### Fixed
+
+- Routes were shown without their router prefix. The full path now includes nested include_router prefixes and mounted apps.
+
 ## v1.42.1 · 2026-12-22
 
 **Missing Output on maps drawn without running the code**

@@ -1,6 +1,41 @@
 {
  "versions": [
   {
+   "version": "1.43.0",
+   "date": "2026-12-22",
+   "title": {"ko": "API 요청 정보 보기", "en": "What an API request needs"},
+   "ko": {
+    "new": [
+     "지도의 start 위에 이 그래프를 부르는 API 카드가 생겼습니다(FastAPI). 전체 주소와 토큰, 헤더 수, 요청 값 수가 보이고, API 가 여러 개면 '외 N개'가 붙어 패널에서 고를 수 있습니다.",
+     "카드를 누르면 주소, 토큰, 헤더, 요청 값(타입, 필수 여부, 기본값, 설명, 들어가는 state 필드)과 복사할 수 있는 curl 예시가 한 패널에 나옵니다. 줄마다 코드 버튼이 있습니다.",
+     "요청 값을 누르면 그 값이 들어간 state 필드를 읽는 노드가 지도에 표시됩니다.",
+     "받은 헤더를 통째로 다른 곳에 넘기는 코드가 있으면, 이름을 지어내지 않고 그 코드 줄과 바로 위 주석을 보여줍니다."
+    ],
+    "improved": [
+     "Entry points 표에 토큰, 헤더, 요청 값이 추가됐고, 줄을 누르면 같은 패널이 열립니다. MCP 의 list_entry_points 도 같은 정보를 답합니다.",
+     "프로젝트를 import 하지 못해 코드만 읽은 지도에서도 Entry points 가 채워집니다. 예전 지도는 열 때 자동으로 다시 그립니다."
+    ],
+    "fixed": [
+     "주소에서 라우터 공통 앞부분이 빠지던 문제를 고쳤습니다. 겹친 include_router 와 mount 까지 합친 전체 주소가 나옵니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "The map shows the API that runs the graph as a card above start (FastAPI): the full path, the token kind and how many headers and request values it takes. With several routes the card says so and the panel lets you choose.",
+     "Click the card for the address, token, headers, request values (type, required, default, description and the state field each goes into) and a curl example to copy, each line with a button to its code.",
+     "Click a request value to mark the nodes that read the state field it goes into.",
+     "When the code hands every received header on, the panel does not make up names: it shows that line and the comment above it."
+    ],
+    "improved": [
+     "The Entry points table has token, header and request value columns, and a row opens the same panel. The MCP tool list_entry_points answers with the same information.",
+     "Entry points are also filled in on maps drawn without importing the project. Older maps are redrawn when you open them."
+    ],
+    "fixed": [
+     "Routes were shown without their router prefix. The full path now includes nested include_router prefixes and mounted apps."
+    ]
+   }
+  },
+  {
    "version": "1.42.1",
    "date": "2026-12-22",
    "title": {"ko": "정적 분석 지도의 Output 누락 수정", "en": "Missing Output on maps drawn without running the code"},

@@ -563,12 +563,31 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
   - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights?)`, `?` = optional), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, required/optional/default and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section; injected arguments are marked), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
   ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
   - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
-- **Entry points**: HTTP routes, the graph call they make and the state fields they set. Model calls the API code makes itself (a startup check, not a node) are listed under it.
+- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, and a click on a row opens [the request panel](#api-request). Model calls the API code makes itself (a startup check, not a node) are listed under it.
 - **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
 
 Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 6).
 
 **Many sub-agents.** Rows of things that come from your code (sub-agent chips, State schema tabs, the Tools agent filter) look the same as before while they fit; past that they keep what fits and fold the rest into **+N ▾**. In every such list `↑` `↓` move, `Enter` opens, `Esc` closes and returns to the button, and `/` goes back to the search box. A trace replay with more steps than fit in the timeline gets a search button next to 다음 that jumps to a step by node name. The Flow draws up to 500,000 characters of Mermaid source (about 600 sub-agents in the shape of a dispatcher that calls each one from a node; 120 draw in under a second); past that the canvas says so and points to the sub-agent list and Copy Mermaid instead of going blank. Long descriptions expand on click. Older links such as `#tab=tools` still open the matching tab; `#tab=health` and `#tab=audit` (the removed Health view) open the Map.
+
+### API request
+
+![The API card above start and its panel, with the nodes that read the message marked](assets/api-request.png)
+
+For FastAPI routes that run the graph, the Map draws a card above `start`: method, full path (nested `include_router` prefixes, `APIRouter(prefix=…)` and mounted apps included), the token kind and the number of headers and request values. Several routes: the card says **외 N개** and the panel has a list to choose from. No route found: no card. Trace replay shows no card, because a trace does not say which route it came through.
+
+The card (or a row in Entry points) opens the panel in the right panel's place:
+
+- **Address**: the handler with its code button, whether the response is streamed, and the docstring.
+- **토큰**: FastAPI security classes (`HTTPBearer`, `HTTPBasic`, `APIKeyHeader`, `OAuth2PasswordBearer`, …). An auth check you wrote yourself shows only the header it reads.
+- **헤더**: declared headers, and headers the handler, its dependencies or middleware take by name (`request.headers.get("x-request-id")`). **필수 여부 모름** means the code reads the header but does not declare whether it must be there.
+- **이름을 알 수 없는 헤더가 더 있을 수 있습니다**: the code hands all received headers on (`f(request.headers)`, `dict(request.headers)`) or picks the name at run time. You get that line and the comment directly above it.
+- **요청 값**: body, query, path, cookie and form values with type, required or default, description and the state field each goes into. Click a value to mark the nodes that read that field. No state field is shown unless the code proves it.
+- **요청 예시**: a curl command with only the required parts. `$BASE_URL`, `$TOKEN` and the other placeholders are yours to fill in.
+
+`Esc` closes the code first, then the marks, then the panel.
+
+How it is read: your source text, plus FastAPI's own route list and `app.openapi()` when the project was imported. No request is sent, no lifespan or dependency runs, and app factories are not called. When the import failed, the panel says it read the code only. Defaults and descriptions that look like secrets are masked. Headers that an API gateway or proxy adds are not in your repository, so they cannot appear. Other web frameworks keep the plain Entry points table.
 
 ### Keyboard
 
@@ -681,7 +700,7 @@ What it does when a client starts it:
 | `state_field_usage` | who reads and writes a field, with file:line, and where it is declared |
 | `who_uses_tool` | who binds or calls a tool, its endpoints |
 | `list_llm_calls` | every LLM / embedding / decision call site |
-| `list_entry_points` | HTTP routes, whether they invoke the graph, state they fill |
+| `list_entry_points` | HTTP routes, whether they invoke the graph, state they fill; for FastAPI the full path, token, headers, request values and a curl example |
 | `get_infra` | resources, tables, env names (never values) and which node uses them |
 | `list_versions` | merges or commits on a ref (local git) |
 | `compare_versions` | commits, files and map difference between two refs |
@@ -1033,6 +1052,7 @@ src/langgraph_swagger/
   analyzer.py      abstract interpretation of functions
   model.py         graphs, nodes, edges, schemas, tools, entry points
   audit.py         independent source sweep and coverage checks
+  api_request.py   what a caller sends to each FastAPI route: path, token, headers, request values, state links
   refactor.py      trace gaps and the 13 Refactoring rules (model.json + source AST)
   inspection.py    Inspection rules (secure coding, LLM, config, personal data), criterion tags, coverage, self-test, ignore file, HTML/CSV/MD/SARIF reports
   standards.json   applied standards: editions, item ids + titles, rule -> item mapping, review status (no guide text)
