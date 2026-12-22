@@ -38,7 +38,7 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request miniyaml envfail importguard; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request runner runs miniyaml envfail importguard; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
@@ -66,9 +66,10 @@ jobs:
           mkdir -p "$W/demo" && cp -r examples/demo_agent "$W/demo/demo_agent"
           mkdir -p "$W/infra" && cp -r examples/travel_infra/. "$W/infra/"
           uv run python .github/e2e/synth_big.py "$W/synth"
-          for d in demo infra synth; do
+          uv run python .github/e2e/live_run.py make "$W/live"
+          for d in demo infra synth live; do
             uv venv --python 3.12 "$W/$d/.venv"
-            uv pip install --python "$W/$d/.venv" langgraph langchain-core fastapi httpx sqlalchemy redis pyyaml pydantic
+            uv pip install --python "$W/$d/.venv" langgraph langchain-core fastapi httpx sqlalchemy redis pyyaml pydantic $([ $d = live ] && echo requests aiohttp)
             (cd "$W/$d" && git init -q && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm init)
           done
       - name: lgs CLI builds, network blocked
@@ -138,6 +139,9 @@ jobs:
           # the block must hold: a direct connection (no proxy) to the internet fails
           if curl -s --noproxy '*' -m 8 -o /dev/null https://pypi.org/simple/; then echo "network NOT blocked"; exit 1; fi
           echo "outbound network blocked"
+          # run the agent from the app: confirm before send (httpx, requests, aiohttp, urllib), stop, limits
+          py="$W/live/.venv/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$W/live/.venv/Scripts/python.exe"
+          "$py" .github/e2e/live_run.py run "$W/live" 8771 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
@@ -147,7 +151,7 @@ jobs:
           SH
           if [ "$RUNNER_OS" = Linux ]; then
             # a network namespace with only loopback; the runner agent keeps its own network
-            sudo unshare -n bash -c "ip link set lo up && exec sudo -u $(id -un) env PATH='$PATH' HOME='$HOME' W='$W' HTTPS_PROXY='$HTTPS_PROXY' HTTP_PROXY='$HTTP_PROXY' NO_PROXY='$NO_PROXY' LGS_UPDATE_FIRST=1 PYTHONUTF8=1 bash '$W/e2e.sh'"
+            sudo unshare -n bash -c "ip link set lo up && exec sudo -u $(id -un) env PATH='$PATH' HOME='$HOME' W='$W' HTTPS_PROXY='$HTTPS_PROXY' HTTP_PROXY='$HTTP_PROXY' NO_PROXY='$NO_PROXY' LGS_UPDATE_FIRST=1 PYTHONUTF8=1 RUNNER_OS=Linux bash '$W/e2e.sh'"
           else
             bash "$W/e2e.sh"
           fi

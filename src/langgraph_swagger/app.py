@@ -56,6 +56,7 @@ from langgraph_swagger import (
 )
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
+from langgraph_swagger import runs as runsmod
 from langgraph_swagger.bridge import Server
 from langgraph_swagger.cli import SCHEMA, STATE_DIR, build_command, port_error
 from langgraph_swagger.lgs import (
@@ -603,6 +604,7 @@ class App:
         self.collab = collab.Collab(home, gitsync.gh_path)
         self.remotes: dict[str, codehost.Remote | None] = {}  # code root -> its code host repo
         self.updater = update.Updater(self, version())
+        self.runs = runsmod.Runs(self)  # the agent run from the app: off until switched on for a project
         self._whatsnew_mark()
         # left over if the app quit while forget() was deleting in the background
         threading.Thread(target=shutil.rmtree, args=(home / "trash", True), daemon=True).start()
@@ -1168,6 +1170,7 @@ class App:
             folders = [gitsync.checkout_dir(self.home, path), trace_checkout(self.home, path)]
             folders += [Path(path)] * own_clone
             tracemod.forget(self.home, path)  # imported traces are this project's: they go too
+            self.runs.forget(path)  # so are its runs and what it was allowed
             trash = [t for t in (_to_trash(self.home, p) for p in folders) if t]
             cleared = [str(t) for t in trash]
             trash.append(own_env(Path(path)))  # the environment uv made for it
@@ -1456,6 +1459,20 @@ class App:
         return {"ok": True}
 
     # ---- background loop: status checks, stall watch, auto-rebuild
+    def run_page(self, path: str) -> bytes | None:
+        """The current map as the run screen. Only this page holds the token the /api/run/* requests need."""
+        from langgraph_swagger.render import render_html
+
+        model = _read_json(Path(code_root(self.entry(path)), STATE_DIR, "model.json"), None)
+        if not model:
+            return None
+        model["meta"]["project"] = project_name(self.entry(path))
+        read = lambda n: resources.files("langgraph_swagger").joinpath(n).read_text("utf-8")  # noqa: E731
+        none = {"id": "", "question": "", "observations": [], "input": None, "timestamp": "", "release": None, "sha": None, "sha_from": None}
+        data = {"replay": tracemod.build(none, model), "meta": {"id": "", "trace_id": "", "question": "", "ai": False}, "run": self.runs.token}
+        html = render_html(model).replace("/*__TRACE__*/null", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/"))
+        return html.replace("/*__RUN_JS__*/", read("run_view.js")).replace("</head>", "<link rel='stylesheet' href='/code_view.css'><style>" + read("run_view.css") + "</style></head>", 1).replace("</body>", "<script src='/code_view.js'></script></body>", 1).encode()
+
     # ---- trace replay (recorded runs laid over the map; nothing is executed, see trace.py)
     def keep_days(self) -> int:
         return int(self.prefs.get("trace_keep_days", tracemod.KEEP_DAYS))
@@ -1467,7 +1484,7 @@ class App:
 
     def trace_list(self, path: str) -> dict:
         self.trace_sweep()
-        items = tracemod.listing(self.home, path)
+        items = [m for m in tracemod.listing(self.home, path) if m.get("source") != "run"]  # runs have their own list
         for m in items:
             m["busy"] = self.tr_busy.get(f"{path}|{m['id']}")
         return {"traces": items, "keep_days": self.keep_days()}
@@ -2175,6 +2192,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")  # no other site may put the app in a frame
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -2224,6 +2242,11 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(self.app.state())
         elif url.path == "/api/changelog":  # 업데이트 내역: the changelog inside the package (offline)
             self._json({**changelog.load(), "current": version()})
+        elif url.path == "/map" and q.get("run") and self._known(q.get("path", "")):
+            page = self.app.run_page(q["path"])
+            self._send(200 if page else 404, page or "아직 지도가 없습니다".encode(), "text/html; charset=utf-8")
+        elif url.path.startswith("/api/run/") and self._known(q.get("path", "")):
+            self._json(*self.app.runs.route(url.path[9:], q["path"], self.headers.get("X-LGS-Run") or "", q, False))
         elif url.path == "/map" and q.get("trace") and self._known(q.get("path", "")):
             page = self.app.trace_page(q["path"], q["trace"])
             if page:
@@ -2364,7 +2387,12 @@ class _Handler(BaseHTTPRequestHandler):
         app, route, path = self.app, urlparse(self.path).path, str(body.get("path") or "")
         if path and route != "/api/open":  # open() resolves a typed path itself (~, relative, a git URL)
             path = body["path"] = _norm_path(path)
-        if route == "/api/pick":
+        if route.startswith("/api/run/"):  # starts a process: this app's run page only (its token), known projects only
+            if self._known(path):
+                self._json(*app.runs.route(route[9:], path, self.headers.get("X-LGS-Run") or "", body, True))
+            else:
+                self._json({"error": "모르는 프로젝트입니다."}, 404)
+        elif route == "/api/pick":
             prompt = str(body.get("prompt") or "LangGraph 프로젝트 폴더를 선택하세요")[:200]
             applog("picker (server): open")
             chosen, err = pick_folder(prompt)
@@ -3110,7 +3138,8 @@ def main(argv: list[str]) -> int:
     print(url, flush=True)
     if not args.no_open:
         open_window(url)
-    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    # from another thread: the handler runs inside stop.wait() and would wait for the lock this thread holds
+    signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=stop.set).start())
     try:
         while not stop.wait(0.5):
             pass
@@ -3120,6 +3149,7 @@ def main(argv: list[str]) -> int:
     server.server_close()
     if app.job and app.job.running:
         app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
+    app.runs.close()  # nor a run of the agent
     for r in list(app.chat.repos.values()):  # chat engines (their sessions resume next time)
         if r.engine:
             r.engine.stop()

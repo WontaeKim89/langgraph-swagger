@@ -34,7 +34,8 @@ STATE_DIR = ".langgraph-swagger"
 # 5 = what a node does with each field it receives (uses). 6 = in-place edits and sub-graph fields in static maps.
 # 7 = what an API route is sent: full path, token, headers, request values (entrypoints[].request).
 # 8 = create_agent / @entrypoint graphs, models a factory returns, helpers that build a graph.
-SCHEMA = 8
+# 9 = where the app that serves a route is (request.app), for a run from the app.
+SCHEMA = 9
 
 
 # --------------------------------------------------------------------------- helpers
