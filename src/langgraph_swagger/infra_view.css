@@ -110,6 +110,7 @@
 .kv > span:nth-child(odd) { color: var(--muted); font-size: 12px; }
 .kv .mono { font-size: 11.5px; }
 .use { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 8px 0; }
+.use.envr { grid-template-columns: minmax(0, 1fr) auto; padding: 5px 0; }
 .use + .use { border-top: 1px solid var(--line); }
 .use .p { font-family: var(--mono); font-size: 11.5px; font-weight: 600; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; min-width: 0; }
 .use .p .ar { color: var(--muted); font-weight: 400; }

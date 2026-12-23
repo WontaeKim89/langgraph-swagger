@@ -16,9 +16,10 @@ Items are addressed with refs, which the page also copies and sends::
 
 from __future__ import annotations
 
+import json
 import re
 
-from langgraph_swagger import redact
+from langgraph_swagger import redact, terms
 
 KIND_LABEL = {
     "llm": "LLM",
@@ -390,11 +391,15 @@ def field_md(model: dict, key: str) -> str:
         out += [
             f"# State field `{s['name']}.{f['name']}`",
             f"ref: lgs://field/{s['name']}.{f['name']}",
-            f"- type: `{f['type']}`, reducer: {f.get('reducer') or 'replace'}, default: "
-            f"{f.get('default') or '-'}",
+            f"- type: `{f['type']}`, reducer: {f.get('reducer') or 'replace'}, "
+            + (terms.need(f, "need") if "need" in f else f"default: {f.get('default') or '-'}"),
             f"- status: {f.get('status', 'not used by a mapped graph')}"
             + (" · set by an HTTP route" if f.get("api_input") else ""),
         ]
+        if f.get("never") and "need" not in f:
+            out.append("- Never set: no node, API or graph input fills it, so nodes always read its default")
+        if f.get("check"):
+            out.append(f"- validator code looks at it: `{f['check']['code']}` {_loc(*f['check']['site'])}")
         if f.get("description"):
             out.append(f"- description: {f['description']}")
         inherited = f" in `{f['owner']}`" if f.get("owner") and f["owner"] != s["name"] else ""
@@ -406,6 +411,12 @@ def field_md(model: dict, key: str) -> str:
         out += _section("## Written by", [f"- {w}{x}" for w, x in at.items()], "nobody")
         out.append("")
     return "\n".join(out)
+
+
+def _arg(v: dict) -> dict:
+    """A tool argument in the words of terms.need: its default is a JSON value in the map."""
+    d = v.get("default")
+    return {**v, "default": None if d is None or v.get("runtime") else repr(d) if not isinstance(d, str) else json.dumps(d, ensure_ascii=False), "empty": d is None}
 
 
 def tool_md(model: dict, name: str) -> str:
@@ -425,9 +436,12 @@ def tool_md(model: dict, name: str) -> str:
         "## Arguments",
     ]
     args = [
-        f"- `{k}`: {v.get('type', '?')}" + (f": {v['description']}" if v.get("description") else "")
+        f"- `{k}`: {v.get('type', '?')}, {terms.need(_arg(v))}" + (f": {v['description']}" if v.get("description") else "")
+        + "".join(f"\n  - filled by {terms.fill(x)}" + (f" in {', '.join(x['by'])}" if x["by"] else "") for x in v.get("fill") or [])
         for k, v in t["args"].items()
     ]
+    if any(v.get("fill") for v in t["args"].values()):
+        args.append(f"({terms.legend('llm', 'code', 'both')}. No line: not sure.)")
     out += args or ["- none"]
     reaches = [f"- {u}" for u in t["endpoints"]] + [f"- {c}" for c in t.get("llm_calls", [])]
     out += _section("## Reaches", reaches, "nothing outside the process")
@@ -638,7 +652,8 @@ def infra_md(model: dict, key: str = "") -> str:
     e = next((x for x in inf["env"] if x["name"].lower() == k), None)
     if e:
         out = [f"# env `{e['name']}` ({e['kind']}; value never read)"]
-        out += [f"- read at {_loc(r['file'], r['line'])}{' (has a default)' if r.get('default') else ''}" for r in e["read_by"]]
+        out += [f"- {terms.need(e)}" + (" (the readers differ; this is the strictest)" if e.get("differ") else "")] if "required" in e else []
+        out += [f"- read at {_loc(r['file'], r['line'])}" + (f": {terms.need(r)}" if "required" in r else " (has a default)" if r.get("default") else "") for r in e["read_by"]]
         out += [f"- set by {d['source']} {_loc(d['file'], d['line'])}{' -> ' + d['ref'] if d.get('ref') else ''}" for d in e["defined_in"]]
         if e["flags"]:
             out.append("- flags: " + ", ".join(e["flags"]))

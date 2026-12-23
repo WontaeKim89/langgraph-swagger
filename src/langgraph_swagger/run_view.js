@@ -225,18 +225,20 @@ function panelForm() {
     if (x.kind === "json") return `<textarea ${a} rows="${Math.min(8, Math.max(2, String(v).split("\n").length))}" spellcheck="false" placeholder="JSON">${esc(v)}</textarea>`;
     return `<input ${a} type="${x.secret ? "password" : "text"}" autocomplete="off" spellcheck="false" value="${esc(v)}">`;
   };
-  const field = (x) => `<div class="rx-f"><label for="rxf-${esc(x.name)}"><span class="mono">${esc(x.name)}</span> ${x.required ? `<span class="ftag r">필수</span>` : ""}${x.name === e.question ? `<span class="ftag">위 질문 칸과 같음</span>` : ""}<small>${esc([x.type, x.doc].filter(Boolean).join(" · "))}</small></label>${input(x)}</div>`;
-  const head = (h) => { const s = f.heads[h.name]; return `<div class="rx-f"><label for="rxh-${esc(h.name)}"><span class="mono">${esc(h.name)}</span> ${h.required ? `<span class="ftag r">필수</span>` : ""}<small>${h.scheme ? SCHEME[h.scheme] || "" : "헤더"}${["bearer", "oauth2", "openid"].includes(h.scheme) ? " · 앞의 Bearer 는 빼고 넣어도 됩니다" : h.scheme === "basic" ? " · 사용자:비밀번호" : ""}</small></label>
+  const tags = (x) => e.kind === "graph" ? "" : needTags({ ...x, default: x.shown }, "api");
+  const field = (x) => `<div class="rx-f"><label for="rxf-${esc(x.name)}"><span class="mono">${esc(x.name)}</span> ${tags(x)}${x.name === e.question ? `<span class="ftag">위 질문 칸과 같음</span>` : ""}<small>${esc(x.type || "")}${defOf({ ...x, default: x.shown })}${x.doc ? `${x.type ? " · " : ""}${esc(x.doc)}` : ""}</small></label>${input(x)}</div>`;
+  const head = (h) => { const s = f.heads[h.name]; return `<div class="rx-f"><label for="rxh-${esc(h.name)}"><span class="mono">${esc(h.name)}</span> ${tags(h)}<small>${h.scheme ? SCHEME[h.scheme] || "" : "헤더"}${["bearer", "oauth2", "openid"].includes(h.scheme) ? " · 앞의 Bearer 는 빼고 넣어도 됩니다" : h.scheme === "basic" ? " · 사용자:비밀번호" : ""}</small></label>
     <div class="rx-h"><select class="sel" data-rxby="${esc(h.name)}" aria-label="${esc(h.name)} 넣는 방법"><option value="value">직접 입력</option><option value="env"${s.by === "env" ? " selected" : ""}>환경변수</option></select>
     ${s.by === "env" ? `<input id="rxh-${esc(h.name)}" data-rxenv="${esc(h.name)}" value="${esc(s.env)}" placeholder="환경변수 이름" spellcheck="false" autocomplete="off">` : `<input id="rxh-${esc(h.name)}" data-rxhead="${esc(h.name)}" type="password" value="${esc(s.value)}" autocomplete="off" placeholder="값은 저장하지 않습니다">`}</div></div>`; };
   const pinned = e.fields.filter(x => x.required || x.name === e.question), rest = e.fields.filter(x => !pinned.includes(x));
-  const all = e.kind === "graph" ? [pinned, rest] : [e.fields, []];
+  const idle = (x) => x.unused && !x.required && x.name !== e.question;  // the API does not read it: no need to ask
+  const all = e.kind === "graph" ? [pinned, rest] : [e.fields.filter(x => !idle(x)), e.fields.filter(idle)], idleH = e.headers.filter(h => h.unused && !h.required);
   return [`${icon("entry")}<h2>요청 값</h2><span class="chip mono rx-route">${esc(e.route)}</span>`, `<div class="rx-p">
     <label class="qpick">실행할 곳<select class="sel" id="rxEntry">${es.map(x => `<option value="${esc(x.key)}"${x === e ? " selected" : ""}>${esc(x.route)}</option>`).join("")}</select></label>
     ${e.why ? `<p class="callout warn">${icon("warn")}${esc(e.why)}. 다른 API 를 고르거나 그래프를 직접 실행하세요.</p>` : ""}
     <p class="qhelp">${e.kind === "graph" ? "API 를 거치지 않고 시작 state 를 바로 넣습니다. API 가 채우는 로그인 정보 같은 값은 비어 있습니다." : "API 정의에서 만든 양식입니다. 서버를 띄우지 않고 이 프로젝트의 API 코드를 그대로 거칩니다."}</p>
-    ${e.headers.length ? `<section class="fsec"><h3>${icon("lock")}토큰과 헤더</h3>${e.headers.map(head).join("")}${e.forwards ? `<p class="qhelp">받은 헤더를 통째로 넘기는 코드가 있습니다. 이름을 알 수 없는 헤더는 여기 나오지 않습니다.</p>` : ""}</section>` : ""}
-    <section class="fsec"><h3>${icon("state")}${e.kind === "graph" ? "시작 state" : "요청 값"}</h3>${all[0].map(field).join("") || `<p class="muted">보낼 값이 없습니다.</p>`}${all[1].length ? `<details class="rx-more"><summary>나머지 필드 ${all[1].length}개</summary>${all[1].map(field).join("")}</details>` : ""}</section>
+    ${e.headers.length > idleH.length ? `<section class="fsec" data-terms><h3>${icon("lock")}토큰과 헤더</h3>${one(e.headers.filter(h => !idleH.includes(h)).map(head).join(""))}${e.forwards ? `<p class="qhelp">받은 헤더를 통째로 넘기는 코드가 있습니다. 이름을 알 수 없는 헤더는 여기 나오지 않습니다.</p>` : ""}</section>` : ""}
+    <section class="fsec" data-terms><h3>${icon("state")}${e.kind === "graph" ? "시작 state" : "요청 값"}</h3>${one(all[0].map(field).join("")) || `<p class="muted">보낼 값이 없습니다.</p>`}${all[1].length + idleH.length ? `<details class="rx-more"><summary>${e.kind === "graph" ? "나머지 필드" : "API 가 읽지 않는 값"} ${all[1].length + idleH.length}개</summary>${idleH.map(head).join("")}${all[1].map(field).join("")}</details>` : ""}</section>
     ${panelRecent()}</div>`];
 }
 function panelRecent() {

@@ -84,6 +84,15 @@ for (const [i, proj] of projects.entries()) {
       await p.evaluate(() => { document.querySelector("#catt .cchip")?.click(); lgsChat.toggle(); }); await sleep(300); await frame().locator("#detailHead").click(); }
     await p.keyboard.press("Escape"); await sleep(300);
   }
+  {  // value tags: resting on one in State opens its card, Escape closes the card and nothing else
+    await frame().evaluate(() => go({ tab: "state" })); await sleep(500);
+    const t = frame().locator("#v-state [data-term]").first(), has = await t.count();
+    if (has) { await t.hover(); await sleep(600); }
+    const c = has ? await frame().evaluate(() => [document.querySelector("#vexp.on .vtag")?.textContent, document.querySelector("#vexp p")?.textContent]) : [];
+    await shot(`${i + 1}-${name}-value-tags`); await p.keyboard.press("Escape"); await sleep(200);
+    step(`${name}: a tag explains itself`, !has || (!!c[0] && !!c[1] && await frame().evaluate(() => !document.querySelector("#vexp.on") && S.tab === "state")), has ? c.join(": ") : "no tags in this map");
+    await p.mouse.move(3, 3); await frame().evaluate(() => go({ tab: "map" })); await sleep(500);
+  }
   {  // the field finder: every code button of the first state field with a write and a declaration opens a line that holds its name
     const it = await frame().evaluate(() => { const x = finder().fields.find((i) => i.kind === "state" && i.defs[0].at && i.sites.some((s) => s.role === "w" && s.at)); return x ? { id: x.id, name: x.name } : null; });
     let bad = [], n = 0;
