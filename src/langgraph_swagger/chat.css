@@ -100,6 +100,15 @@ button.cchip:hover { border-color: var(--line-2); text-decoration: line-through;
 .cchip.hot { border-color: var(--ai-line); background: var(--ai-bg); color: var(--ai-2); }
 .cchip.meta { font-family: var(--body); color: var(--muted); }
 .cchip .i { width: 12px; height: 12px; }
+/* attached with right-click › AI에게 질문하기: above the input, one chip a line when long */
+.catt { flex: none; display: flex; flex-wrap: wrap; gap: 4px; max-height: 104px; overflow: auto; padding: 8px 10px 0; }
+.catt[hidden] { display: none; }
+.catt .cchip { flex: 0 1 auto; min-width: 0; height: 24px; }
+.catt .cchip > * { flex: none; }
+.catt .cchip b { font-weight: 600; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
+.catt .cchip q { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); quotes: "“" "”"; }
+.catt em { font: 600 11px var(--body); color: var(--warn); }
+.catt .cchip .i:last-child { opacity: .6; }
 
 /* messages */
 .cbody { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 14px; scroll-behavior: smooth; -webkit-mask-image: linear-gradient(transparent, #000 14px); mask-image: linear-gradient(transparent, #000 14px); }
@@ -216,6 +225,7 @@ button.act:hover { border-color: var(--ai); }
 
 /* composer */
 .ccomp { flex: none; position: relative; padding: 10px 10px 10px; border-top: 1px solid var(--line); background: var(--surface); }
+.catt:not([hidden]) + .ccomp { border-top: 0; }
 .chat.mini .ccomp { border-top: 0; padding: 8px; }
 .cin { display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 12px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--surface); transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease); }
 .cin:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }

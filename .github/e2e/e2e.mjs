@@ -76,6 +76,12 @@ for (const [i, proj] of projects.entries()) {
       for (let k = 0; k < n; k++) { await rows.nth(k).locator(".enm").click(); await sleep(k ? 300 : 1500);
         const r = await rows.nth(k).evaluate((x) => [x.querySelector(".ef").textContent.replace(/"/g, ""), document.querySelector("#cdDock #cdRows .hl .x")?.textContent || ""]); if (!r[1].includes(r[0])) bad.push(r.join(" @ ")); } }
     await shot(`${i + 1}-${name}-row-code`); step(`${name}: node panel rows → code`, !node || (n > 1 && !bad.length), node ? `${node} ${n} rows ${bad.join("; ")}` : "no node with positions");
+    if (node) {  // right-click a row › AI에게 질문하기: a chip in the chat, nothing sent; the same row's menu still comments
+      await frame().locator("#detail .erow.fld").first().click({ button: "right" }); await sleep(300);
+      const m = await frame().evaluate(() => [...document.querySelectorAll("#cmMenu.on button")].map((x) => x.dataset.cm).join()); await p.keyboard.press("a"); await sleep(600);
+      const c = await p.evaluate(() => [document.querySelector("#catt b")?.textContent, lgsChat.busy()]); await shot(`${i + 1}-${name}-ask-menu`);
+      step(`${name}: right-click → ask`, m.startsWith("m-comment,m-ask") && !!c[0]?.startsWith(node) && !c[1], `${m} ${c}`);
+      await p.evaluate(() => { document.querySelector("#catt .cchip")?.click(); lgsChat.toggle(); }); await sleep(300); await frame().locator("#detailHead").click(); }
     await p.keyboard.press("Escape"); await sleep(300);
   }
   {  // the field finder: every code button of the first state field with a write and a declaration opens a line that holds its name
