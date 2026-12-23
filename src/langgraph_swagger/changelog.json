@@ -1,6 +1,47 @@
 {
  "versions": [
   {
+   "version": "1.48.0",
+   "date": "2026-12-23",
+   "title": {"ko": "실행에 필요한 환경변수를 화면에서 채우기", "en": "Fill the environment variables a run needs"},
+   "ko": {
+    "new": [
+     "실행 화면에 환경변수 탭이 생겼습니다. 코드가 읽는 변수를 LLM, DB, 외부 API, 추적, 기타로 나눠 보여주고, 꼭 필요한 값이 몇 개 채워졌는지 환경변수 5/6 처럼 표시합니다.",
+     "같은 레포의 다른 폴더와 워크트리에 있는 .env 를 찾아 하나를 연결합니다. 앱은 파일 위치만 기억하고, 실행할 때마다 그 파일을 읽습니다. 복사하거나 고치지 않습니다. 목록에 없으면 다른 파일로 직접 고릅니다.",
+     "빠진 값은 직접 입력하거나 KEY=VALUE 여러 줄을 붙여넣습니다. 직접 입력한 값, 연결한 파일, 프로젝트의 .env, PC 환경변수 순서로 쓰고, 줄마다 어디서 온 값인지 보여줍니다.",
+     "입력한 값은 앱을 끄면 지워집니다. 저장을 켜면 macOS 는 키체인에, Windows 와 Linux 는 내 계정만 읽을 수 있는 파일에 둡니다(이 파일은 암호화되지 않습니다)."
+    ],
+    "improved": [
+     "실행 기록과 오류 문구에서 .env 와 직접 입력한 값을 이름과 관계없이 가립니다. URL 이나 base64 로 바뀐 값, 주소 속 비밀번호도 가립니다. 1, true, info 처럼 흔한 짧은 값은 변수 이름 옆에 있을 때만 가립니다.",
+     "실행할 때 프로젝트의 .env 가 PC 환경변수보다 먼저입니다. 전에는 PC 환경변수가 먼저였습니다.",
+     "이름을 코드에서 만들어 쓰는 환경변수는 개수에서 빼고, 코드 줄과 함께 따로 보여줍니다.",
+     "채팅 질문에 @.env 라고 적어도 Claude Code 가 그 파일을 읽어 들이지 않습니다."
+    ],
+    "fixed": [
+     ".env 의 app-llm-api-key 처럼 하이픈이나 점이 들어간 이름, 여러 줄 값, export, ${다른_변수} 를 읽지 못하던 문제를 고쳤습니다.",
+     "스크롤 막대를 항상 표시하는 Mac 에서 Flow 오른쪽 끝에 검은 세로 띠가 보이던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "The run screen has an 환경변수 (environment variables) tab: the variables your code reads, grouped as LLM, DB, outside API, tracing and other, with how many of the required ones are filled (환경변수 5/6).",
+     "The app looks for .env files in other folders and worktrees of the same repo, and you link one. It remembers only where the file is and reads it at each run. It never copies or changes it. 다른 파일 (another file) opens the system's file window.",
+     "Type what is missing, or paste several KEY=VALUE lines. Typed values win over the linked file, then the project's own .env, then this machine's environment. Every row says where its value comes from.",
+     "Typed values are gone when the app closes. If you choose to keep them, they go to the Keychain on macOS and to a file only your account can read on Windows and Linux (that file is not encrypted)."
+    ],
+    "improved": [
+     "Run records and error texts hide every value from a .env or typed by you, whatever its name, also when it is URL-encoded, in base64 or a password inside an address. Common short values (1, true, info) are hidden only next to their variable's name.",
+     "In a run, the project's own .env now wins over this machine's environment. It was the other way round.",
+     "Variables whose name is made up while the code runs are no longer counted. They are listed apart with their code line.",
+     "A chat question that contains @.env does not make Claude Code read that file."
+    ],
+    "fixed": [
+     ".env names with a hyphen or a dot (app-llm-api-key), values over several lines, export and ${OTHER} are read.",
+     "On Macs that always show scroll bars, a black strip was drawn at the right edge of Flow."
+    ]
+   }
+  },
+  {
    "version": "1.47.0",
    "date": "2026-12-23",
    "title": {"ko": "꼭 보낼 값, 기본값, 안 쓰는 값을 태그로 구분하기", "en": "Tags for what has to be given, its default, and who fills it"},
