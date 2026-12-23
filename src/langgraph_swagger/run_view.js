@@ -5,7 +5,11 @@
 document.body.insertAdjacentHTML("beforeend", `<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></symbol>
-  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10 11v6M14 11v6"/></symbol></svg>`);
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L16 5a1.8 1.8 0 0 1 2.6 0l.4.4a1.8 1.8 0 0 1 0 2.6L8.500 18.500zM14 7l3 3"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.500 1.500"/><path d="M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.500-1.500"/></symbol>
+  <symbol id="i-field" viewBox="0 0 24 24"><rect x="3.500" y="7" width="17" height="10" rx="2.500"/><path d="M7 12h5"/></symbol>
+  <symbol id="i-schema" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.800"/><path d="M5 6v12c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800V6M5 12c0 1.500 3.100 2.800 7 2.800s7-1.300 7-2.800"/></symbol></svg>`);
 window.lgsHooks = { views: {}, nav: () => "" };  // what collab.js gives the map: code_view.js adds itself here
 const RUN = { st: null, run: null, tab: "", conn: null, busy: "", err: "", entry: "", form: {}, polling: false, drawn: "" };
 const runLive = () => !!RUN.run && !RUN.run.finished;
@@ -43,7 +47,7 @@ async function runLoad() {
     const want = rpQ.get("api"), has = (k) => (st.entries || []).some(e => e.key === k);
     RUN.entry = has(want) ? want : has(RUN.entry) ? RUN.entry : has(st.last?.entry) ? st.last.entry : ((st.entries || []).find(e => !e.why) || {}).key || "";
     if (st.run) { runTake(st.run); RUN.tab = "run"; if (runLive()) runPoll(); }
-    else RUN.tab ||= want ? "form" : "conn";
+    else RUN.tab ||= want ? "form" : evLeft().length ? "env" : "conn";
     if (!RUN.conn) runCheck();
   }
   runDraw(true);
@@ -62,33 +66,42 @@ async function runPoll() {
   RUN.polling = false;
   if (RUN.run?.finished) { const st = await runApi("state", {}, true); if (!st.error) RUN.st = { ...RUN.st, ...st }; runDraw(); if (RUN.tab === "run") runShow(); }
 }
-async function runCheck() {
-  RUN.busy = "check"; RUN.err = ""; runDraw();
+async function runCheck(quiet) {  // quiet: after a change to the variables, while the person goes on
+  const stamp = RUN.st.env?.stamp;
+  if (!quiet) { RUN.busy = "check"; RUN.err = ""; runDraw(); }
   const j = await runApi("check", {});
-  RUN.busy = "";
-  if (j.error) RUN.err = j.error; else RUN.conn = j;
+  if (!quiet) RUN.busy = "";
+  if (!j.error) RUN.conn = { ...j, stamp }; else if (!quiet) RUN.err = j.error;
   runDraw();
   return !j.error;
 }
 const runUnseen = () => (RUN.conn?.rows || []).filter(r => !r.allowed && (r.kind !== "trace" || RUN.st.tracing));
-async function runStart(anyway) {
+async function runStart(yes = {}) {  // yes: what the person said to go on with (env: empty values, conn: addresses not approved)
   const e = runEntry();
   if (!RUN.st?.on || runLive() || RUN.busy) return;
   if (!e) { RUN.err = "실행할 API 나 그래프를 지도에서 찾지 못했습니다."; runDraw(); return; }
   const f = runForm(e);
   if (e.question && !String(f.values[e.question] ?? "").trim()) { toast("질문을 입력하세요"); $("#rxQ")?.focus(); return; }
-  if (!anyway && !RUN.conn) await runCheck();
-  if (!anyway && runUnseen().length) { RUN.tab = "conn"; RUN.want = true; runDraw(true); runShow(); $("#rxApprove")?.focus(); return; }
+  await EV.busy;  // a value typed a moment ago
+  const now = await runApi("env", {}, true); if (!now.error) RUN.st.env = now;  // the file may have changed since the last run
+  if (!yes.env && (RUN.st.env?.file?.why || evLeft().length)) { RUN.tab = "env"; EV.want = !RUN.st.env.file?.why; if (!EV.want) EV.find = null; runDraw(true); runShow(); $("#detail").scrollTop = 0; ($("#evFill") || $("#rxLost"))?.focus(); return; }
+  RUN.go = yes;
+  if (!yes.conn && RUN.conn?.stamp !== RUN.st.env?.stamp) await runCheck();
+  if (!yes.conn && runUnseen().length) { RUN.tab = "conn"; RUN.want = true; runDraw(true); runShow(); $("#rxApprove")?.focus(); return; }
   RUN.want = false; RUN.busy = "start"; RUN.err = ""; runDraw();
   const headers = e.headers.map(h => ({ name: h.name, in: h.in, ...(f.heads[h.name].by === "env" ? { env: f.heads[h.name].env } : { value: f.heads[h.name].value }) }));
   const values = Object.fromEntries(e.fields.filter(x => x.name in f.values).map(x => [x.name, f.values[x.name]]));
   const j = await runApi("start", { entry: e.key, values, headers });
   RUN.busy = "";
-  if (j.error) { RUN.err = j.error; if (/값|형식|헤더|환경변수|숫자/.test(j.error)) RUN.tab = "form"; runDraw(true); return; }
+  if (j.error) { RUN.err = j.error; if (/연결한 \.env/.test(j.error)) RUN.tab = "env"; else if (/값|형식|헤더|환경변수|숫자/.test(j.error)) RUN.tab = "form"; runDraw(true); return; }
   RUN.tab = "run"; window.lgsCode?.undock?.();
   const p = await runApi("poll", { ver: "" }, true);
   if (p.run) { runTake(p.run); runDraw(true); runPoll(); }
 }
+async function runOff(forget) {
+  EV.off = false; RUN.st = await runApi("on", { on: false, forget }); runReset(); await runLoad(); $("#rxOn")?.focus();
+}
+function runReset() { RUN.conn = null; RUN.run = null; RUN.tab = ""; EV.find = null; EV.note = EV.err = ""; EV.more = false; Object.assign(RP, { steps: [], order: [], main: [], missing: { nodes: [], edges: [] } }); }
 async function runStop() { await runApi("stop", {}); }
 async function runAnswer(value) {
   const a = RUN.run?.ask; if (!a) return;
@@ -101,7 +114,7 @@ async function runAnswer(value) {
 // ---- the bar over the map: question, run / stop, connections
 const runWord = { starting: "불러오는 중", running: "실행 중", waiting: "응답 대기", done: "끝까지 실행", failed: "문제 발견", stopped: "중지함", limit: "한도 도달" };
 function runBar() {
-  const on = RUN.st?.on, e = on && runEntry(), f = e && runForm(e), r = RUN.run, live = runLive(), n = RUN.conn ? RUN.conn.rows.length : "";
+  const on = RUN.st?.on, e = on && runEntry(), f = e && runForm(e), r = RUN.run, live = runLive(), need = on ? evNeed().length : 0, left = need && evLeft().length;
   const cls = !r ? "" : r.status === "done" ? "ok" : ["failed", "limit"].includes(r.status) ? "bad" : r.status === "stopped" ? "" : "acc";
   return `<form class="rx-bar" id="rxBar" aria-label="실행">
     <input id="rxQ" class="rx-q" aria-label="질문" placeholder="${on ? "에이전트에게 물어볼 내용" : "실행 기능이 꺼져 있습니다"}" autocomplete="off" value="${esc(e?.question ? f.values[e.question] ?? "" : "")}" ${on && e?.question ? "" : "disabled"}>
@@ -109,7 +122,7 @@ function runBar() {
     ${live ? `<button type="button" class="btn rx-stop" data-rx="stop">${icon("stop")}중지</button>` : `<button class="btn btn-primary" id="rxGo" ${on && !RUN.busy ? "" : "disabled"}>${icon("play")}${RUN.busy === "start" ? "시작하는 중" : r ? "다시 실행" : "실행"}</button>`}
     <span class="rx-sep"></span>
     ${r ? `<button type="button" class="chip rx-st ${cls}" data-rx="run" aria-pressed="${RUN.tab === "run"}" title="실행 결과 보기">${icon(r.status === "done" ? "check" : cls === "bad" ? "warn" : live ? "play" : "stop")}${runWord[r.status]}${r.finished ? ` <span class="num">${rpSecs(r.seconds)}</span>` : ""}</button>` : ""}
-    <button type="button" class="btn" data-rx="conn" aria-pressed="${RUN.tab === "conn"}" ${on ? "" : "disabled"}>${icon("plug")}연결 <span class="num">${n}</span></button>
+    <button type="button" class="btn${left ? " rx-left" : ""}" data-rx="env" aria-pressed="${["env", "conn"].includes(RUN.tab)}" ${on ? "" : "disabled"} title="환경변수와 연결">${icon("lock")}환경변수${need ? ` <span class="num">${need - left}/${need}</span>` : ""}</button>
     <button type="button" class="btn" data-rx="close" title="${live ? "실행을 중지하고 지도로" : "실행 화면을 닫고 지도로"}">${icon("x")}${live ? "중지하고 닫기" : "닫기"}</button></form>`;
 }
 
@@ -205,15 +218,13 @@ function panelConn() {
       <span class="rx-act">${pick}${r.allowed && !off ? `<button class="icon-btn sm" data-rxforget="${esc(r.key)}" title="승인 취소" aria-label="${esc(r.key)} 승인 취소">${icon("x")}</button>` : ""}</span></li>`;
   };
   const callout = RUN.want && un.length ? `<div class="callout warn rx-want"><div><b>처음 보는 주소 ${un.length}개가 있습니다</b><p>실행하면 이 주소에 연결할 수 있습니다. 운영 서버가 아닌지 확인하세요.</p><div class="rx-btns"><button class="btn btn-primary" id="rxApprove" data-rx="approve-run">모두 승인하고 실행</button><button class="btn" data-rx="run-anyway" title="연결하려는 순간에 하나씩 묻습니다">승인 없이 실행</button></div></div></div>` : "";
-  return [`${icon("plug")}<h2>연결 확인</h2><div class="act"><button class="btn sm" data-rx="check" ${RUN.busy ? "disabled" : ""}>${icon("redo")}${RUN.busy === "check" ? "확인하는 중" : "다시 확인"}</button></div>`, `<div class="rx-p">${callout}
-    <p class="muted">프로젝트의 <code>.env</code> 와 환경변수에서 찾은 주소입니다. 값은 보여주지 않습니다.</p>
-    ${!c ? `<p class="muted">${RUN.busy === "check" ? "주소를 찾는 중입니다." : ""}</p>` : `${c.dotenv ? "" : `<p class="callout warn">${icon("warn")}프로젝트 폴더에 .env 파일이 없습니다.</p>`}
-      ${c.rows.length ? `<ul class="rx-list">${c.rows.map(row).join("")}</ul>${un.length > 1 && !callout ? `<button class="btn sm" data-rx="approve">모두 승인 (${un.length})</button>` : ""}` : `<p class="muted">주소가 들어 있는 환경변수를 찾지 못했습니다. 코드에 적힌 주소는 연결하는 순간에 묻습니다.</p>`}
-      ${c.proxy.length ? `<p class="qhelp">${esc(c.proxy.join(", "))} 가 설정되어 있습니다. 위 결과는 프록시를 거치지 않고 직접 연결한 결과입니다.</p>` : ""}
-      ${c.empty.length ? `<section class="fsec"><h3>${icon("warn")}비어 있는 환경변수 <span class="muted num">${c.empty.length}</span></h3><p class="mono rx-names">${c.empty.map(esc).join(", ")}</p></section>` : ""}`}
+  return [`${evHead()}<div class="act"><button class="btn sm" data-rx="check" ${RUN.busy ? "disabled" : ""}>${icon("redo")}${RUN.busy === "check" ? "확인하는 중" : "다시 확인"}</button></div>`, `<div class="rx-p">${callout}
+    <p class="muted"><code>.env</code> 와 환경변수, 직접 입력한 값에서 찾은 주소입니다. 값은 보여주지 않습니다. 값을 바꿔 주소가 달라지면 다시 승인합니다.</p>
+    ${!c ? `<p class="muted">${RUN.busy === "check" ? "주소를 찾는 중입니다." : ""}</p>` : `${c.rows.length ? `<ul class="rx-list">${c.rows.map(row).join("")}</ul>${un.length > 1 && !callout ? `<button class="btn sm" data-rx="approve">모두 승인 (${un.length})</button>` : ""}` : `<p class="muted">주소가 들어 있는 환경변수를 찾지 못했습니다. 코드에 적힌 주소는 연결하는 순간에 묻습니다.</p>`}
+      ${c.proxy.length ? `<p class="qhelp">${esc(c.proxy.join(", "))} 가 설정되어 있습니다. 위 결과는 프록시를 거치지 않고 직접 연결한 결과입니다.</p>` : ""}`}
     ${s.unseen?.length ? `<section class="fsec"><h3>${icon("unlock")}안을 볼 수 없지만 허용한 것</h3><ul class="rx-list">${s.unseen.map(k => `<li class="rx-cx"><span class="muted">${icon("code")}</span><div><b class="mono">${esc(k)}</b><span class="d">안에서 하는 호출은 하나씩 묻지 않습니다</span></div><span class="rx-act"><button class="btn sm" data-rxunseen="${esc(k)}">허용 취소</button></span></li>`).join("")}</ul></section>` : ""}
     <section class="fsec"><h3>${icon("lock")}한 번 실행의 한도</h3><div class="rx-lim">${[["steps", "단계", ""], ["seconds", "시간", "초"], ["llm", "LLM 호출", "번"]].map(([k, n, u]) => `<label>${n}<input type="number" min="1" data-rxlimit="${k}" value="${L[k]}">${u}</label>`).join("")}</div><p class="qhelp">넘으면 멈춥니다. 사람이 답하는 시간은 세지 않습니다.</p></section>
-    ${SAFE}<p class="rx-off"><button class="btn sm" data-rx="off">이 프로젝트에서 실행 기능 끄기</button></p></div>`];
+    ${SAFE}${EV.off ? `<div class="callout warn rx-want" role="alert"><div><b>직접 입력한 값 ${s.env.typed}개도 지울까요?</b><p>${s.env.keep ? `${s.env.store === "keychain" ? "키체인" : "이 PC"}에 저장한 값도 함께 지웁니다.` : "두면 앱을 끌 때까지 남습니다."}</p><div class="rx-btns"><button type="button" class="btn btn-primary" id="evWipe" data-ev="off-wipe">지우고 끄기</button><button type="button" class="btn" data-ev="off-keep">값은 두고 끄기</button><button type="button" class="btn" data-ev="off-no">취소</button></div></div></div>` : `<p class="rx-off"><button class="btn sm" data-rx="off">이 프로젝트에서 실행 기능 끄기</button></p>`}</div>`];
 }
 function panelForm() {
   const es = RUN.st.entries || [], e = runEntry(), f = e && runForm(e);
@@ -309,6 +320,11 @@ rpDetail = function (head, body) {
     head.querySelector(".act")?.insertAdjacentHTML("afterbegin", `<button class="btn sm" data-rx="run">${icon("back")}결과로</button>`);
     return;
   }
+  if (RUN.tab === "env" && RUN.st?.on) {  // its pieces are redrawn one by one: run_env.js
+    const h = panelEnvHead(); if (head._rx !== h) { head.innerHTML = h; head._rx = h; }
+    if (body._tab !== "env") { body._rx = ""; body._tab = "env"; }
+    evPaint(body); return;
+  }
   const [h, b] = !RUN.st ? ["<h2>실행</h2>", `<div class="rx-p"><p class="muted">${esc(RUN.err || "불러오는 중입니다.")}</p></div>`] : !RUN.st.on ? panelOff() : RUN.tab === "form" ? panelForm() : RUN.tab === "run" && RUN.run ? panelRun() : panelConn();
   const err = RUN.err && RUN.st ? `<p class="callout bad rx-err1" role="alert">${icon("warn")}${esc(RUN.err)}</p>` : "", html = err + b;
   if (head._rx !== h) { head.innerHTML = h; head._rx = h; }
@@ -387,10 +403,12 @@ $("#app").addEventListener("click", async (e) => {
   if (a === "stop") return runStop();
   if (a === "close") { if (runLive()) await runStop(); parent.postMessage({ lgs: "run-end" }, location.origin); return; }
   if (a === "check") return runCheck();
-  if (a === "on" || a === "off") { if (a === "on") b.disabled = true; RUN.st = await runApi("on", { on: a === "on" }); RUN.conn = null; RUN.run = null; RUN.tab = "conn"; Object.assign(RP, { steps: [], order: [], main: [], missing: { nodes: [], edges: [] } }); await runLoad(); $(a === "on" ? "#rxQ" : "#rxOn")?.focus(); return; }
-  if (a === "approve" || a === "approve-run") { await runSet("address", runUnseen().map(r => r.key), true); if (a === "approve-run") runStart(true); return; }
-  if (a === "run-anyway") return runStart(true);
-  if (["form", "conn", "run"].includes(a)) { RUN.tab = a; RUN.err = ""; if (a !== "conn") RUN.want = false; if (a === "run" && RUN.run) runTake(RUN.run); window.lgsCode?.undock?.(); if (UI.detailCollapsed) toggleDetail(); runDraw(true); runShow(); }
+  if (a === "off" && RUN.st.env && (RUN.st.env.typed || RUN.st.env.keep)) { EV.off = true; runDraw(); $("#evWipe")?.focus(); return; }
+  if (a === "off") return runOff(false);
+  if (a === "on") { b.disabled = true; RUN.st = await runApi("on", { on: true }); runReset(); await runLoad(); $("#rxQ")?.focus(); return; }
+  if (a === "approve" || a === "approve-run") { await runSet("address", runUnseen().map(r => r.key), true); if (a === "approve-run") runStart({ ...RUN.go, conn: true }); return; }
+  if (a === "run-anyway") return runStart({ ...RUN.go, conn: true });
+  if (["env", "form", "conn", "run"].includes(a)) { RUN.tab = a; RUN.err = ""; EV.off = EV.want = false; if (a !== "conn") RUN.want = false; if (a === "run" && RUN.run) runTake(RUN.run); window.lgsCode?.undock?.(); if (UI.detailCollapsed) toggleDetail(); runDraw(true); runShow(); }
 });
 $("#app").addEventListener("input", (e) => {
   const d = e.target.dataset, x = runEntry(), f = x && runForm(x); if (!f) return;
@@ -418,4 +436,5 @@ setInterval(() => {  // the seconds move between two events
   if (runLive() && !RUN.run.ask) { RUN.run.active += 1; if (S.tab === "map" && RUN.tab === "run" && $("#detailHead")) rpDetail($("#detailHead"), $("#detail")); }
 }, 1000);
 addEventListener("beforeunload", () => { RUN.form = {}; });
+/*__RUN_ENV_JS__*/
 runLoad();

@@ -4,6 +4,29 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.48.0 · 2026-12-23
+
+**Fill the environment variables a run needs**
+
+### New
+
+- The run screen has an 환경변수 (environment variables) tab: the variables your code reads, grouped as LLM, DB, outside API, tracing and other, with how many of the required ones are filled (환경변수 5/6).
+- The app looks for .env files in other folders and worktrees of the same repo, and you link one. It remembers only where the file is and reads it at each run. It never copies or changes it. 다른 파일 (another file) opens the system's file window.
+- Type what is missing, or paste several KEY=VALUE lines. Typed values win over the linked file, then the project's own .env, then this machine's environment. Every row says where its value comes from.
+- Typed values are gone when the app closes. If you choose to keep them, they go to the Keychain on macOS and to a file only your account can read on Windows and Linux (that file is not encrypted).
+
+### Improved
+
+- Run records and error texts hide every value from a .env or typed by you, whatever its name, also when it is URL-encoded, in base64 or a password inside an address. Common short values (1, true, info) are hidden only next to their variable's name.
+- In a run, the project's own .env now wins over this machine's environment. It was the other way round.
+- Variables whose name is made up while the code runs are no longer counted. They are listed apart with their code line.
+- A chat question that contains @.env does not make Claude Code read that file.
+
+### Fixed
+
+- .env names with a hyphen or a dot (app-llm-api-key), values over several lines, export and ${OTHER} are read.
+- On Macs that always show scroll bars, a black strip was drawn at the right edge of Flow.
+
 ## v1.47.0 · 2026-12-23
 
 **Tags for what has to be given, its default, and who fills it**

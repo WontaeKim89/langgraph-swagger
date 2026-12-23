@@ -202,7 +202,11 @@ Load one recorded run from Langfuse (a `trace.json`, or a trace URL with your ke
 
 ### Run a question (optional, off by default)
 
-Press **실행** (run), type a question, and the project's own agent runs on your machine through its API code, with the real LLM and database from its `.env`. The map shows which node is running, waiting or failed. When something stops, a panel says which node, the reason, the line of your code and what was sent, by fixed rules and without an LLM. `interrupt()` questions are answered on the screen and the run continues.
+Press **실행** (run), type a question, and the project's own agent runs on your machine through its API code, with the real LLM and database its environment variables point to. The map shows which node is running, waiting or failed. When something stops, a panel says which node, the reason, the line of your code and what was sent, by fixed rules and without an LLM. `interrupt()` questions are answered on the screen and the run continues.
+
+The **환경변수** (environment variables) tab lists what the code reads and which required values are still empty. Link a `.env` from another folder or worktree of the same repo, or type the values. The app keeps only the path of a linked file and never changes it, and does not send a value back to the screen.
+
+![The environment variables tab: a linked .env and one typed value, all six required values filled](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-run-env.webp)
 
 It can cost money and change data, so read this first:
 
@@ -210,6 +214,7 @@ It can cost money and change data, so read this first:
 - An address the project has not used from the app before needs your approval. HTTP calls other than GET, HEAD and OPTIONS made by Python libraries (httpx, requests, aiohttp, urllib and others) stop before they are sent and show the method, address and body.
 - **Not stopped:** database writes, message queues, mail, files, LLM and embedding calls, and whatever a child process, gRPC or a native client does after you allow it. Use a development database or a read-only account.
 - 25 steps, 120 seconds and 20 LLM calls per run by default. **중지** (stop) ends the run and every process it started. Langfuse and LangSmith exports are off for these runs.
+- Typed values are gone when the app closes, unless you choose to keep them (macOS Keychain; on Windows and Linux a file only your account can read, not encrypted). Your agent's code gets the values as they are, and the app cannot control what it does with them.
 - Runs stay in the app's folder for 30 days, with secrets masked. The MCP server, exported maps and old versions cannot start a run.
 
 ![A run that stopped: the failed node on the map, the reason, the code line and what was sent on the right](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-run.webp)
@@ -307,7 +312,7 @@ The graph is never invoked and no LLM is called while building or showing a map.
 ## Privacy and security
 
 - Building and viewing a map makes no network request. Mermaid and fonts ship with the package.
-- **실행** (run) is off by default. Once you switch it on for a project it runs that project's code with its `.env`; see [what it stops and what it does not](#run-a-question-optional-off-by-default).
+- **실행** (run) is off by default. Once you switch it on for a project it runs that project's code with its `.env` or the one you link; see [what it stops and what it does not](#run-a-question-optional-off-by-default).
 - Secret files (`.env`, keys, certificates, `*.tfvars`, `*.tfstate`, ...) are never opened for display, and secret-looking values (API keys, passwords in URLs, connection-string keys) are masked everywhere the map shows or exports code.
 - The app's server listens on `127.0.0.1` only and serves files from the opened project only.
 - Optional features talk only to what you connect: comments to your repo's GitHub, trace replay to your Langfuse, chat to the provider you picked through your own CLI login. Tokens and keys stay in the macOS Keychain (a user-only file on Windows and Linux).

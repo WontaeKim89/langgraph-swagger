@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from langgraph_swagger import infra, redact, runner
+from langgraph_swagger import infra, redact, runenv, runner
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger.cli import PKG_PARENT, STATE_DIR
 
@@ -239,6 +239,8 @@ def explain(t: dict, ctx: dict) -> dict:
             what = "실행" if "사용을" in text else "연결"
             return out("blocked", f"허용하지 않은 {what} 때문에 멈췄습니다", text, "추적 도구가 필요한 코드면 연결 확인에서 켜세요" if "추적" in text else "필요한 연결이면 다시 실행해서 허용을 누르세요")
         return out("blocked", "취소한 호출 때문에 멈췄습니다", text, "다시 실행해서 확인을 누르거나, 연결 확인에서 이 주소의 방식을 바꾸세요")
+    if "LinkedEnvFile" in bases:
+        return out("env", "연결한 .env 파일을 읽지 못했습니다", runenv.WHY.get(t.get("key") or "", ""), "환경변수 탭에서 파일을 다시 고르세요")
     if "GraphRecursionError" in bases:
         return out("loop", "같은 노드를 계속 돌아 반복 한도를 넘었습니다", "반복에서 빠져나오는 조건이 이번 값으로 참이 되는지", "분기에 쓰는 state 필드를 쓰는 노드가 있는지")
     if re.search(r"no checkpointer set|requires.*checkpointer", msg, re.I):
@@ -254,7 +256,7 @@ def explain(t: dict, ctx: dict) -> dict:
         if "KeyError" in bases and t.get("key") and re.fullmatch(r"[A-Za-z][\w\-]+", t["key"]) and "environ" in str(t.get("code")):
             names = [t["key"]]
         if names:
-            return out("env", f"환경변수 {', '.join(names)} 가 비어 있습니다", "프로젝트의 .env 에 이 이름이 있는지")
+            return out("env", f"환경변수 {', '.join(names)} 가 비어 있습니다", "환경변수 탭에서 이 값이 채워져 있는지")
     if status in (401, 403) or bases & {"AuthenticationError", "PermissionDeniedError"}:
         return out("auth", f"{who}가 요청을 거절했습니다 ({status or 401}). 키가 없거나 권한이 없습니다", "키를 담는 환경변수가 이 서버의 것인지", "키가 만료되지 않았는지")
     if status == 404 or "NotFoundError" in bases:
@@ -306,6 +308,7 @@ class Run:
         self.finished = False
         self.result: dict = {}
         self.events = 0
+        self.masked = False  # the runner, which knows every value in use, has gone over the question
         self.seen = time.time()  # the last time a screen asked for this run
         self.proc = start_process(mgr.python(path), spec, mgr.root(path))
         threading.Thread(target=self._read, daemon=True).start()
@@ -384,7 +387,7 @@ class Run:
         if self.status not in LIVE:
             return
         if kind == "typed":  # back from the runner without the project's secrets, which only it reads: now it may be kept
-            self.about["question"] = ev["question"]
+            self.about["question"], self.masked = ev["question"], True
             self.mgr.change(self.path, last={**self.mgr.settings(self.path)["last"], ev["entry"]: ev["keep"], "entry": ev["entry"]})
             return
         if kind == "stage":
@@ -456,6 +459,8 @@ class Run:
         for o in self.obs.values():
             if not o.get("endTime"):  # the run ended in the middle of it
                 o["endTime"], o["cut"] = now, True
+        if not self.masked:
+            self.about["question"] = ""
         self.result = {**self.verdict(), "seconds": round(time.time() - self.started - self.waited, 2)}
         try:
             self.save()
@@ -631,7 +636,7 @@ class Run:
                 else:
                     out.append({"kind": "retry", "node": s.get("node"), "text": text})
             elif s["kind"] == "no_dotenv":
-                out.append({"kind": "env", "node": None, "text": "프로젝트 폴더에 .env 파일이 없습니다"})
+                out.append({"kind": "env", "node": None, "text": "이번 실행에 쓴 .env 나 입력한 값이 없습니다"})
             elif s["kind"] == "no_httpx":
                 out.append({"kind": "entry", "node": None, "text": "이 환경에 httpx 가 없어 API 를 거치지 않고 그래프를 직접 불렀습니다"})
             elif s["kind"] == "lent":
@@ -707,6 +712,7 @@ class Runs:
         self.lock = threading.RLock()
         self.run: Run | None = None
         self.checking: subprocess.Popen | None = None
+        self.env = runenv.RunEnv(self)  # the variables a run needs: typed values, the linked .env
 
     def log(self, text: str) -> None:
         from langgraph_swagger.app import applog
@@ -722,7 +728,7 @@ class Runs:
             got = json.loads(self._file(path).read_text("utf-8"))
         except (OSError, ValueError):
             got = {}
-        base = {"on": False, "allow": [], "real": [], "unseen": [], "tracing": False, "limits": dict(LIMITS), "last": {}}
+        base = {"on": False, "allow": [], "real": [], "unseen": [], "tracing": False, "limits": dict(LIMITS), "last": {}, "envfile": None, "keep": False}
         return {**base, **(got if isinstance(got, dict) else {})}
 
     def change(self, path: str, **kw: Any) -> dict:
@@ -735,10 +741,21 @@ class Runs:
             os.replace(tmp, f)
             return s
 
-    def forget(self, path: str) -> None:
+    def forget(self, path: str, values: bool = True) -> None:
+        """The project left the list. ``values``: also delete typed values that were kept (the person is asked)."""
         if self.run and self.run.path == path:
             self.run.stop()
+        kept = self.settings(path)["keep"]
+        if kept and values:
+            with contextlib.suppress(runenv.EnvError):  # said in the app log; the list entry goes all the same
+                self.env.wipe(path)
+                kept = False
+            if kept:
+                self.log("run: kept values could not be deleted")
+        self.env.forget(path)
         self._file(path).unlink(missing_ok=True)
+        if kept:
+            self.change(path, keep=True)  # so they are found, and can be deleted, when the project comes back
 
     def close(self) -> None:
         for p in (self.run and self.run.proc, self.checking):  # whatever its state says: nothing outlives the app
@@ -769,11 +786,11 @@ class Runs:
             raise RunError("지도가 아직 없습니다. 지도를 먼저 그려 주세요.") from None
 
     def _spec(self, path: str, model: dict, s: dict, mode: str) -> dict:
-        env = (model.get("infra") or {}).get("env") or []
+        """What the runner is told. It holds typed values: it goes over stdin and is never logged or stored."""
+        rows, _ = runenv.needs(model)
         return {"mode": mode, "root": self.root(path), "dotenv": path, "target": model["meta"].get("target"), "limits": s["limits"], "tracing": s["tracing"],
                 "allow": s["allow"], "real": s["real"], "unseen": s["unseen"], "llm": s.get("llm") or [],
-                "env": [x["name"] for x in env if x.get("kind") in ("address", "secret")],
-                "needed": [x["name"] for x in env if x.get("kind") in ("address", "secret") and any(not b.get("default") for b in x.get("read_by") or [])]}  # fmt: skip
+                "env": [x["name"] for x in rows if x["kind"] in ("address", "secret")], **self.env.spec(path)}  # fmt: skip
 
     def state(self, path: str) -> dict:
         s = self.settings(path)
@@ -783,6 +800,7 @@ class Runs:
         out = {"on": True, "limits": s["limits"], "tracing": s["tracing"], "real": s["real"], "unseen": s["unseen"], "last": s["last"], "recent": self.recent(path), "run": None}
         with contextlib.suppress(RunError):
             out["entries"] = entries(self.model(path))
+            out["env"] = self.env.view(path)
         if run:
             with run.cond:
                 out["run"] = run.view()
@@ -816,7 +834,7 @@ class Runs:
         order = {"llm": 0, "db": 1, "http": 2, "other": 3, "code": 4, "trace": 5}
         rows.sort(key=lambda r: (order[r["kind"]], r["label"]))
         self.change(path, llm=[r["key"] for r in rows if r["kind"] == "llm"])
-        return {"rows": rows, "dotenv": got["dotenv"], "empty": got["empty"], "proxy": got["proxy"], "unseen": s["unseen"]}
+        return {"rows": rows, "proxy": got["proxy"], "unseen": s["unseen"]}
 
     def start(self, path: str, body: dict) -> dict:
         s, model = self.settings(path), self.model(path)
@@ -886,6 +904,8 @@ class Runs:
             if name == "on" and post:
                 if not body.get("on") and self.run and self.run.path == path:
                     self.run.stop()
+                if not body.get("on") and body.get("forget"):
+                    self.env.wipe(path)
                 self.change(path, on=bool(body.get("on")))
                 return self.state(path), 200
             if not self.settings(path)["on"]:
@@ -899,12 +919,18 @@ class Runs:
                     run.cond.wait_for(lambda: str(run.ver) != seen or run.finished, timeout=15)
                     run.seen = time.time()
                     return {"run": run.view()}, 200
+            if name == "env" and not post:
+                return self.env.view(path), 200
             if name == "record" and not post:
                 return self.record(path, str(body.get("id") or "")), 200
             if not post:
                 return {"error": "not found"}, 404
             if name == "check":
                 return self.check(path), 200
+            if name == "envfind":
+                return self.env.find(path), 200
+            if name in ("envlink", "envpick", "envunlink", "envset", "envpaste", "envdrop", "envkeep"):
+                return self._env(name, path, body), 200
             if name == "allow":  # an address or a way out, allowed or taken back; a write mode
                 known = {"address": "allow", "real": "real", "unseen": "unseen"}[str(body.get("kind"))]
                 keys = [str(k)[:300] for k in body.get("keys") or []][:200]
@@ -934,11 +960,33 @@ class Runs:
                 m = tracemod.read_meta(self.app.home, path, tid)
                 ok = bool(m and m.get("source") == "run") and tracemod.delete(self.app.home, path, tid)
                 return {"ok": ok, "recent": self.recent(path)}, 200
-        except RunError as e:
+        except (RunError, runenv.EnvError) as e:
             return {"error": str(e)}, 200
         except (KeyError, TypeError, ValueError) as e:
             return {"error": f"요청을 이해하지 못했습니다 ({type(e).__name__})."}, 400
         return {"error": "not found"}, 404
+
+    def _env(self, name: str, path: str, body: dict) -> dict:
+        """One change to the variables, answered with how things are now (names and sources, no value)."""
+        out: dict = {}
+        try:
+            if name == "envlink":
+                self.env.link(path, str(body.get("id") or ""))
+            elif name == "envpick":
+                out["cancelled"] = not self.env.pick(path)
+            elif name == "envunlink":
+                self.change(path, envfile=None)
+            elif name == "envset":
+                self.env.set_one(path, str(body.get("name") or ""), body.get("value"))
+            elif name == "envpaste":
+                out = self.env.paste(path, body.get("text"))
+            elif name == "envdrop":
+                self.env.drop(path, str(body.get("name") or ""))
+            else:
+                self.env.keep(path, bool(body.get("on")))
+        except runenv.EnvError as e:
+            out["error"] = str(e)
+        return {**out, "env": self.env.view(path)}
 
 
 # ---------------------------------------------------------------------- self-check: python -m langgraph_swagger.runs

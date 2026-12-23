@@ -976,7 +976,8 @@ class _Scan:
                                     "conf": conf, **({"secret": True} if d.get("secret") else {})})  # fmt: skip
         for rd in self.env_read:
             e = entry(rd["name"])
-            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via", "required", "value", "empty", "runtime", "check") if k in rd})
+            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via", "required", "value", "empty", "runtime", "check") if k in rd}
+                                | ({"name": rd["name"]} if rd["name"] != e["name"] else {}))  # app-llm-key under APP_LLM_KEY: the name to set
             if rd.get("dynamic") and "dynamic" not in e["flags"]:
                 e["flags"].append("dynamic")
             if rd.get("secret"):
