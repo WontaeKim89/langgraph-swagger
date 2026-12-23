@@ -437,12 +437,12 @@ Limits: no re-running with changed values; no line-by-line inside a node; values
 
 **What is run.** The routes the map found (see [API request](#api-request)) and the graph itself (**그래프 직접 실행**). A route runs through your real FastAPI app, lifespan included, without a server: middleware, dependencies and token checks all apply. The graph entry skips the API, so what the API fills in (a signed-in user, for example) is missing. **요청 값** is the form made from the request, with the same [tags](#value-tags): defaults filled in, the values you used last kept on this machine. Values the API never reads are folded under **API 가 읽지 않는 값**. Type tokens and headers there or name an environment variable that holds them; typed ones are never stored. WebSocket and file-upload routes are not supported.
 
-**환경변수 (environment variables, since v1.48.0).** The variables your code reads, with the [tags](#value-tags) of the map. Required ones come first, grouped as LLM, DB, outside API, tracing and other; the ones that can be left out are folded. The button shows how many required values are filled (**환경변수 5/6**). A variable whose name the code makes up while running cannot be filled ahead; it is listed apart with its code line.
+**환경변수 (environment variables, since v1.48.0).** The variables your code reads, with the [tags](#value-tags) of the map. Required ones come first, grouped as LLM, DB, outside API, tracing and other; the ones that can be left out are folded. The button shows how many required values are filled (**환경변수 5/6**). When the code proves no value to be required, it says so (**꼭 필요하다고 확인된 값은 없습니다**) and shows how many of the names it reads are filled, with no count on the button and no warning before a run. [How the list is made](#which-variables-a-run-needs).
 
 ![The 환경변수 tab: files found in other folders of the same repo](assets/app-run-env.png)
 
-- *Link a `.env`.* The app looks in the folders it already knows with the same git remote and in their worktrees, not over your disk, and lists each `.env` or `.env.*` with its branch, age and how many of the needed names it has. Examples, templates and backups are left out. **다른 파일** opens the system's file window for a file elsewhere. Only the path is remembered. The file is read again at every check and run, and is never copied or changed. Links, devices, files over 1 MB and files that are not text are refused. If the file is gone, the panel says so and offers the list again.
-- *Type a value.* Enter or leaving the box saves it; from then on you can change or delete it, not see it. **여러 줄 붙여넣기** takes `KEY=VALUE` lines, keeps the names this project uses and names the ones it skipped.
+- *Link a `.env`.* The app looks in the folders it already knows with the same git remote and in their worktrees, not over your disk, and lists each `.env` or `.env.*` with its branch, age and how many of the required names it has (of all the names the code reads, when none is required). Examples, templates and backups are left out. **다른 파일** opens the system's file window for a file elsewhere. Only the path is remembered. The file is read again at every check and run, and is never copied or changed. Links, devices, files over 1 MB and files that are not text are refused. If the file is gone, the panel says so and offers the list again.
+- *Type a value.* Enter or leaving the box saves it; from then on you can change or delete it, not see it. **여러 줄 붙여넣기** takes `KEY=VALUE` lines. Names the list does not have are taken too (since v1.50.0) and shown apart under **목록에 없는 이름**: the code may make the name up while running. `PATH`, `HOME`, `PYTHON*` and the like are not taken, and a line that is no variable is counted, not repeated.
 - *Which value wins.* Typed, then the linked file, then the project's own `.env`, then this machine's environment. Each row shows the source. An empty value replaces nothing. A file does not replace `PATH`, `HOME`, `PYTHON*` and the like.
 - *Keeping typed values.* They are held in memory and are gone when the app closes. The checkbox at the bottom keeps them in the macOS Keychain, or on Windows and Linux in a file only your account can read, which is **not encrypted**. Unchecking deletes them; taking the project off the list, or switching the feature off, asks whether to delete them.
 - Starting with a required value empty gives a warning first; you can start anyway.
@@ -1065,6 +1065,16 @@ Since v1.14.2 everything the map shows or hands to an AI goes through one filter
 
 It is a heuristic on purpose: a false positive only hides a value from view.
 
+### Which variables a run needs
+
+Read from the source, nothing is run. Since v1.50.0:
+
+- **Only code a run reaches counts.** From the graph, its nodes, the API routes, `langgraph.json` and the project files that were imported to draw the map, imports are followed. A read in a test, in a folder left out with `--exclude`, or in a script nothing imports asks for nothing. Infra still lists it, marked **테스트 · 제외한 폴더** or **실행이 쓰지 않는 파일**; tests and left-out folders do not count for Required and "missing in deploy" there either.
+- **Names in lists and tables are followed.** `for key in KEYS: os.getenv(key)`, where `KEYS` is a list, tuple, set or dict written in the code: a module constant, a class or `self` attribute, merged with `+`, `|`, `*` or `**`, made by a comprehension, an f-string or a one-line helper, or given as an argument at every call. When a part cannot be told (a list that is appended to, a name out of the state or a config file), the names that are written are listed and the line stays under **이름을 코드에서 정하는 변수**.
+- **Required** needs code that stops without it: `os.environ["X"]`, a settings field without a default, or a check that raises, also for a whole list (`missing = [k for k in KEYS if not os.getenv(k)]` and a raise). What a list is called says nothing. A read in a branch (`if provider == "a"`), one of several names where the first that is set wins, a call inside a `try`, and a function nothing seems to call are "not in the code" (확인 필요) or Optional, never Required.
+
+Limits: names read by a library itself, by files that are not Python, or through `getattr` and other indirection are not seen. In a very large repo the reading stops after 10 seconds, and then only tests and left-out folders are told apart.
+
 ### Values a run uses
 
 Since v1.48.0, for the values of a linked `.env`, the project's own `.env` and those typed under **환경변수**:
@@ -1187,6 +1197,7 @@ src/langgraph_swagger/
   watch.py         follow a branch and rebuild
   render.py        HTML output
   infra.py         Infra view: repo file scanner, node links
+  envnames.py      which code a run reaches, and variable names taken from lists, tables and arguments
   infra_view.js    Infra view in the page (+ infra_view.css, infra_icons.json)
   redact.py        secret files refused, secret-looking values masked
   template.html    the page

@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from langgraph_swagger import codeview, gitsync, importguard, infra, redact, secretstore
+from langgraph_swagger import codeview, gitsync, importguard, infra, redact, runner, secretstore
 
 SERVICE = "LangGraph Swagger · Run values"
 VALUE_MAX, PASTE_MAX = 200_000, 1_000_000
@@ -54,12 +54,15 @@ def group_of(name: str) -> str:
 
 
 def needs(model: dict) -> tuple[list[dict], list[dict]]:
-    """(the variables the code reads, the places where it makes the name up while running)."""
+    """(the variables a run can read, the places where it makes the name up while running). Reads in tests, in folders
+    left out of the map and in files a run never gets to do not count (``envnames``)."""
     rows: dict[str, dict] = {}
     made: list[dict] = []
     for e in (model.get("infra") or {}).get("env") or []:
         by_name: dict[str, list[dict]] = {}
         for r in e.get("read_by") or []:
+            if r.get("side") or r.get("off"):
+                continue
             name = r.get("name") or e["name"]
             if "{" in name or "*" in name or "dynamic" in (e.get("flags") or []) and name == e["name"]:
                 at = {"file": r["file"], "line": r["line"]}
@@ -67,13 +70,13 @@ def needs(model: dict) -> tuple[list[dict], list[dict]]:
                     made.append(at)
             else:
                 by_name.setdefault(name, []).append(r)
-        for name, reads in by_name.items():
-            one = len(by_name) == 1 and "required" in e  # the map's own answer; two spellings are two variables
-            must = [r["required"] if "required" in r else not r.get("default") for r in reads]
-            need = e["required"] if one else True if True in must else None if None in must else False
-            shown = e if one else next((r for r in reads if r.get("value")), {})
+        put = e.get("set_at") or []
+        for name, reads in by_name.items():  # two spellings are two variables
+            one: dict = {"read_by": [{"required": not r.get("default"), **r} for r in reads]}
+            infra._env_need(one, put if len(put) == 2 else None)  # a third item: only code outside of a run sets it
+            need = one["required"]
             rows[name] = {"name": name, "required": need, "group": group_of(name), "kind": e.get("kind") or "config", "settings": any(r.get("via") for r in reads),
-                          **{k: shown[k] for k in ("value", "empty", "runtime") if shown.get(k) and need is not True}}  # fmt: skip
+                          **{k: one[k] for k in ("value", "empty", "runtime") if one.get(k)}}  # fmt: skip
     return list(rows.values()), made
 
 
@@ -197,8 +200,8 @@ class Finder:
         done = dict(done)  # a late thread may still add to the other one
         return [done[i] for i in sorted(done) if done[i] is not None], [x for i, x in enumerate(items) if i not in done]
 
-    def find(self, project: str, known: list[str], skip: Path, want: list[str], match: Any) -> dict:
-        """{files: [...], slow: [folder], refused: [folder]}"""
+    def find(self, project: str, known: list[str], skip: Path, want: list[dict], rest: list[dict], match: Any) -> dict:
+        """The files that fill the most of ``want``, then of ``rest``. {files: [...], slow: [folder], refused: [folder]}"""
         until = time.monotonic() + LOOK_SECONDS
 
         def look(folder: str) -> tuple | None:
@@ -248,7 +251,7 @@ class Finder:
                 if got["why"] in ("link", "kind", "gone"):
                     continue
                 out.append({"file": f, "label": f"{os.path.basename(folder)}/{n}", "folder": folder, "branch": branch, "at": got["at"], "why": got["why"],
-                            "has": sum(match(w, got["names"]) for w in want)})  # fmt: skip
+                            "has": sum(match(w, got["names"]) for w in want), "reads": sum(match(w, got["names"]) for w in [*want, *rest])})  # fmt: skip
             return out
 
         lists, late = self._each(list(places.values()), files, until + 2)
@@ -256,7 +259,7 @@ class Finder:
         for r in rows:  # two folders with one name: the folder above tells them apart
             if sum(x["label"] == r["label"] for x in rows) > 1:
                 r["label"] = f"{os.path.basename(os.path.dirname(r['folder']))}/{r['label']}"
-        rows.sort(key=lambda r: (bool(r["why"]), -r["has"], -r["at"]))
+        rows.sort(key=lambda r: (bool(r["why"]), -r["has"], -r["reads"], -r["at"]))
         return {"files": rows[:30], "slow": [*slow, *(p[0] for p in late)], "refused": refused, "repo": True}
 
 
@@ -317,7 +320,7 @@ class RunEnv:
             self._store(path)
 
     def set_one(self, path: str, name: str, value: Any) -> None:
-        if name not in self._wanted(path):
+        if name not in self._wanted(path) and name not in self.values(path):  # one that was pasted
             raise EnvError("이 프로젝트가 쓰는 변수가 아닙니다.")
         value = value.strip() if isinstance(value, str) else ""
         if not value:
@@ -327,17 +330,32 @@ class RunEnv:
         self.put(path, {name: value})
 
     def paste(self, path: str, text: Any) -> dict:
-        """Several ``KEY=VALUE`` lines: names this project uses are taken, the others are named."""
+        """Several ``KEY=VALUE`` lines. A name the map does not list is taken too (``extra``): the code may make it up
+        while running. Names about the machine are not (``guarded``), as with a .env."""
         if not isinstance(text, str) or len(text) > PASTE_MAX:
             raise EnvError("붙여넣은 내용이 너무 깁니다.")
-        want = self._wanted(path)
-        got = {k: v for k, v in importguard.parse_dotenv(text.replace("\0", "")).items() if v and len(v) <= VALUE_MAX}
-        given = {k: v for k, v in got.items() if k in want}
+        rows = needs(self.runs.model(path))[0]
+        want = {r["name"] for r in rows}
+        fold = {r["name"].upper(): r["name"] for r in rows if r["settings"] or os.name == "nt"}
+        given, out = {}, {"taken": 0, "extra": [], "guarded": [], "unread": 0}
+        for k, v in importguard.parse_dotenv(text.replace("\0", "")).items():
+            k = k if k in want else fold.get(k.upper(), k)
+            # a line that is no variable at all may be a piece of a secret: counted, not repeated
+            if k not in want and (not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.\-]{0,60}", k) or redact.text(k) != k or not v.strip("=")) or len(v) > VALUE_MAX:
+                out["unread"] += bool(v)
+            elif not v:
+                continue
+            elif k in want:
+                given[k] = v
+                out["taken"] += 1
+            elif runner.MACHINE.match(k):
+                out["guarded"].append(k)
+            else:
+                given[k] = v
+                out["extra"].append(k)
         if given:
             self.put(path, given)
-        # a line that is no variable at all may be a piece of a secret: counted, not repeated
-        named = [k for k in got if k not in want and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.\-]{0,60}", k) and redact.text(k) == k]
-        return {"taken": len(given), "skipped": named[:50], "unread": len(got) - len(given) - len(named)}
+        return out
 
     def drop(self, path: str, name: str) -> None:
         with self.lock:
@@ -390,10 +408,10 @@ class RunEnv:
     # ---- the linked file
     def find(self, path: str) -> dict:
         rows, _ = needs(self.runs.model(path))
-        want = [r for r in rows if r["required"]]
+        want, rest = [r for r in rows if r["required"]], [r for r in rows if not r["required"]]
         app = self.runs.app
         known = [e["path"] for e in list(app.recent)]
-        got = self.finder.find(path, known, app.home, want, has)
+        got = self.finder.find(path, known, app.home, want, rest, has)
         with self.lock:
             offer = self.offers[path] = {secrets.token_urlsafe(9): r["file"] for r in got["files"]}
         for fid, r in zip(offer, got["files"]):
@@ -401,7 +419,7 @@ class RunEnv:
             r["why"] = WHY.get(r["why"]) if r["why"] else None
             r["folder"] = _home(r["folder"])
             del r["file"]
-        return {**got, "slow": [_home(x) for x in got["slow"]], "refused": [_home(x) for x in got["refused"]], "need": len(want)}
+        return {**got, "slow": [_home(x) for x in got["slow"]], "refused": [_home(x) for x in got["refused"]], "need": len(want), "reads": len(rows)}
 
     def link(self, path: str, fid: str) -> None:
         file = self.offers.get(path, {}).get(fid)
@@ -440,6 +458,7 @@ class RunEnv:
         layers = (("typed", typed), ("file", linked["names"]), ("own", own["names"]), ("env", machine))
         for r in rows:
             r["from"] = next((k for k, names in layers if has(r, names)), None)
+        extra = sorted((k for k in typed if not any(has(r, {k}) for r in rows)), key=str.lower)
         order = {g: i for i, g in enumerate(("llm", "db", "api", "trace", "etc"))}
         rows.sort(key=lambda r: (order[r["group"]], r["name"].lower()))
         root = self.runs.root(path)
@@ -449,7 +468,7 @@ class RunEnv:
             m["code"] = lines[m["line"] - 1].strip()[:160] if 0 < m["line"] <= len(lines) else ""
         # changes whenever another set of values may be in use: the page then looks at the addresses again
         stamp = [file, linked["at"], own["at"], sorted(typed), self.rev.get(path, 0)]
-        return {"rows": rows, "made": made[:50], "file": {"label": _label(file), "folder": _home(os.path.dirname(file)), "at": linked["at"], "why": WHY.get(linked["why"]) if linked["why"] else None,
+        return {"rows": rows, "extra": [{"name": k, "from": "typed", "extra": True} for k in extra], "made": made[:50], "file": {"label": _label(file), "folder": _home(os.path.dirname(file)), "at": linked["at"], "why": WHY.get(linked["why"]) if linked["why"] else None,
                           "denied": linked["why"] in ("refused", "slow")} if file else None,
                 "own": own["why"] is None, "keep": bool(s.get("keep")), "lost": bool(s.get("keep")) and self.loaded.get(path) is False, "typed": len(typed),
                 "store": "keychain" if secretstore.keychain() else "file", "stamp": hashlib.sha1(repr(stamp).encode()).hexdigest()[:12]}  # fmt: skip
@@ -462,7 +481,8 @@ class RunEnv:
             why = names_in(file)["why"]
             if why:
                 raise EnvError(f"연결한 .env 파일을 읽지 못했습니다. {WHY[why]}. 환경변수에서 파일을 다시 고르거나 연결을 끊으세요.")
-        return {"envfile": file, "typed_env": dict(self.values(path)), "settings": [r["name"] for r in rows if r["settings"]]}
+        want = {r["name"] for r in rows}  # a name about the machine counts only while the project reads it
+        return {"envfile": file, "typed_env": {k: v for k, v in self.values(path).items() if k in want or not runner.MACHINE.match(k)}, "settings": [r["name"] for r in rows if r["settings"]]}
 
 
 def has(row: dict, names: set[str]) -> bool:
@@ -528,9 +548,13 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.runenv
             except EnvError:
                 pass
         env.set_one(t, "A_KEY", "planted-1")
-        got = env.paste(t, "export B_URL='http://h/x' # c\nOTHER=planted-2\nsk-" + "a1" * 20 + "=planted-3\nnothing\n")
-        assert got == {"taken": 1, "skipped": ["OTHER"], "unread": 1}, got
+        got = env.paste(t, "export B_URL='http://h/x' # c\nOTHER=planted-2\nEMPTY=\nPATH=/planted\nPYTHONPATH=/planted\nsk-" + "a1" * 20 + "=planted-3\nplantedtoken==\nnothing\n")
+        assert got == {"taken": 1, "extra": ["OTHER"], "guarded": ["PATH", "PYTHONPATH"], "unread": 2}, got
         v = env.view(t)
+        assert v["extra"] == [{"name": "OTHER", "from": "typed", "extra": True}] and env.spec(t)["typed_env"]["OTHER"] == "planted-2"
+        env.set_one(t, "OTHER", "planted-4")
+        env.drop(t, "OTHER")
+        assert not env.view(t)["extra"]
         assert [r["from"] for r in v["rows"]] == ["typed", "typed"] and "planted" not in json.dumps(v) and not os.path.exists(os.path.join(t, "s.json"))
         env.keep(t, True)
         assert "planted-1" in Path(t, "s.json").read_text("utf-8")

@@ -22,7 +22,7 @@ import re
 import time
 from pathlib import Path
 
-from langgraph_swagger import miniyaml
+from langgraph_swagger import envnames, miniyaml
 from langgraph_swagger.uses import _link, _ups
 
 try:
@@ -109,6 +109,8 @@ class _Scan:
         self.variants: set[str] = set()
         self.tf: dict[str, dict] = {}  # dir -> {"blocks": [...], "vars": {}, "locals": {}, "tfvars": {variant: {var: value}}}
         self.secret_like: set[str] = set()  # SecretStr fields
+        self.envy: set[str] = set()  # those that speak of the environment
+        self.py: dict[str, str | ast.Module] = {}  # every Python file: its text, or its tree when it was read already
 
     # ------------------------------------------------------------------ walk
     def files(self):
@@ -119,10 +121,17 @@ class _Scan:
 
     def run(self) -> None:
         for p in self.files():
-            if time.perf_counter() - self.t0 > BUDGET:
+            if not self.partial and time.perf_counter() - self.t0 > BUDGET:
                 self.skipped.append({"file": "…", "reason": "time"})
                 self.partial += 1
-                break
+            if self.partial:  # the environment is still looked for: a wrong list of variables is worse than a slow map
+                if p.suffix == ".py":
+                    try:
+                        text = p.read_text("utf-8", errors="replace") if p.stat().st_size <= MAX_BYTES else ""
+                    except OSError:
+                        continue
+                    self.keep_py(p.relative_to(self.root).as_posix(), text)
+                continue
             rel = p.relative_to(self.root).as_posix()
             low = p.name.lower()
             kind = self.kind_of_file(rel, low)
@@ -635,7 +644,13 @@ class _Scan:
         return None
 
     # ------------------------------------------------------------------ python
+    def keep_py(self, rel: str, text: str) -> None:
+        self.py[rel] = text
+        if re.search(r"getenv|environ", text):
+            self.envy.add(rel)
+
     def f_python(self, rel: str, text: str):
+        self.keep_py(rel, text)
         if not re.search(r"getenv|environ|BaseSettings|__tablename__|Table\(|op\.|SELECT|INSERT|UPDATE|DELETE|select|insert|update|delete|revision", text):
             return False
         try:
@@ -643,6 +658,7 @@ class _Scan:
         except SyntaxError:
             self.skipped.append({"file": rel, "reason": "parse"})
             return False
+        self.py[rel] = tree
         if re.search(r"^revision\s*(?::[^=]+)?=", text, re.M) and re.search(r"^def upgrade\(", text, re.M):
             self.alembic(tree, rel)
         self.orm(tree, rel)
@@ -896,33 +912,6 @@ class _Scan:
                     # several names for one setting: any of them will do, so none of them is needed by itself
                     self.env_read.append({"name": nm, "file": rel, "line": s.lineno, "default": default, "via": f"{cls.name}.{s.target.id}", "secret": secret,
                                           "required": False if default else True if len(names) == 1 else None, **(_env_default(nm, val, made) if default else {})})  # fmt: skip
-        # os.getenv / os.environ.get / os.environ[...] / getenv / environ
-        _link(tree)
-        for n in ast.walk(tree):
-            if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)):
-                k = n.slice.value if isinstance(n.slice, ast.Constant) else consts.get(getattr(n.slice, "id", None))
-                if isinstance(k, str):
-                    self.env_set.setdefault(k.upper(), [rel, n.lineno])
-            node, dflt, extra = None, False, {}
-            if isinstance(n, ast.Call) and n.args:
-                f = n.func
-                fn = ast.unparse(f)
-                if re.fullmatch(r"(os\.)?getenv|(os\.)?environ\.get|(os\.)?environ\.setdefault", fn):
-                    node, dflt = n.args[0], len(n.args) > 1 or any(k.arg == "default" for k in n.keywords)
-                    val = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
-                    extra = _env_optional(n, val)
-            elif isinstance(n, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)) and isinstance(n.ctx, ast.Load):
-                node = n.slice
-                extra = {"required": _env_must(n)}
-            if node is None:
-                continue
-            name = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else consts.get(node.id) if isinstance(node, ast.Name) else None
-            if name:
-                raw = extra.pop("raw", None)
-                self.env_read.append({"name": name, "file": rel, "line": n.lineno, "default": dflt, **extra, **(_env_default(name, raw) if raw is not None else {})})
-            else:
-                pat = _fstring_pattern(node, consts)
-                self.env_read.append({"name": pat or "{" + ast.unparse(node)[:40] + "}", "file": rel, "line": n.lineno, "default": dflt, "dynamic": True})
         # SQL strings (call args, module constants)
         seen: set[int] = set()
         for n in ast.walk(tree):
@@ -934,6 +923,102 @@ class _Scan:
                     seen.add(id(sub))
                 for t in _sql_tables(s):
                     self.table(t)["sources"].append({"kind": "sql", "file": rel, "line": n.lineno, "verb": _sql_verb(s)})
+
+    # ------------------------------------------------------------------ os.getenv / os.environ
+    def environ(self, model: dict, exclude: tuple = (), imports: tuple = ()) -> None:
+        """Every read of the environment: which names it can be, whether it stops without them, and whether a run gets there."""
+        until = time.perf_counter() + 2 * BUDGET
+        trees: dict[str, ast.Module] = {}
+        for rel in sorted(self.py, key=lambda f: f not in self.envy):
+            if time.perf_counter() > until:
+                if "time" not in {x["reason"] for x in self.skipped}:
+                    self.skipped.append({"file": "…", "reason": "time"})
+                break
+            try:
+                x = self.py[rel]
+                tree = ast.parse(x) if isinstance(x, str) else x
+                envnames.prepare(tree)
+                trees[rel] = tree
+            except (SyntaxError, ValueError, RecursionError):
+                continue
+        else:
+            until = 0.0
+        if until:  # not every file was seen: then nothing is said about what a run reaches
+            model = {}
+        start = {*(model.get("meta") or {}).get("ran", []), *envnames.roots_of(self.root)} if model else ()
+        N = envnames.Names(trees, model, exclude, start, imports if model else (), bool(until))
+
+        def where(rel: str, n: ast.AST | None = None) -> dict:
+            if rel not in N.files:
+                return {"side": True} if N.side(rel) else {"off": True}
+            return {} if n is None or N.reached(rel, n) else {"idle": True}
+
+        for r in self.env_read:  # the fields of settings classes
+            r |= where(r["file"])
+        for rel, tree in N.T.items():
+            if rel not in self.envy:
+                continue
+            for n in sorted(N.nodes(rel, ast.Subscript, ast.Call, ast.Compare), key=lambda n: (n.lineno, n.col_offset)):
+                try:
+                    self._env_at(N, rel, n, where)
+                except RecursionError:
+                    self.skipped.append({"file": rel, "reason": "parse"})
+
+    def _env_at(self, N: envnames.Names, rel: str, n: ast.expr, where) -> None:
+        node = val = None
+        has = False
+        if isinstance(n, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)):
+            if isinstance(n.ctx, ast.Store):
+                at = where(rel, n)
+                for k in N.names(rel, n.slice)[0] if "side" not in at else ():
+                    old = self.env_set.get(k.upper())
+                    if not old or len(old) > 2 and not at:  # what a run sets itself says more
+                        self.env_set[k.upper()] = [rel, n.lineno, *(["off"] if at else [])]
+            node = n.slice if isinstance(n.ctx, ast.Load) else None
+        elif isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.In, ast.NotIn)) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.comparators[0])):
+            node, has = n.left, True
+        elif isinstance(n, ast.Call) and n.args and re.fullmatch(r"(os\.)?getenv|(os\.)?environ\.(get|setdefault)", ast.unparse(n.func)):
+            node = n.args[0]
+            val = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
+        if node is None:
+            return
+        at = {"file": rel, "line": n.lineno, **where(rel, n)}
+        rows: dict[str, dict] = {}
+        whole = True
+        branch = N.maybe(rel, n)
+        for env, caught in N.sites(rel, n):
+            names, all_ = N.names(rel, node, env)
+            whole &= all_
+            given = val
+            if val is not None and not isinstance(val, ast.Constant):
+                got = N.ev(rel, val, env)
+                given = ast.Constant(None if got[0] is None else got[0]) if len(got) == 1 and not got.open and (got[0] is None or isinstance(got[0], (str, int, float))) and env else val
+            if isinstance(n, ast.Subscript):
+                extra = {"required": _env_must(n)}
+            elif has:
+                extra = _env_lacks(n) or {"required": False}
+            else:
+                extra = _env_lacks(n) if given is None or isinstance(given, ast.Constant) and given.value is None else None
+                extra = extra or _env_optional(n, given)
+            raw = extra.pop("raw", None)
+            if env and isinstance(raw, ast.expr) and any(isinstance(x, ast.Name) and x.id in env for x in ast.walk(raw)):
+                raw = None  # the helper's own argument says nothing about the default
+            literal = isinstance(node, ast.Constant)
+            if extra["required"] and branch:
+                extra["required"] = None
+            if extra["required"] and not literal:
+                loop = N.every(rel, n, node, env)
+                if len(names) > 1 and not (loop and _within(extra.get("check"), loop, n)) or caught or not all_:
+                    extra["required"] = None  # one of several, or the caller goes on without it
+            for k in names:
+                new = {"name": str(k), **at, "default": given is not None and not (isinstance(given, ast.Constant) and given.value is None), **extra, **(_env_default(k, raw) if raw is not None else {}),
+                       **({} if literal or not k.at or k.at == (rel, n.lineno) else {"named": list(k.at)})}  # fmt: skip
+                old = rows.get(k)
+                rows[k] = new if old is None or (old["required"] is not True and new["required"] is not False) else old
+        self.env_read += rows.values()
+        if not whole and not has:
+            pat = _fstring_pattern(node, {}) if not rows else None
+            self.env_read.append({"name": pat or "{" + ast.unparse(node)[:40] + "}", **at, "default": val is not None, "dynamic": True})
 
     # ------------------------------------------------------------------ result
     def result(self) -> dict:
@@ -976,7 +1061,7 @@ class _Scan:
                                     "conf": conf, **({"secret": True} if d.get("secret") else {})})  # fmt: skip
         for rd in self.env_read:
             e = entry(rd["name"])
-            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via", "required", "value", "empty", "runtime", "check") if k in rd}
+            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via", "required", "value", "empty", "runtime", "check", "named", "side", "off", "idle") if k in rd}
                                 | ({"name": rd["name"]} if rd["name"] != e["name"] else {}))  # app-llm-key under APP_LLM_KEY: the name to set
             if rd.get("dynamic") and "dynamic" not in e["flags"]:
                 e["flags"].append("dynamic")
@@ -985,6 +1070,7 @@ class _Scan:
         deploys = {"terraform", "compose", "k8s", "docker"} & {d["source"] for d in self.env_def}
         code_read = bool(self.env_read)
         for key, e in env.items():
+            e["read_by"].sort(key=lambda r: bool(r.get("side")) * 2 + bool(r.get("off")))
             _env_need(e, self.env_set.get(key))
             if e["kind"] != "secret":
                 e["kind"] = "secret" if SECRETY.search(e["name"]) or any(d.get("secret") for d in e["defined_in"]) else "address" if ADDRESSY.search(e["name"]) else "config"
@@ -995,7 +1081,8 @@ class _Scan:
                 for d in e["defined_in"]
             ):  # set for the agent (a template, its container app / service), never read: other containers' env is theirs
                 e["flags"].append("unused")
-            if deploys and e["read_by"] and not any(r.get("default") for r in e["read_by"]) and "dynamic" not in e["flags"] \
+            ours = [r for r in e["read_by"] if not r.get("side")]
+            if deploys and ours and not any(r.get("default") or r.get("named") and r.get("required") is False for r in ours) and "dynamic" not in e["flags"] \
                     and not any(d["source"] in deploys for d in e["defined_in"]):  # fmt: skip
                 e["flags"].append("missing_in_deploy")
         tables = []
@@ -1154,6 +1241,12 @@ def _env_must(n: ast.expr) -> bool | None:
             return None
         if isinstance(p, (ast.If, ast.IfExp, ast.BoolOp)) and key in ast.unparse(p.values[0] if isinstance(p, ast.BoolOp) else p.test) and n not in ast.walk(p.test if not isinstance(p, ast.BoolOp) else p.values[0]):  # fmt: skip
             return None
+        if isinstance(p, ast.comprehension) or isinstance(p, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            tests = [ast.unparse(i) for g in (p.generators if not isinstance(p, ast.comprehension) else [p]) for i in g.ifs if n not in ast.walk(i)]
+            if any(re.fullmatch(re.escape(key) + r" in (os\.)?environ", i) for i in tests):
+                return False  # only those that are there
+            if any(key in i for i in tests):
+                return None
         if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef)):
             break
     return True
@@ -1166,7 +1259,7 @@ def _env_optional(n: ast.Call, val: ast.AST | None) -> dict:
         last = up.values[-1]
         if len(up.values) == 2 and isinstance(last, ast.Constant):
             return {"required": False, "raw": last}
-        return {"required": False} if not any(isinstance(x, ast.Call) for x in ast.walk(last)) else {"required": None}
+        return {"required": False if not any(isinstance(x, ast.Call) and getattr(x.func, "id", "") not in ("str", "int", "float", "bool") for x in ast.walk(last)) else None}
     if val is not None and not (isinstance(val, ast.Constant) and val.value is None):
         return {"required": False, "raw": val}
     if isinstance(up, ast.Attribute) or isinstance(up, ast.Call) and getattr(up.func, "id", "") in ("int", "float"):
@@ -1186,9 +1279,54 @@ def _env_optional(n: ast.Call, val: ast.AST | None) -> dict:
     return {"required": False, "empty": True}
 
 
+def _env_lacks(n: ast.expr) -> dict | None:
+    """The names without a value are collected and the program stops: ``missing = [k for k in KEYS if not getenv(k)]``,
+    ``missing.append(k)``, ``if not all(...)``, then ``raise``."""
+    test: ast.AST = n
+    no = isinstance(n, ast.Compare) and isinstance(n.ops[0], ast.NotIn)
+    if isinstance(test.up, ast.UnaryOp) and isinstance(test.up.op, ast.Not):  # type: ignore[attr-defined]
+        test, no = test.up, not no  # type: ignore[attr-defined]
+    up = test.up  # type: ignore[attr-defined]
+    want = None
+    if no and isinstance(up, ast.If) and test is up.test:
+        if _stops(up.body):
+            return {"required": True, "check": up.lineno}
+        want = next((ast.unparse(b.value.func.value) for b in up.body if isinstance(b, ast.Expr) and isinstance(b.value, ast.Call) and isinstance(b.value.func, ast.Attribute) and b.value.func.attr in ("append", "add")), None)
+    elif isinstance(up, ast.comprehension) and no and test in up.ifs and len(up.ifs) == 1 or isinstance(up, ast.GeneratorExp) and test is up.elt:
+        comp = up.up if isinstance(up, ast.comprehension) else up  # type: ignore[attr-defined]
+        to = comp.up  # type: ignore[attr-defined]
+        fn = getattr(getattr(to, "func", None), "id", "")
+        if isinstance(comp, ast.GeneratorExp) and isinstance(up, ast.GeneratorExp):
+            whole = to.up if fn == "any" and no else to.up.up if fn == "all" and not no and isinstance(to.up, ast.UnaryOp) else None
+            return {"required": True, "check": whole.lineno} if isinstance(whole, ast.If) and _stops(whole.body) else None
+        if fn in ("list", "tuple", "set", "sorted"):
+            to = to.up
+        want = ast.unparse(to.targets[0]) if isinstance(to, ast.Assign) else ast.unparse(to.target) if isinstance(to, (ast.AnnAssign, ast.NamedExpr)) else None
+        if isinstance(to, ast.NamedExpr) and isinstance(to.up, ast.If) and _stops(to.up.body):  # type: ignore[attr-defined]
+            return {"required": True, "check": to.up.lineno}  # type: ignore[attr-defined]
+    if want is None:
+        return None
+    here = next(p for p in _ups(n) if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)))
+    for st in ast.walk(here):
+        if isinstance(st, ast.If) and st.lineno >= n.lineno and _stops(st.body) and ast.unparse(st.test) in (want, f"len({want}) > 0", f"len({want})"):
+            return {"required": True if st in here.body else None, "check": st.lineno, "all": True}
+    return None
+
+
+def _stops(body: list[ast.stmt]) -> bool:
+    return any(isinstance(x, ast.Raise) or isinstance(x, ast.Call) and ast.unparse(x.func) in ("sys.exit", "exit", "quit") for b in body for x in ast.walk(b))
+
+
+def _within(check: int | None, loop: ast.AST, n: ast.AST) -> bool:
+    """The check that stops the program looks at every name, not at the last one of the loop."""
+    return check is None or not isinstance(loop, (ast.For, ast.AsyncFor)) or loop.lineno <= check <= (loop.end_lineno or 0) or _env_lacks(n) is not None
+
+
 def _env_need(e: dict, put: list | None) -> None:
-    """One answer for a name read in several places: the strictest. No answer for a name made at run time."""
-    reads = [r for r in e["read_by"] if "required" in r]
+    """One answer for a name read in several places: the strictest of those that count. Tests and left-out folders do
+    not, and code nothing calls only when there is no other. No answer for a name made at run time."""
+    reads = [r for r in e["read_by"] if "required" in r and not r.get("side")]
+    reads = [r for r in reads if not r.get("idle")] or [{**r, "required": None} if r["required"] else r for r in reads]
     if not reads:
         return
     needs = {r["required"] for r in reads}
@@ -1357,9 +1495,10 @@ def _sql_verb(text: str) -> str:
     return "read"
 
 
-def scan(root: str | os.PathLike) -> dict:
+def scan(root: str | os.PathLike, model: dict | None = None, exclude: tuple = (), imports: tuple = ()) -> dict:
     s = _Scan(Path(root))
     s.run()
+    s.environ(model or {}, exclude, imports)
     return s.result()
 
 
