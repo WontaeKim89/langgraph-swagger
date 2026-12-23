@@ -642,7 +642,10 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .zoom svg.i { width: 13px; height: 13px; }
 .zoom .zpct { min-width: 50px; color: var(--muted); }
 
-.fscroll { cursor: grab; background: var(--canvas) radial-gradient(circle at 1px 1px, var(--canvas-dot) 1px, transparent 1.4px) 0 0 / 20px 20px; background-attachment: local; }
+/* The dots are on what scrolls, not background-attachment: local: with that, WebKit paints the track of an always-shown
+   scroll bar (a mouse is connected) black. No reserved gutter either: the canvas would end before its pane does. */
+.fscroll { cursor: grab; background: var(--canvas); scrollbar-gutter: auto; }
+.fscroll > .diagram { width: max-content; min-width: 100%; background: radial-gradient(circle at 1px 1px, var(--canvas-dot) 1px, transparent 1.4px) 0 0 / 20px 20px; }
 .fscroll.panning { cursor: grabbing; user-select: none; }
 .fscroll.dragging-node, .fscroll.dragging-node .node { cursor: grabbing; user-select: none; }
 .fscroll.dragging-node .node { transition: none; }
@@ -2802,12 +2805,14 @@ function agentToggle(g) {
 const agentTargetsOf = (g) => [...new Set(g.nodes.flatMap(agentTargets))];
 const agentCount = () => new Set(M.graphs.flatMap(agentTargetsOf)).size;
 /* zoom: null = fit the panel (re-fit on resize); a number = the user's zoom */
+const BAR = Object.assign(document.createElement("div"), { ariaHidden: "true" }); BAR.style.cssText = "position:fixed;left:-99px;top:0;width:50px;height:50px;overflow:scroll;visibility:hidden"; document.body.appendChild(BAR);
+const room = (box) => { const bar = BAR.offsetWidth - BAR.clientWidth; return [box.offsetWidth - bar, box.offsetHeight - bar]; };  // without a scroll bar's width, there or not: a fit must not change because one came or went
 let RESTORE = null;  // #zv=zoom,x,y: the view to come back to when the app swaps in a redrawn map
 function setZoom(z, F = FLOW) {
   const svg = F.el?.querySelector("svg");
   if (!svg || !F.w || !F.box) return;
   const box = F.box, sub = F === FSUB;
-  const fw = (box.clientWidth - 32) / F.w, fh = (box.clientHeight - 80) / F.h, whole = Math.min(1, fw, fh);
+  const [bw, bh] = room(box), fw = (bw - 32) / F.w, fh = (bh - 80) / F.h, whole = Math.min(1, fw, fh);
   // Fit = the whole graph when it still reads (>= LOD_AT); else fill the axis across the flow and scroll along it
   // (TB: the width, LR: the height), never below FIT_MIN. 전체 (fitMode whole) = the whole graph, down to 0.2.
   // An opened sub-graph (right panel) is always fitted whole.
