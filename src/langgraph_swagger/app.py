@@ -52,6 +52,7 @@ from langgraph_swagger import (
     presence,
     pyver,
     redact,
+    secretstore,
     update,
 )
 from langgraph_swagger import trace as tracemod
@@ -89,8 +90,6 @@ REMOTE_POLL_SECONDS = float(os.environ.get("LGS_REMOTE_POLL", "300"))  # 새 커
 
 # --------------------------------------------------------------------------- per-user files
 def support_dir() -> Path:
-    from langgraph_swagger import secretstore
-
     return secretstore.app_dir()  # per OS (LGS_APP_DIR for tests)
 
 
@@ -177,6 +176,56 @@ def pick_file(prompt: str, ext: str = "json") -> tuple[str | None, str | None]:
         f'p.canChooseDirectories = false; p.canChooseFiles = true; p.allowedFileTypes = $(["{ext}"]);',
     )
     return pick_folder_mac(prompt, jxa)
+
+
+_WIN_ENV = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms;"
+    "$d=New-Object System.Windows.Forms.OpenFileDialog; $d.Title='.env'; $d.DereferenceLinks=$false;"
+    "$d.Filter='.env|.env;.env.*;*.env|All files|*.*';"
+    "$o=New-Object System.Windows.Forms.Form; $o.TopMost=$true; if($d.ShowDialog($o) -eq 'OK'){$d.FileName}"
+)
+_TK_ENV = """
+import tkinter as t, tkinter.filedialog as f
+r = t.Tk(); r.withdraw()
+try: r.tk.call("tk_getOpenFile", "-foobar")
+except t.TclError: pass
+r.tk.call("set", "::tk::dialog::file::showHiddenBtn", "1"); r.tk.call("set", "::tk::dialog::file::showHiddenVar", "1")
+print(f.askopenfilename(title=".env") or "")
+"""
+
+
+def pick_env_file(prompt: str) -> tuple[str | None, str | None]:
+    """The system's file window for a .env, with hidden files shown: (path, error); both None when cancelled."""
+    if sys.platform == "darwin":
+        jxa = _PANEL_JXA.replace("p.canChooseDirectories = true; p.canChooseFiles = false;",
+                                 "p.canChooseDirectories = false; p.canChooseFiles = true; p.showsHiddenFiles = true;")  # fmt: skip
+        return pick_folder_mac(prompt, jxa)
+    if os.name == "nt":
+        cmds = [["powershell", "-NoProfile", "-STA", "-Command", _WIN_ENV]]
+    else:  # tk can show hidden files from the start; in zenity it is Ctrl+H
+        cmds = [[sys.executable, "-c", _TK_ENV]]
+        if shutil.which("zenity"):
+            cmds.append(["zenity", "--file-selection", f"--title={prompt} (숨김 파일 보기: Ctrl+H)"])
+    if _picker and _picker[0].poll() is None:
+        return None, "선택 창이 이미 열려 있습니다. 화면을 확인하세요."
+    for cmd in cmds:
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                                    creationflags=0x08000000 if os.name == "nt" else 0)  # fmt: skip
+        except OSError:
+            continue
+        _picker[:] = [proc]
+        try:
+            out, err = proc.communicate(timeout=PICK_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            return None, "파일 선택 창이 응답하지 않아 닫았습니다."
+        finally:
+            _picker[:] = []
+        if proc.returncode < 0 or not proc.returncode or cmd[0] == "zenity" and proc.returncode == 1 and not err.strip():
+            return out.strip() or None, None
+    return None, "파일 선택 창을 열지 못했습니다. 값을 직접 입력하거나 여러 줄로 붙여넣으세요."
 
 
 def cancel_pick() -> bool:
@@ -1149,11 +1198,14 @@ class App:
                     self.current = None  # nothing to show for it: back to the start screen
         return {"ok": True}
 
-    def forget(self, path: str) -> dict:
+    def forget(self, path: str, values: bool | None = None) -> dict:
         """Drop a project from the list *and* everything the app cached for it, so opening
         it again builds a fresh map. The user's folder keeps its code, .venv and .git:
         only the generated map files in its .langgraph-swagger/ go (build.json, the
-        remembered graph choice, and inbox.jsonl stay)."""
+        remembered graph choice, and inbox.jsonl stay). Values typed for a run and kept in the
+        Keychain are asked about first (``values`` None -> ``ask``)."""
+        if values is None and self.runs.settings(path)["keep"]:
+            return {"ask": "keychain" if secretstore.keychain() else "file"}
         with self.lock:
             if self.job and self.job.running and self.job.path == path:
                 self.job.cancel()  # its on_done would put the entry (and a map) back
@@ -1170,7 +1222,7 @@ class App:
             folders = [gitsync.checkout_dir(self.home, path), trace_checkout(self.home, path)]
             folders += [Path(path)] * own_clone
             tracemod.forget(self.home, path)  # imported traces are this project's: they go too
-            self.runs.forget(path)  # so are its runs and what it was allowed
+            self.runs.forget(path, values is not False)  # so are its runs and what it was allowed
             trash = [t for t in (_to_trash(self.home, p) for p in folders) if t]
             cleared = [str(t) for t in trash]
             trash.append(own_env(Path(path)))  # the environment uv made for it
@@ -1471,7 +1523,7 @@ class App:
         none = {"id": "", "question": "", "observations": [], "input": None, "timestamp": "", "release": None, "sha": None, "sha_from": None}
         data = {"replay": tracemod.build(none, model), "meta": {"id": "", "trace_id": "", "question": "", "ai": False}, "run": self.runs.token}
         html = render_html(model).replace("/*__TRACE__*/null", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/"))
-        return html.replace("/*__RUN_JS__*/", read("run_view.js")).replace("</head>", "<link rel='stylesheet' href='/code_view.css'><style>" + read("run_view.css") + "</style></head>", 1).replace("</body>", "<script src='/code_view.js'></script></body>", 1).encode()
+        return html.replace("/*__RUN_JS__*/", read("run_view.js").replace("/*__RUN_ENV_JS__*/", read("run_env.js"))).replace("</head>", "<link rel='stylesheet' href='/code_view.css'><style>" + read("run_view.css") + "</style></head>", 1).replace("</body>", "<script src='/code_view.js'></script></body>", 1).encode()
 
     # ---- trace replay (recorded runs laid over the map; nothing is executed, see trace.py)
     def keep_days(self) -> int:
@@ -2734,7 +2786,7 @@ class _Handler(BaseHTTPRequestHandler):
             py = body.get("python")
             self._json(app.sync(path, str(py) if py else None, bool(body.get("build"))))
         elif route == "/api/forget":
-            self._json(app.forget(path))
+            self._json(app.forget(path, body["values"] if isinstance(body.get("values"), bool) else None))
         elif route == "/api/reveal":
             reveal(path)
             self._json({"ok": True})

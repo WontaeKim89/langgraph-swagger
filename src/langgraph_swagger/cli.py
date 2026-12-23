@@ -38,7 +38,7 @@ STATE_DIR = ".langgraph-swagger"
 # 8 = create_agent / @entrypoint graphs, models a factory returns, helpers that build a graph.
 # 9 = where the app that serves a route is (request.app), for a run from the app.
 # 10 = has a value to be given and what it is when it is not: Unused, Never set, defaults, who fills a tool argument.
-SCHEMA = 10
+SCHEMA = 11
 
 
 # --------------------------------------------------------------------------- helpers

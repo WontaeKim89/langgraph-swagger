@@ -1364,7 +1364,7 @@ function renderHome() {
       else if (act === "rebuild") api("/api/build", { path }).then(refresh);
       else if (act === "reveal") api("/api/reveal", { path });
       else if (act === "clone-local") cloneLocal(path);
-      else if (act === "forget") api("/api/forget", { path }).then(forgotten);
+      else if (act === "forget") forgetProject(path);
     };
     c.onkeydown = (ev) => { if (ev.key === "Enter" && ev.target === c) open(c.dataset.open); };
   });
@@ -1531,7 +1531,7 @@ function wireDo(p, j) {
     else if (d === "sync-build") await api("/api/sync", { path: p.path, python: b.dataset.py || undefined, build: true });
     else if (d === "pickpy") await pickPython(p.path);
     else if (d === "opts") return openModal("opts");
-    else if (d === "forget") { forgotten(await api("/api/forget", { path: p.path })); }
+    else if (d === "forget") { await forgetProject(p.path); }
     else if (d === "pick") return pick();
     else if (d === "copy") { navigator.clipboard.writeText(p.error?.traceback || ""); toast("오류 로그를 복사했습니다"); return; }
     key = ""; refresh();
@@ -1876,6 +1876,10 @@ function openMenu() {
 function closeMenu() { $("#menu").classList.remove("open"); $("#switcher").setAttribute("aria-expanded", "false"); }
 // forget also clears the map cache, so the next open draws it fresh
 function forgotten(j) { if (!j.error) toast(j.cleared ? "목록에서 제거하고 지도 캐시도 삭제했습니다. 다시 열면 새로 그립니다" : "목록에서 제외했습니다"); refresh(); }
+async function forgetProject(path, values) {  // values typed for a run and kept: asked about first
+  const j = await api("/api/forget", { path, values });
+  if (j.ask) openModal("forget", { path, ask: j.ask }); else forgotten(j);
+}
 function goHome() { api("/api/home", {}).then(() => { shownPath = null; key = ""; refresh(); }); }
 
 // ------------------------------------------------------------------ modals
@@ -1890,6 +1894,12 @@ function openModal(kind, extra) {
     m.innerHTML = `<div class="mh"><span class="badge">${ic("folder")}</span><h3>어느 폴더인가요?</h3></div>
       <div class="mb"><p>같은 이름의 폴더가 여러 개 있습니다.</p><div class="picker" style="padding:0">${extra.map((x) => `<button class="cand" data-where="${esc(x)}"><span class="gi">${ic("folder")}</span><span class="t"><b>${esc(x.split("/").pop())}</b><span>${esc(tilde(x))}</span></span><span class="go">${ic("right")}</span></button>`).join("")}</div></div>
       <div class="mf"><button class="btn" data-m="close">취소</button></div>`;
+  } else if (kind === "forget") {
+    m.innerHTML = `<div class="mh"><span class="badge warn">${ic("alert")}</span><h3>실행에 쓰려고 저장한 값도 지울까요?</h3></div>
+      <div class="mb"><p><b>${esc(extra.path.split(/[\\/]/).pop())}</b> 의 환경변수에 직접 입력해 ${extra.ask === "keychain" ? "키체인" : "이 PC"}에 저장한 값이 있습니다. 목록에서 제거하면서 함께 지울 수 있습니다. 프로젝트의 .env 파일은 건드리지 않습니다.</p></div>
+      <div class="mf"><button class="btn" data-m="close">취소</button><button class="btn" id="fg-keep">값은 남기고 제거</button><button class="btn primary" id="fg-wipe">지우고 제거</button></div>`;
+    $("#fg-keep").onclick = () => { closeModal(); forgetProject(extra.path, false); };
+    $("#fg-wipe").onclick = () => { closeModal(); forgetProject(extra.path, true); };
   } else if (kind === "opts") {
     const p = S.current, list = S.candidates || [];
     const opts = list.map((c) => `<option value="${esc(c.target)}" ${c.target === p.target ? "selected" : ""}>${esc(c.target)}${c.nodes ? ` (노드 ${c.nodes})` : ""}</option>`).join("");
