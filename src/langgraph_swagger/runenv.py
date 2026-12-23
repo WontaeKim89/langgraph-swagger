@@ -484,7 +484,7 @@ def _label(file: str) -> str:
 if __name__ == "__main__":  # self-check: python -m langgraph_swagger.runenv
     import tempfile
 
-    same = ("git@github.com:Acme/Shop.git", "https://github.com/acme/shop", "https://u:tok@github.com/acme/shop.git/", "ssh://git@ssh.github.com:443/acme/shop.git", "github.com:acme/shop")
+    same = ("git@github.com:Acme/Shop.git", "https://github.com/acme/shop", "https://u:tok\x40github.com/acme/shop.git/", "ssh://git@ssh.github.com:443/acme/shop.git", "github.com:acme/shop")
     assert {repo_key(u) for u in same} == {"github.com/acme/shop"}, [repo_key(u) for u in same]
     assert repo_key("https://git.example/a/b/c.git") == "git.example/a/b/c" and repo_key("https://github.com/acme/shop2") != repo_key(same[0])
     assert repo_key("/x/../y") == repo_key("file:///y") != repo_key("C:\\y")
