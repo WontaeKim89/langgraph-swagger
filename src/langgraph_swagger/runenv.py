@@ -148,7 +148,8 @@ def worktrees(top: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for block in gitsync.out(gitsync.git(["-C", top, "worktree", "list", "--porcelain"], timeout=5)).split("\n\n"):
         d = dict(ln.partition(" ")[::2] for ln in block.splitlines())
-        if d.get("worktree") and "bare" not in d and "prunable" not in d:
+        # git also calls a folder it may not enter "prunable": that one is still there, and is named as held back
+        if d.get("worktree") and "bare" not in d and ("prunable" not in d or os.path.isdir(d["worktree"])):
             out.append((d["worktree"], d.get("branch", "").removeprefix("refs/heads/") or (d.get("HEAD") or "")[:7]))
     return out
 
