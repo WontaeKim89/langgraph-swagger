@@ -123,6 +123,8 @@ class Names:
         self._ends: dict[str, set[str]] = {}
         self._imp: dict[str, dict] = {}
         self._calls: dict[str, list] | None = None
+        self._pokes: set[tuple[str, str]] | None = None
+        self._subs: dict[int, list] | None = None
         self.files, self.live = self._reach(model or {}, set(loaded) | {self.file_of(m) for m in mods})
 
     def nodes(self, f: str, *kinds: type) -> list[Any]:
@@ -313,6 +315,23 @@ class Names:
             scope._edits = edits  # type: ignore[attr-defined]
         add, cut = scope._edits.get(text, ([], []))  # type: ignore[attr-defined]
         return add, bool(cut)
+
+    def _poked(self, f: str, name: str) -> bool:
+        """Something outside of its own class or module may change it: ``config.names = ...``, ``mod.KEYS.append(...)``."""
+        if self._pokes is None:
+            self._pokes = set()
+            for g in self.T:
+                if self.side(g) and g not in self.files:
+                    continue
+                for n in self.nodes(g, ast.Attribute, ast.Subscript, ast.Call, ast.AugAssign):
+                    x: Any = n if isinstance(n, ast.Attribute) and not isinstance(n.ctx, ast.Load) else n.value if isinstance(n, ast.Subscript) and not isinstance(n.ctx, ast.Load) else n.target if isinstance(n, ast.AugAssign) else None
+                    if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in GROW | SHRINK:
+                        x = n.func.value
+                    if isinstance(x, ast.Attribute) and getattr(x.value, "id", "") not in ("self", "cls"):
+                        self._pokes.add(("", x.attr))
+                    elif isinstance(x, ast.Name) and (to := self.imports(g).get(x.id)) and to[0] and to[1]:
+                        self._pokes.add((to[0], to[1]))
+        return bool({("", name), (f, name)} & self._pokes)
 
     # ------------------------------------------------------------------ what an expression can be
     def ev(self, f: str, e: ast.AST | None, env: dict, depth: int = 0) -> Got:
@@ -585,7 +604,7 @@ class Names:
         owner = self.type_of(f, e.value, depth)
         return self._field(owner[0], owner[1], e.attr, depth) if owner else UNKNOWN
 
-    def _field(self, f: str, cls: ast.ClassDef, name: str, depth: int, seen: tuple = ()) -> Got:
+    def _field(self, f: str, cls: ast.ClassDef, name: str, depth: int, seen: tuple = (), below: bool = False) -> Got:
         """``self.name``: everything the class (or a parent) puts there."""
         out, open_, found = [], False, False
         for n in ast.walk(cls):
@@ -602,8 +621,23 @@ class Names:
             if cut:
                 return UNKNOWN
             open_ |= bool(add)
+        if self._subs is None:
+            self._subs = {}
+            for g in self.T:
+                for d in self.nodes(g, ast.ClassDef):
+                    for b in d.bases:
+                        if c := self._class(g, b):
+                            self._subs.setdefault(id(c[1]), []).append((g, d))
+        if not below and found:  # the object may be of a class that puts something else there
+            for g, d in self._subs.get(id(cls), ()):
+                if id(d) not in seen:
+                    got = self._field(g, d, name, depth + 1, (*seen, id(cls)), True)
+                    out += [x for x in got if x not in out]
+                    open_ |= got.open
         if found:
-            return _got(out, open_)
+            return _got(out, open_ or self._poked(f, name))
+        if below:
+            return _got()
         for b in cls.bases:
             c = self._class(f, b)
             if c and id(c[1]) not in seen:
@@ -624,7 +658,7 @@ class Names:
         add, cut = self._changed(self.T[f], name)
         if cut or any(name in n.names for n in self.nodes(f, ast.Global)):
             return UNKNOWN
-        return _got(out, open_ or bool(add))
+        return _got(out, open_ or bool(add) or self._poked(f, name))
 
     def _name(self, f: str, e: ast.Name, env: dict, depth: int) -> Got:
         if e.id in env:
@@ -640,9 +674,11 @@ class Names:
                 if below is not g or not _inside(e, g.iter):
                     return self._loop(f, g.target, g.iter, e.id, env, depth, g.ifs)
             if isinstance(p, (ast.For, ast.AsyncFor)) and e.id in _names(p.target) and not _inside(e, p.iter) and below in p.body:
+                if any(isinstance(x, ast.Name) and x.id == e.id and isinstance(x.ctx, ast.Store) for st in p.body for x in ast.walk(st)):
+                    return UNKNOWN
                 return self._loop(f, p.target, p.iter, e.id, env, depth, _tests(e, p, e.id))
             if isinstance(p, (*FN, ast.Lambda)) and scope_of(e) is not self.T[f] and p in _scopes(e):
-                got = self._local(f, p, e.id, env, depth)
+                got = self._local(f, p, e.id, env, depth, e.lineno)
                 if got is not None:
                     return got
             below = p
@@ -656,16 +692,22 @@ class Names:
         out = box.get(name, UNKNOWN)
         return UNKNOWN if any(not _about_env(t, name) for t in tests) else out  # only some of them get here
 
-    def _local(self, f: str, fn: Any, name: str, env: dict, depth: int) -> Got | None:
+    def _local(self, f: str, fn: Any, name: str, env: dict, depth: int, line: int) -> Got | None:
         """A variable of a function: what is assigned to it, or what its callers give."""
         out, open_, found = [], False, False
         if isinstance(fn, FN):
+            puts = [n for n in ast.walk(fn) if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None and scope_of(n) is fn and name in _targets(n)]
+            if name in _params(fn) and puts or any(isinstance(x, ast.Name) and x.id == name for n in puts for x in ast.walk(n.value)):
+                # name = name.upper(): once, before everything else that uses it
+                if len(puts) > 1 or puts[0] not in fn.body or line < puts[0].lineno or name not in _params(fn) or not isinstance(puts[0], (ast.Assign, ast.AnnAssign)):
+                    return UNKNOWN
+                return self.ev(f, puts[0].value, {**env, name: self.given(f, fn, name, depth + 1)}, depth + 1)
             for n in ast.walk(fn):
                 if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None and scope_of(n) is fn:
                     ts = n.targets if isinstance(n, ast.Assign) else [n.target]
                     if any(isinstance(t, ast.Name) and t.id == name for t in ts):
                         found = True
-                        v = UNKNOWN if any(isinstance(x, ast.Name) and x.id == name for x in ast.walk(n.value)) else self.ev(f, n.value, env, depth + 1)
+                        v = self.ev(f, n.value, env, depth + 1)
                         out += v
                         open_ |= v.open
                     elif any(name in _names(t) for t in ts):
@@ -676,9 +718,6 @@ class Names:
                 add, cut = self._changed(fn, name)
                 if cut:
                     return UNKNOWN
-                if name in _params(fn):
-                    more = self.given(f, fn, name, depth + 1)
-                    out, open_ = [*out, *more], open_ or more.open
                 return _got(out, open_ or bool(add))
         if name in _params(fn):
             return self.given(f, fn, name, depth + 1) if isinstance(fn, FN) else UNKNOWN
@@ -1041,6 +1080,9 @@ class Loader:
         for k in ["PICK_A", "OTHER_B"]:
             if k.startswith("PICK"):
                 os.environ[k]
+        for k in ["cut-a"]:
+            k = k.removeprefix("cut-")
+            os.getenv(k)
         os.getenv(kind)
         return os.environ[KEYS[kind]]
 """,
@@ -1053,6 +1095,23 @@ _WANT = {
     None: "SOFT_KEY CARD_KEY BANK_KEY IDLE_KEY ONLY_A ONLY_B",
     False: "ROOM_REGION ROOM_NOTE HOTEL_URL HOTEL_KEY HOTEL_LANG COMMON_A COMMON_B room-url old-room-url ROOM_URL PAY_URL PAY_HOST GROW_A",
 }
+_HARD: list[tuple[str, dict, int]] = [  # one file each: (code, {name: required}, places left)
+    ("for k in ['A1', 'B1']:\n    if k == 'A1': continue\n    os.getenv(k)", {}, 1),
+    ("K = ['A1', 'B1']\nK.remove('A1')\nfor k in K: os.getenv(k)", {}, 1),
+    ("miss = []\nfor k in ('A1', 'B1'):\n    if not os.getenv(k): miss.append(k)\nif miss: raise SystemExit", {"A1": True, "B1": True}, 0),
+    ("miss = []\nfor k in ('A1', 'B1'):\n    if not os.getenv(k): miss.append(k)\nif miss: print(miss)", {"A1": False, "B1": False}, 0),
+    ("if not any(os.getenv(k) for k in ('A1', 'B1')): raise SystemExit", {"A1": False, "B1": False}, 0),
+    ("if not all(os.getenv(k) for k in ('A1', 'B1')): raise SystemExit", {"A1": True, "B1": True}, 0),
+    ("v = [os.environ[k] for k in ('A1', 'B1') if k in os.environ]", {"A1": False, "B1": False}, 0),
+    ("def f(p, s='KEY'): return os.getenv(f'{p}_{s}')\nf('A'); f('B', s='URL')", {"A_KEY": False, "B_URL": False}, 0),
+    ("def f(p): return os.getenv(f'{p}_KEY')\nf('A'); f(input())", {"A_KEY": False}, 1),
+    ("def f(n):\n    n = n.upper()\n    return os.getenv(n)\nf('a1')", {"A1": False}, 0),
+    ("def f(n): return os.getenv(n)\nlist(map(f, ['A1']))", {}, 1),
+    ("class B:\n    names = ['A1']\n    def go(self):\n        for n in self.names: os.getenv(n)\nclass C(B):\n    names = ['B1']\nC().go()", {"A1": False, "B1": False}, 0),
+    ("class B:\n    names = ['A1']\n    def go(self):\n        for n in self.names: os.getenv(n)\nb = B(); b.names = [input()]; b.go()", {"A1": False}, 1),
+    ("K = 'A1'\ndef s():\n    global K\n    K = input()\nos.environ[K]", {}, 1),
+    ("def f(n):\n    os.getenv(n)\n    f(n + 'X')\nf('A1')", {"A1": False, "A1X": False}, 1),
+]
 
 
 def _demo() -> None:
@@ -1081,6 +1140,11 @@ def _demo() -> None:
         # no graph to start from: everything but the tests and the left-out folder counts
         alone = {r["name"] for r in runenv.needs({"infra": infra.scan(t, None, ("scripts",))})[0]}
         assert "OTHER_TOOL" in alone and not alone & {"TEST_ONLY", "SCRIPT_ONLY"}
+    for code, want, places in _HARD:
+        with tempfile.TemporaryDirectory() as t:
+            Path(t, "a.py").write_text("import os\n" + code + "\n", "utf-8")
+            rows, made = runenv.needs({"infra": infra.scan(t)})
+            assert ({r["name"]: r["required"] for r in rows}, len(made)) == (want, places), (code, rows, made)
     print("ok")
 
 
