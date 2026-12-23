@@ -4,6 +4,27 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.49.0 · 2026-12-23
+
+**Who fills a tool argument, through shared executors too**
+
+### New
+
+- Projects whose agents run tools through a method of a base class or a shared function now show who fills each argument. Most of these rows were empty before. Agents that share one executor are read separately, each with the settings of its own class.
+- An argument the map cannot follow to the end says 확인 못 함 (not known). It used to be an unexplained blank.
+- When the code changes an argument whose name is only known at run time, the row says LLM and 바뀔 수 있음 (may be changed) with that code line. An argument the code leaves out when it runs the tool says 안 채움 (not filled).
+
+### Improved
+
+- Different values for different cases are listed with 또는 (or), and 비움 means the code takes the value out.
+- Conditions on the tool's name and schema are worked out per tool, so a condition that is not about this tool no longer makes a row 조건부 (conditional).
+- A value that goes through a variable is shown as the code that made it, not as the variable's name.
+
+### Fixed
+
+- Never set was not shown at all in a graph with a method of an object as a node, such as add_node("search", HotelSearch().execute).
+- The code line buttons (graph.py:53) in Components did nothing when clicked. They now open that line.
+
 ## v1.48.0 · 2026-12-23
 
 **Fill the environment variables a run needs**

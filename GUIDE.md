@@ -657,10 +657,13 @@ One set of words everywhere a value is listed: API request (values, token, heade
 | **Injected** | A tool argument the code puts in. The model does not see it. |
 | **Never set** | A state field that nodes read and nothing fills: no node, no API, no graph input. It is always its default. |
 | `= value` | The default, written like code after the type. `= 실행할 때 정해짐` is a default worked out when it runs. A default of None is not written. |
-| **LLM** | The model decides the argument, and no code that changes it was found. |
+| **LLM** | The model decides the argument, and no code that changes it was found. When some code treats every argument the same way (drops empty ones, changes their form), its line is named. |
 | **Code** | The code fills the argument, with the expression shown. |
-| **LLM → Code** | The model fills the argument and the code changes it before the tool runs. The expression shown is what is used. |
-| **조건부** | The code changes it only when a condition holds; otherwise the model's value is used. |
+| **LLM → Code** | The model fills the argument and the code changes it before the tool runs. The expression shown is what is used; 비움 means the code takes the argument out. |
+| **조건부** | The code changes it only when a condition holds; otherwise the model's value is used (or, for a value the code fills, the default). |
+| **바뀔 수 있음** | The model decides the argument, and the code at the line shown writes to an argument whose name is only known when it runs. It may be this one. |
+| **안 채움** | The code runs the tool without this argument, so its default is used. |
+| **확인 못 함** | Who fills the argument could not be read from the code, for example when the tool is run by code the map cannot follow. |
 | **Read + written** | A state field that nodes read and nodes write. |
 | **Read only** | A state field that nodes read and no node writes. An API, the graph's input or the default fills it. |
 | **Written only** | A state field that nodes write and no node reads by name. |
@@ -676,13 +679,20 @@ Environment variables: `os.environ["X"]`, a settings field without a default, an
 
 #### Who fills a tool argument
 
+![Two tools run through one shared executor: LLM, LLM → Code, conditional, and an argument that may be changed](assets/tool-fill.png)
+
 The map follows the argument object from the model's tool call to the tool's run and writes what it finds under the argument, with the code line:
 
 - **LLM**: the model sees the argument and no code on the way changes it.
 - **Code**: a node calls the tool with that value, or it is injected (`InjectedState`, `InjectedToolCallId`, `ToolRuntime`, `RunnableConfig`).
-- **LLM → Code**: the model fills it, then the code changes it (`args["user_id"] = state.user_id`), or a person edits it at an `interrupt()`. **조건부** means only under a condition.
+- **LLM → Code**: the model fills it, then the code changes it (`args["user_id"] = state.user_id`), or a person edits it at an `interrupt()`. **조건부** means only under a condition. When different cases put in different values they are listed (`a` 또는 `b`), and **비움** means the code takes the argument out.
+- **LLM, 바뀔 수 있음**: the code writes to an argument whose name is only known when it runs (`args[k] = ...` with `k` from a database or a setting the map cannot read). It may be this one, so the line is shown and nothing more is claimed.
+- **안 채움**: the code runs the tool and does not give this argument, so the default is used.
+- **확인 못 함**: the map could not follow the code that runs the tool. Nothing is claimed.
 
-A copy made for a log, a cache key or a preview does not count. When agents that share a tool differ, there is one line per answer with the agent's name. Nothing is written when it is not sure: a name chosen at run time, middleware or a wrapper that can change the call, a tool never run by the graphs on the map. An argument the model copied from an earlier message is still LLM: which message it came from is not in the code.
+The tool may run through shared code. The map follows the call through helper functions and methods (`self.execute(...)`, a method of a base class, `super()`), tools picked by name (`next(t for t in tools if t.name == name)`, a dict of tools), a new dict or message built from the call, calls kept in the state for a later node, and copies that treat every argument the same way. A method of a base class is read with the settings of the class the graph really uses, so two agents that share one executor get their own answers. Conditions such as `if "user_id" in tool.args_schema.model_fields` are worked out per tool.
+
+A copy made for a log, a cache key or a preview does not count. When agents that share a tool differ, there is one line per answer with the agent's name. It stays at 확인 못 함 when it is not sure: middleware or a wrapper that can change the call, a tool that is handed to other code instead of being run, arguments built by code the map cannot read. An argument the model copied from an earlier message is still LLM: which message it came from is not in the code.
 
 How it is read: your source text, plus FastAPI's own route list and `app.openapi()` when the project was imported. No request is sent, no lifespan or dependency runs, and app factories are not called. When the import failed, the panel says it read the code only. Defaults and descriptions that look like secrets are masked. Headers that an API gateway or proxy adds are not in your repository, so they cannot appear. Other web frameworks keep the plain Entry points table.
 
