@@ -1,3 +1,4 @@
+# ruff: noqa: E501, SIM115
 """Make ``build``'s import of the target safe without real secrets.
 
 The map is built from live graph objects, so ``build`` imports the project, and
@@ -18,8 +19,11 @@ The graph itself is never invoked.
 
 from __future__ import annotations
 
+import errno
 import os
+import re
 import socket
+import stat
 import sys
 
 PLACEHOLDER = "lgs-placeholder-not-a-real-key"
@@ -54,28 +58,101 @@ FAKE_ENV = {
 FORCE_ENV = {"LANGCHAIN_TRACING_V2": "false", "LANGSMITH_TRACING": "false"}
 
 
-def load_dotenv(root: str) -> list[str]:
-    """``KEY=VALUE`` lines of ``<root>/.env`` that are not already set. Returns names."""
-    path = os.path.join(root, ".env")
-    loaded: list[str] = []
-    try:
-        with open(path, encoding="utf-8") as fh:
-            lines = fh.read().splitlines()
-    except (OSError, UnicodeDecodeError):
-        return loaded
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
+ENV_MAX = 1_000_000  # bytes; a real .env is a few KB
+_BIND = (  # one binding, by python-dotenv's grammar
+    r"""\s*(?:export[^\S\r\n]+)?(?:'(?P<qk>[^']+)'|(?P<key>(?!'|export[^\S\r\n])[^=\#\s]+))[^\S\r\n]*"""
+    r"""(?:=[^\S\r\n]*(?:'(?P<sq>(?:\\[\s\S]|[^'\\])*)'|"(?P<dq>(?:\\[\s\S]|[^"\\])*)"|(?P<raw>(?:(?<==)\#[^\r\n]*|[^\s'"\#][^\r\n]*)?)))?"""
+)
+_LINE = re.compile(_BIND + r"[^\S\r\n]*(?:\#[^\r\n]*)?(?:\r\n|\n|\r|\Z)")
+_PART = re.compile(_BIND)
+_GAP = re.compile(r"\s*")
+_REST = re.compile(r"[^\r\n]*(?:\r\n|\n|\r|\Z)")
+_ESCAPES = {"a": "\a", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t", "v": "\v"}
+_POSIX = re.compile(r"\$\{(?P<name>[^}:]*)(?::-(?P<default>[^}]*))?\}")
+
+
+def parse_dotenv(text: str, over: bool = False) -> dict[str, str]:
+    """The variables of a ``.env`` as python-dotenv reads them: any name without ``=``, ``#`` or a space, ``export``,
+    quotes, escapes, values over several lines, comments, ``${OTHER}``. A line it cannot read is skipped.
+    ``over``: the file wins over the environment inside ``${...}`` too (python-dotenv's ``override``)."""
+    out: dict[str, str] = {}
+    text, at = text.removeprefix("\ufeff"), 0
+
+    def other(m: re.Match) -> str:
+        first, then = (out, os.environ) if over else (os.environ, out)
+        got = first.get(m["name"], then.get(m["name"]))
+        return (m["default"] or "") if got is None else got
+
+    while at < len(text):
+        m = _LINE.match(text, at)
+        if not m or m.end() == at:
+            part = _PART.match(text, at)  # a broken line ends after what could be read of it
+            at = max(_REST.match(text, part.end() if part else _GAP.match(text, at).end()).end(), at + 1)  # type: ignore[union-attr]
             continue
-        key, _, val = line.removeprefix("export ").partition("=")
-        key, val = key.strip(), val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
-            val = val[1:-1]
-        elif " #" in val:  # ponytail: inline comments only after a space, like python-dotenv
-            val = val.split(" #", 1)[0].rstrip()
-        if key.isidentifier() and key not in os.environ:
-            os.environ[key] = val
-            loaded.append(key)
+        at = m.end()
+        if m["sq"] is not None:
+            val = re.sub(r"\\([\\'])", r"\1", m["sq"])
+        elif m["dq"] is not None:
+            val = re.sub(r"\\([\\'\"abfnrtv])", lambda x: _ESCAPES.get(x[1], x[1]), m["dq"])
+        elif m["raw"] is not None:
+            val = re.sub(r"\s+#.*", "", m["raw"]).rstrip()
+        else:  # a name alone: no value, and none from a line above
+            out.pop(m["qk"] or m["key"], None)
+            continue
+        out[m["qk"] or m["key"]] = _POSIX.sub(other, val)
+    return out
+
+
+class EnvFileError(OSError):
+    """A file that is not read as a ``.env``. ``args[0]``: gone / refused / link / kind / big / binary / other."""
+
+
+def read_env_file(path: str, follow: bool = False) -> str:
+    """The text of a ``.env``: a regular text file of at most 1 MB. Not through a link (unless ``follow``), not a
+    device or a pipe: opened without waiting, and checked after opening, so it cannot be swapped in between."""
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        if not follow and (os.path.islink(path) or getattr(os.lstat(path), "st_reparse_tag", 0) in (0xA000000C, 0xA0000003)):
+            raise EnvFileError("link")
+        fd = os.open(path, flags if follow else flags | getattr(os, "O_NOFOLLOW", 0))
+    except EnvFileError:
+        raise
+    except FileNotFoundError:
+        raise EnvFileError("gone") from None
+    except PermissionError:
+        raise EnvFileError("kind" if os.path.isdir(path) else "refused") from None
+    except OSError as e:
+        raise EnvFileError("link" if e.errno == errno.ELOOP else "other") from None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise EnvFileError("kind")
+        if st.st_size > ENV_MAX:
+            raise EnvFileError("big")
+        with os.fdopen(os.dup(fd), "rb") as fh:
+            data = fh.read(ENV_MAX + 1)
+    except PermissionError:
+        raise EnvFileError("refused") from None
+    finally:
+        os.close(fd)
+    if len(data) > ENV_MAX:
+        raise EnvFileError("big")
+    try:
+        if b"\0" in data:
+            raise EnvFileError("binary")
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise EnvFileError("binary") from None
+
+
+def load_dotenv(root: str) -> list[str]:
+    """Variables of ``<root>/.env`` that are not already set. Returns names."""
+    try:
+        got = parse_dotenv(read_env_file(os.path.join(root, ".env"), follow=True))
+    except OSError:
+        return []
+    loaded = [k for k in got if k not in os.environ]
+    os.environ.update({k: got[k] for k in loaded})
     return loaded
 
 
@@ -331,4 +408,36 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.importguar
     assert os.getenv("app-llm-base-url") is None  # noqa: SIM112 - asked from here, not project code
     stub_config(False)
     assert stubbed == ["app-llm-base-url"] and "app-llm-base-url" not in os.environ
+    text = (
+        "\ufeffapp-llm-api-key=k-1\r\nexport a.b = 'x y' # note\r\nC=\"1\\n2\"\nPEM='one\ntwo=2\n'\n"
+        "D=v#1 #c\nE=${D}/${NOPE_X:-d}\nbroken line\nF=\n#G=1\nH"
+    )
+    want = {"app-llm-api-key": "k-1", "a.b": "x y", "C": "1\n2", "PEM": "one\ntwo=2\n"}
+    want |= {"D": "v#1", "E": "v#1/d", "F": ""}
+    assert parse_dotenv(text) == want, parse_dotenv(text)
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as t:
+        f = os.path.join(t, ".env")
+        with open(f, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.environ["D"] = "mine"  # what is already set wins in a build
+        assert load_dotenv(t) == ["app-llm-api-key", "a.b", "C", "PEM", "E", "F"]
+        assert os.environ["app-llm-api-key"] == "k-1" and os.environ["D"] == "mine"  # noqa: SIM112
+        for make, why in ((lambda: open(f, "wb").write(b"A=\0"), "binary"), (lambda: open(f, "wb").write(b"A" * (ENV_MAX + 1)), "big"),
+                          (lambda: (os.remove(f), os.mkdir(f)), "kind"), (lambda: os.rmdir(f), "gone")):  # fmt: skip
+            make()
+            try:
+                raise AssertionError(read_env_file(f))
+            except EnvFileError as e:
+                assert e.args[0] == why, (e.args, why)
+        if os.name != "nt":
+            os.symlink(os.devnull, f)
+            try:
+                raise AssertionError(read_env_file(f))
+            except EnvFileError as e:
+                assert e.args[0] == "link"
+            os.remove(f)
+            os.mkfifo(f)
+            assert load_dotenv(t) == []  # a pipe nobody writes to: refused at once
     print("ok")
