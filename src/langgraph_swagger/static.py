@@ -34,6 +34,8 @@ class Project:
     def __init__(self, root: str, exclude: tuple[str, ...] = ()) -> None:
         self.root = os.path.realpath(root)
         self.files: dict[str, str] = {}  # module -> path
+        self.built: list[dict] | None = None  # find_builders
+        self._rels: dict[str, str] = {}  # module -> path from the root
         self.trees: dict[str, ast.Module] = {}
         self._imp: dict[str, dict[str, tuple[str, str | None]]] = {}
         self.outputs: dict[str, dict] = {}  # LLM output class -> {fields, file, line}, as the live analyzer notes them
@@ -61,7 +63,9 @@ class Project:
         return self._methods
 
     def rel(self, mod: str) -> str:
-        return os.path.relpath(self.files[mod], self.root).replace(os.sep, "/")
+        if mod not in self._rels:
+            self._rels[mod] = os.path.relpath(self.files[mod], self.root).replace(os.sep, "/")
+        return self._rels[mod]
 
     def _imports(self, mod: str) -> dict[str, tuple[str, str | None]]:
         """local name -> (module, attr or None for ``import x``)."""
@@ -686,7 +690,13 @@ def _agents(p: Project, mod: str, tree: ast.Module) -> list[dict]:
 
 def find_builders(p: Project) -> list[dict]:
     """Every ``x = StateGraph(...)`` with the calls made on ``x`` in the same scope (and in the helpers it is
-    handed to), then agents and entrypoints."""
+    handed to), then agents and entrypoints. Read once per project; each caller gets its own copies."""
+    if p.built is None:
+        p.built = _find_builders(p)
+    return [dict(b) for b in p.built]
+
+
+def _find_builders(p: Project) -> list[dict]:
     found = []
     for mod, tree in p.trees.items():
         scopes = None

@@ -27,6 +27,7 @@ The same map is available as markdown from the command line, so a coding agent (
   - [Install into a project (advanced)](#install-into-a-project-advanced)
 - [Serve it from your agent's server (`/agent-docs`)](#serve-it-from-your-agents-server-agent-docs)
 - [What the page shows](#what-the-page-shows)
+  - [Value tags](#value-tags)
   - [Keyboard](#keyboard)
   - [Decision models and other custom model calls](#decision-models-and-other-custom-model-calls)
 - [Infra view](#infra-view)
@@ -434,7 +435,7 @@ Limits: no re-running with changed values; no line-by-line inside a node; values
 
 **Switching it on.** The first time, the panel says what it does and has one button, **이 프로젝트에서 켜기**. The switch is per project. While it is off, the app starts no process, makes no request and writes no file for it. 연결 ▸ **이 프로젝트에서 실행 기능 끄기** switches it off again.
 
-**What is run.** The routes the map found (see [API request](#api-request)) and the graph itself (**그래프 직접 실행**). A route runs through your real FastAPI app, lifespan included, without a server: middleware, dependencies and token checks all apply. The graph entry skips the API, so what the API fills in (a signed-in user, for example) is missing. **요청 값** is the form made from the request: defaults filled in, the values you used last kept on this machine. Type tokens and headers there or name an environment variable that holds them; typed ones are never stored. WebSocket and file-upload routes are not supported.
+**What is run.** The routes the map found (see [API request](#api-request)) and the graph itself (**그래프 직접 실행**). A route runs through your real FastAPI app, lifespan included, without a server: middleware, dependencies and token checks all apply. The graph entry skips the API, so what the API fills in (a signed-in user, for example) is missing. **요청 값** is the form made from the request, with the same [tags](#value-tags): defaults filled in, the values you used last kept on this machine. Values the API never reads are folded under **API 가 읽지 않는 값**. Type tokens and headers there or name an environment variable that holds them; typed ones are never stored. WebSocket and file-upload routes are not supported.
 
 **연결 (connections).** The addresses found in the project's `.env` and environment, by variable name, with whether this machine reaches them and why not. Values are never shown. Each address needs your approval once. Its **확인 후 / 실제 호출** choice decides whether write calls to it are asked for.
 
@@ -599,18 +600,18 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
   - **필요할 때 보기**: one line each with a preview, the full content on hover (after a short pause) and kept open on click (remembered for the next node): **모델·도구 Call** (per model call: what it is, e.g. Azure OpenAI 채팅 모델, the model name as written in the code or `설정값 KEY` when it comes from config, or why there is none; then tool / HTTP / graph calls with the call chain down to the line), **다음 경로** (each route with the `if` conditions), **들어오는 경로** (each edge into the node with its conditions; none means LangGraph never runs it), **품질 지적** (the Refactoring findings on this node with their evidence), **외부 의존** (every HTTP endpoint it reaches: its own calls, the tools its LLM binds and the sub-agents it runs), **Sub-agent Call**, **프롬프트** (the first sentence, the `{variables}`, the length and the text), **연결 인프라**, **해석 못 한 지점**, **함수·코드 위치** (signature, full docstring, the `lgs://` ref, node options).
 
   A decision call's model name is not collected yet: it shows **모델 이름 미수집**. A map drawn in static mode (the import failed) now shows the panel too; before, it stayed empty.
-- **State**: every field with type, reducer, default, and the nodes that read and write it. One tab per schema; tabs that do not fit in one row fold into **+N ▾** (search, recent, grouped by module), and the schema you pick stays in the row.
+- **State**: every field with its type and default (`int = 3`), reducer, the nodes that read and write it, and [its tags](#value-tags): Required or Optional as the class declares it, then who reads and writes it, or **Never set** when nothing fills it. One tab per schema; tabs that do not fit in one row fold into **+N ▾** (search, recent, grouped by module), and the schema you pick stays in the row.
 - **Components**: everything the graphs call, one tab per kind with its count: **LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent**. **Scope** switches between all graphs and the graph you were looking at.
-  - LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields, the bound tools, or text. Embed rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/classify` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
+  - LLM rows show the prompt constants (click one for its text and where it is defined) and the output: the `with_structured_output` class with its fields (Required, Optional and the default of each), the bound tools, or text. Embed rows show the client and model. Decision rows show classifier calls (models that score choices instead of writing text, such as a `/v1/classify` endpoint): method, labels and the function. A decision call is counted once, not again as HTTP.
   ![Components, LLM tab: a prompt expanded with its text and definition](assets/model-calls.png)
   ![Components, Decision tab: the classifier call with its method and labels](assets/model-calls-decision.png)
-  - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights?)`, `?` = optional), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, required/optional/default and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section; injected arguments are marked), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
+  - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights = 1)`; an argument that can be left out is lighter), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, default, [tag](#value-tags) and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section), and under it [who fills it](#who-fills-a-tool-argument), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
   ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
   - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
-- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, and a click on a row opens [the request panel](#api-request). Model calls the API code makes itself (a startup check, not a node) are listed under it.
+- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and a click on a row opens [the request panel](#api-request). Model calls the API code makes itself (a startup check, not a node) are listed under it.
 - **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
 
-Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 6).
+Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 8).
 
 **Many sub-agents.** Rows of things that come from your code (sub-agent chips, State schema tabs, the Tools agent filter) look the same as before while they fit; past that they keep what fits and fold the rest into **+N ▾**. In every such list `↑` `↓` move, `Enter` opens, `Esc` closes and returns to the button, and `/` goes back to the search box. A trace replay with more steps than fit in the timeline gets a search button next to 다음 that jumps to a step by node name. The Flow draws up to 500,000 characters of Mermaid source (about 600 sub-agents in the shape of a dispatcher that calls each one from a node; 120 draw in under a second); past that the canvas says so and points to the sub-agent list and Copy Mermaid instead of going blank. Long descriptions expand on click. Older links such as `#tab=tools` still open the matching tab; `#tab=health` and `#tab=audit` (the removed Health view) open the Map.
 
@@ -624,12 +625,54 @@ The card (or a row in Entry points) opens the panel in the right panel's place:
 
 - **Address**: the handler with its code button, whether the response is streamed, and the docstring.
 - **토큰**: FastAPI security classes (`HTTPBearer`, `HTTPBasic`, `APIKeyHeader`, `OAuth2PasswordBearer`, …). An auth check you wrote yourself shows only the header it reads.
-- **헤더**: declared headers, and headers the handler, its dependencies or middleware take by name (`request.headers.get("x-request-id")`). **필수 여부 모름** means the code reads the header but does not declare whether it must be there.
+- **헤더**: declared headers, and headers the handler, its dependencies or middleware take by name (`request.headers.get("x-request-id")`). **필수 여부 모름** means the code reads the header but does not say whether it must be there; `request.headers.get("x-region", "kr")` is Optional with `= "kr"`.
 - **이름을 알 수 없는 헤더가 더 있을 수 있습니다**: the code hands all received headers on (`f(request.headers)`, `dict(request.headers)`) or picks the name at run time. You get that line and the comment directly above it.
-- **요청 값**: body, query, path, cookie and form values with type, required or default, description and the state field each goes into. Click a value to mark the nodes that read that field. No state field is shown unless the code proves it.
+- **요청 값**: body, query, path, cookie and form values with type, default, description and the state field each goes into, in groups: **꼭 보내야 함** (has to be sent), **안 보내도 됨** (can be left out), **필수 여부 모름** and **받지만 안 씀** (accepted, never read). A value inside another one stays under it. Where a validator looks at a value, a line says so with its code: the tag is what is declared, and the validator can still refuse a request. Click a value to mark the nodes that read that field. No state field is shown unless the code proves it.
 - **요청 예시**: a curl command with only the required parts. `$BASE_URL`, `$TOKEN` and the other placeholders are yours to fill in.
 
 `Esc` closes the code first, then the marks, then the panel.
+
+### Value tags
+
+![A tool's arguments: Required, Optional and Injected tags, defaults after the type, and who fills each one](assets/value-tags.png)
+
+One set of words everywhere a value is listed: API request (values, token, headers, the run form), Entry points, tool arguments, State, LLM output, environment variables, search results, Copy for Claude and `lgs mcp`. The tag says only whether the value has to be given. A default is written after the type like code.
+
+| On the page | Meaning |
+|---|---|
+| **Required** | Has to be given. An API answers without it with an error, a tool does not run, an LLM answer is rejected, reading the environment variable fails. |
+| **Optional** | Can be left out. The default beside the type is used instead; with no default shown, an empty value. |
+| **Unused** | The request accepts it, but no API code reads it. Sending it changes nothing. |
+| **필수 여부 모름** | The code takes the value out by name; whether it has to be sent is not written in the code. |
+| **Injected** | A tool argument the code puts in. The model does not see it. |
+| **Never set** | A state field that nodes read and nothing fills: no node, no API, no graph input. It is always its default. |
+| `= value` | The default, written like code after the type. `= 실행할 때 정해짐` is a default worked out when it runs. A default of None is not written. |
+| **LLM** | The model decides the argument, and no code that changes it was found. |
+| **Code** | The code fills the argument, with the expression shown. |
+| **LLM → Code** | The model fills the argument and the code changes it before the tool runs. The expression shown is what is used. |
+| **조건부** | The code changes it only when a condition holds; otherwise the model's value is used. |
+| **Read + written** | A state field that nodes read and nodes write. |
+| **Read only** | A state field that nodes read and no node writes. An API, the graph's input or the default fills it. |
+| **Written only** | A state field that nodes write and no node reads by name. |
+| **Input only** | A state field an API fills and no node reads or writes by name. |
+| **Not used** | A state field no node reads or writes. |
+| **API input** | A state field an API route fills. |
+
+Rest the pointer on a tag, a default or a who-fills mark (or tap it) for a card with the meaning and what it is for this value. With the keyboard, `Tab` reaches the first tag of a list, the arrow keys go to the next ones and `Esc` closes the card.
+
+**Unused** and **Never set** are said only when the code proves it; one doubt and there is no tag. Unused is not said when the request goes somewhere the map cannot follow (`model_dump()`, `**body`, the whole object passed to a library, `getattr` with a variable, the raw request, a validator that looks at the field). Never set is not said when any writer's names cannot be read (`Command(update=load())`, `**state`), when the field's name appears in another place it could come from (a config file, a client, a test), or when `langgraph.json` serves the graph, because then any caller can send any field.
+
+Environment variables: `os.environ["X"]`, a settings field without a default, and `getenv("X")` followed by a check that stops the program are Required. When several places read one name, the strictest is shown and the detail lists each. Values in `.env` are never read, and a default that looks like a secret is masked.
+
+#### Who fills a tool argument
+
+The map follows the argument object from the model's tool call to the tool's run and writes what it finds under the argument, with the code line:
+
+- **LLM**: the model sees the argument and no code on the way changes it.
+- **Code**: a node calls the tool with that value, or it is injected (`InjectedState`, `InjectedToolCallId`, `ToolRuntime`, `RunnableConfig`).
+- **LLM → Code**: the model fills it, then the code changes it (`args["user_id"] = state.user_id`), or a person edits it at an `interrupt()`. **조건부** means only under a condition.
+
+A copy made for a log, a cache key or a preview does not count. When agents that share a tool differ, there is one line per answer with the agent's name. Nothing is written when it is not sure: a name chosen at run time, middleware or a wrapper that can change the call, a tool never run by the graphs on the map. An argument the model copied from an earlier message is still LLM: which message it came from is not in the code.
 
 How it is read: your source text, plus FastAPI's own route list and `app.openapi()` when the project was imported. No request is sent, no lifespan or dependency runs, and app factories are not called. When the import failed, the panel says it read the code only. Defaults and descriptions that look like secrets are masked. Headers that an API gateway or proxy adds are not in your repository, so they cannot appear. Other web frameworks keep the plain Entry points table.
 
@@ -692,7 +735,7 @@ Three tabs:
 
 - **구성도**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
 - **DB 스키마**: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
-- **환경 변수**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
+- **환경 변수**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), [whether it has to be set and its default](#value-tags), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
 
 Confidence: **확인됨** = the code's use and a definition match by exact name; **추정** = only one side, a name with unresolved `var.` parts, a module-level client, an overlay, or names that differ only in case or `-`/`_`; **미확인** = defined but unused, a remote module, `envFrom` secrets, an env name built at run time.
 

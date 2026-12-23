@@ -138,21 +138,23 @@ The project's source, read only, as a sidebar view of the app (`⌘8`). A file t
 
 ### State
 
-Every field of each state class with its type, reducer and default, the nodes that read it and the nodes that write it. Fields that are read but never written, or never used, are flagged.
+Every field of each state class with its type, default and reducer, the nodes that read it and the nodes that write it. Tags say which fields must be there at the start, which are only read, only written or not used, and which are **Never set**: read by nodes, filled by nothing, so always the default.
 
 ![State: MainState fields with readers, writers and status](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-state.webp)
 
 ### Components
 
-Everything the graphs call, one tab per kind: LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent. LLM rows show the prompt constants and the output (structured-output class, bound tools or text). Tool rows show the argument signature, the endpoint and the agents that use it.
+Everything the graphs call, one tab per kind: LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent. LLM rows show the prompt constants and the output (structured-output class, bound tools or text). Tool rows show the argument signature, the endpoint and the agents that use it. Open one to see who fills each argument: the model (**LLM**), your code (**Code**), or the model first and then your code (**LLM → Code**), with the line that does it.
+
+![Tool arguments with their tags, defaults and who fills each one](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/value-tags.png)
 
 ![Components, LLM tab](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-components.webp)
 
 ### Entry points
 
-What a caller has to send, read from your FastAPI code without sending a request. The map shows the route that runs the graph as a card above `start`; click it for the full address, token, headers, request values and a curl example. A request value shows the state field it goes into, and clicking it marks the nodes that read that field. Names the code does not show, such as headers that are passed on as a whole, are said to be unknown and never made up.
+What a caller has to send, read from your FastAPI code without sending a request. The map shows the route that runs the graph as a card above `start`; click it for the full address, token, headers, request values and a curl example. A request value shows the state field it goes into, and clicking it marks the nodes that read that field. Values are grouped by what the caller has to do: **Required**, **Optional** (with the default used instead, `locale str = "ko"`) and **Unused**, which the request accepts but no code reads. Rest the pointer on a tag for its meaning. Names the code does not show, such as headers that are passed on as a whole, are said to be unknown and never made up.
 
-![The API card above start and its panel: token, headers, a note about headers passed on as a whole, and the request values, with the nodes that read the message marked](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-api-request.webp)
+![The API card above start and its panel: the request values in groups with their tags and defaults, the card that explains Unused, and the nodes that read the message marked](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-api-request.webp)
 
 The Entry points table lists every route side by side.
 

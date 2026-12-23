@@ -486,6 +486,22 @@ def safe_getattr(obj: Any, name: str) -> Any:
 _SENTINEL = inspect._sentinel  # type: ignore[attr-defined]
 
 
+def held_tools(obj: Any) -> tuple:
+    """The tools a model made at import time already has (``llm_with_tools = llm.bind_tools([...])`` at module level).
+    A schema bound for structured output is not a tool."""
+    kw = getattr(obj, "kwargs", None)
+    if isinstance(kw, dict) and not any("structured_output" in str(k) for k in kw):
+        got = kw.get("tools")
+        names = [(t.get("function") or t).get("name") if isinstance(t, dict) else getattr(t, "name", None) for t in got] if isinstance(got, (list, tuple)) else []
+        if names:
+            return tuple(n for n in names if isinstance(n, str))
+    late = getattr(obj, "_queued_declarative_operations", None)  # init_chat_model(configurable_fields=...).bind_tools(...)
+    for op in late if isinstance(late, (list, tuple)) else ():
+        if len(op) == 3 and op[0] == "bind_tools" and op[1]:
+            return tuple(n for t in op[1][0] if isinstance(n := getattr(t, "name", None) or getattr(t, "__name__", None), str))
+    return held_tools(obj.bound) if getattr(obj, "bound", None) is not None and isinstance(kw, dict) else ()
+
+
 def wrap(obj: Any) -> Any:
     """Turn a live object into the most specific tag."""
     if is_pregel(obj):
@@ -493,7 +509,7 @@ def wrap(obj: Any) -> Any:
     if is_tool(obj):
         return ToolRef(obj)
     if not inspect.isclass(obj) and not isinstance(obj, types.FunctionType) and is_llm(obj):
-        return LLMRef(origin=obj)
+        return LLMRef(origin=obj, tools=held_tools(obj))
     return Obj(obj)
 
 

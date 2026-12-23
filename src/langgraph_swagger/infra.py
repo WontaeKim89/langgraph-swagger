@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from langgraph_swagger import miniyaml
+from langgraph_swagger.uses import _link, _ups
 
 try:
     import yaml
@@ -96,6 +97,7 @@ class _Scan:
         self.t0 = time.perf_counter()
         self.res: list[dict] = []
         self.env_def: list[dict] = []  # {name, source, file, line, resource, ref, conf}
+        self.env_set: dict[str, list] = {}  # NAME -> where the code sets it itself (os.environ["X"] = ...)
         self.env_read: list[dict] = []  # {name, file, line, default, via, dynamic, secret}
         self.tables: dict[str, dict] = {}
         self.revs: dict[str, dict] = {}
@@ -878,8 +880,10 @@ class _Scan:
                 if not (isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)) or s.target.id in ("model_config",) or s.target.id.startswith("_"):
                     continue
                 names = [(prefix + s.target.id).upper()]
-                default = s.value is not None
+                default, val, made = s.value is not None, s.value, None
                 if isinstance(s.value, ast.Call) and _callee(s.value) == "Field":
+                    kw = {k.arg: k.value for k in s.value.keywords}
+                    val, made = kw.get("default", s.value.args[0] if s.value.args else None), kw.get("default_factory")
                     default = bool(s.value.args and not (isinstance(s.value.args[0], ast.Constant) and s.value.args[0].value is Ellipsis)) or any(k.arg in ("default", "default_factory") for k in s.value.keywords)
                     for k in s.value.keywords:
                         if k.arg in ("alias", "validation_alias", "env"):
@@ -889,22 +893,33 @@ class _Scan:
                                 names = [a.value for a in k.value.args if isinstance(a, ast.Constant) and isinstance(a.value, str)] or names
                 secret = "SecretStr" in ast.unparse(s.annotation)
                 for nm in names:
-                    self.env_read.append({"name": nm, "file": rel, "line": s.lineno, "default": default, "via": f"{cls.name}.{s.target.id}", "secret": secret})
+                    # several names for one setting: any of them will do, so none of them is needed by itself
+                    self.env_read.append({"name": nm, "file": rel, "line": s.lineno, "default": default, "via": f"{cls.name}.{s.target.id}", "secret": secret,
+                                          "required": False if default else True if len(names) == 1 else None, **(_env_default(nm, val, made) if default else {})})  # fmt: skip
         # os.getenv / os.environ.get / os.environ[...] / getenv / environ
+        _link(tree)
         for n in ast.walk(tree):
-            node, dflt = None, False
+            if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Store) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)):
+                k = n.slice.value if isinstance(n.slice, ast.Constant) else consts.get(getattr(n.slice, "id", None))
+                if isinstance(k, str):
+                    self.env_set.setdefault(k.upper(), [rel, n.lineno])
+            node, dflt, extra = None, False, {}
             if isinstance(n, ast.Call) and n.args:
                 f = n.func
                 fn = ast.unparse(f)
                 if re.fullmatch(r"(os\.)?getenv|(os\.)?environ\.get|(os\.)?environ\.setdefault", fn):
                     node, dflt = n.args[0], len(n.args) > 1 or any(k.arg == "default" for k in n.keywords)
-            elif isinstance(n, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)) and not isinstance(getattr(n, "ctx", None), ast.Store):
+                    val = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
+                    extra = _env_optional(n, val)
+            elif isinstance(n, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)) and isinstance(n.ctx, ast.Load):
                 node = n.slice
+                extra = {"required": _env_must(n)}
             if node is None:
                 continue
             name = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else consts.get(node.id) if isinstance(node, ast.Name) else None
             if name:
-                self.env_read.append({"name": name, "file": rel, "line": n.lineno, "default": dflt})
+                raw = extra.pop("raw", None)
+                self.env_read.append({"name": name, "file": rel, "line": n.lineno, "default": dflt, **extra, **(_env_default(name, raw) if raw is not None else {})})
             else:
                 pat = _fstring_pattern(node, consts)
                 self.env_read.append({"name": pat or "{" + ast.unparse(node)[:40] + "}", "file": rel, "line": n.lineno, "default": dflt, "dynamic": True})
@@ -961,14 +976,15 @@ class _Scan:
                                     "conf": conf, **({"secret": True} if d.get("secret") else {})})  # fmt: skip
         for rd in self.env_read:
             e = entry(rd["name"])
-            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via") if k in rd})
+            e["read_by"].append({k: rd[k] for k in ("file", "line", "default", "via", "required", "value", "empty", "runtime", "check") if k in rd})
             if rd.get("dynamic") and "dynamic" not in e["flags"]:
                 e["flags"].append("dynamic")
             if rd.get("secret"):
                 e["kind"] = "secret"
         deploys = {"terraform", "compose", "k8s", "docker"} & {d["source"] for d in self.env_def}
         code_read = bool(self.env_read)
-        for e in env.values():
+        for key, e in env.items():
+            _env_need(e, self.env_set.get(key))
             if e["kind"] != "secret":
                 e["kind"] = "secret" if SECRETY.search(e["name"]) or any(d.get("secret") for d in e["defined_in"]) else "address" if ADDRESSY.search(e["name"]) else "config"
             if SDK_ENV.match(e["name"]):
@@ -1113,6 +1129,76 @@ def _find_line(text: str, pattern: str, after: int = 0) -> int:
         if rx.search(lines[i]):
             return i + 1
     return after or 1
+
+
+def _env_default(name: str, val: ast.AST | None, made: ast.AST | None = None) -> dict:
+    """The default a reader gives, as code; masked when it looks like a secret. ``None`` is no value: ``empty``."""
+    from langgraph_swagger.api_request import EMPTY, _shown
+
+    if made is not None:
+        got = EMPTY.get(getattr(made, "id", ""))
+        return {"value": got} if got else {"value": _shown(name, ast.unparse(made)[:80]), "runtime": True}
+    if val is None or isinstance(val, ast.Constant) and val.value is None:
+        return {"empty": True}
+    text = json.dumps(val.value, ensure_ascii=False) if isinstance(val, ast.Constant) and isinstance(val.value, str) else ast.unparse(val)[:80]
+    return {"value": _shown(name, text), **({"runtime": True} if any(isinstance(x, ast.Call) for x in ast.walk(val)) else {})}
+
+
+def _env_must(n: ast.expr) -> bool | None:
+    """``os.environ["X"]`` stops the program without X. None: the code around it may see to that first."""
+    key = ast.unparse(n.slice if isinstance(n, ast.Subscript) else n.args[0])
+    for p in _ups(n):
+        if isinstance(p, ast.Try) and any(n in ast.walk(st) for st in p.body) and any(
+                h.type is None or re.search(r"KeyError|Exception|LookupError", ast.unparse(h.type)) for h in p.handlers):  # fmt: skip
+            return None
+        if isinstance(p, (ast.If, ast.IfExp, ast.BoolOp)) and key in ast.unparse(p.values[0] if isinstance(p, ast.BoolOp) else p.test) and n not in ast.walk(p.test if not isinstance(p, ast.BoolOp) else p.values[0]):  # fmt: skip
+            return None
+        if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            break
+    return True
+
+
+def _env_optional(n: ast.Call, val: ast.AST | None) -> dict:
+    """``getenv("X")`` goes on without X, unless the code then checks and raises. ``getenv("X") or "d"``: d is the default."""
+    up = n.up
+    if isinstance(up, ast.BoolOp) and isinstance(up.op, ast.Or) and up.values[0] is n:
+        last = up.values[-1]
+        if len(up.values) == 2 and isinstance(last, ast.Constant):
+            return {"required": False, "raw": last}
+        return {"required": False} if not any(isinstance(x, ast.Call) for x in ast.walk(last)) else {"required": None}
+    if val is not None and not (isinstance(val, ast.Constant) and val.value is None):
+        return {"required": False, "raw": val}
+    if isinstance(up, ast.Attribute) or isinstance(up, ast.Call) and getattr(up.func, "id", "") in ("int", "float"):
+        return {"required": _env_must(n)}  # None has no .split(), and int(None) fails
+    if isinstance(up, ast.UnaryOp) and isinstance(up.up, ast.If) and any(isinstance(b, ast.Raise) for b in up.up.body):
+        return {"required": True, "check": up.up.lineno}  # if not os.getenv("X"): raise
+    name = up.targets[0] if isinstance(up, ast.Assign) and len(up.targets) == 1 else up.target if isinstance(up, (ast.AnnAssign, ast.NamedExpr)) else None
+    if name is not None:
+        want = ast.unparse(name)
+        here = next(p for p in _ups(n) if isinstance(p, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)))
+        for st in ast.walk(here):
+            test = getattr(st, "test", None)
+            stops = isinstance(st, ast.If) and any(isinstance(x, ast.Raise) or isinstance(x, ast.Call) and ast.unparse(x.func) in ("sys.exit", "exit", "quit") for b in st.body for x in ast.walk(b))  # fmt: skip
+            if (stops or isinstance(st, ast.Assert)) and st.lineno >= n.lineno and re.search(r"(?<![\w.])" + re.escape(want) + r"(?!\w)", ast.unparse(test)):
+                alone = ast.unparse(test) in ({want, f"{want} is not None"} if isinstance(st, ast.Assert) else {f"not {want}", f"{want} is None"})
+                return {"required": True if alone else None, "check": st.lineno}
+    return {"required": False, "empty": True}
+
+
+def _env_need(e: dict, put: list | None) -> None:
+    """One answer for a name read in several places: the strictest. No answer for a name made at run time."""
+    reads = [r for r in e["read_by"] if "required" in r]
+    if not reads:
+        return
+    needs = {r["required"] for r in reads}
+    e["required"] = True if True in needs else None if None in needs else False
+    if put and e["required"]:  # the program sets it itself somewhere: whoever starts it may not have to
+        e["required"], e["set_at"] = None, put
+    shown = {(r.get("value"), r.get("empty"), r.get("runtime")) for r in reads if r["required"] is False}
+    if e["required"] is False and len(shown) == 1:
+        e |= {k: v for k, v in zip(("value", "empty", "runtime"), next(iter(shown))) if v}
+    elif len(reads) > 1 and (len(needs) > 1 or len(shown) > 1):
+        e["differ"] = True
 
 
 def _env_items(env) -> dict:
@@ -1409,3 +1495,47 @@ def summary_md(model: dict) -> str:
         lines.append(f"- env names ({len(names)}): " + ", ".join(names[:80]))
     return "\n".join(lines)
 
+
+def _demo() -> None:
+    """Does an environment variable have to be set: each way of reading it."""
+    import tempfile
+
+    src = """
+import os
+from pydantic_settings import BaseSettings
+a = os.environ["A_MUST"]
+b = os.getenv("B_OPT")
+c = os.getenv("C_DEF", "30")
+d = os.getenv("D_CHECKED")
+if not d:
+    raise RuntimeError("D")
+e = os.getenv("E_SIGNING_KEY", "demo-signing-0000")
+f1 = os.getenv("F_TWO", "x")
+f2 = os.environ["F_TWO"]
+g = os.getenv("G_PART").split(",")
+try:
+    h = os.environ["H_TRY"]
+except KeyError:
+    h = ""
+class Settings(BaseSettings):
+    need_url: str
+    port: int = 80
+"""
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "conf.py"), "w") as fh:
+            fh.write(src)
+        with open(os.path.join(d, ".env"), "w") as fh:
+            fh.write("A_MUST=never-shown\n")
+        got = scan(d)
+    env = {e["name"]: (e.get("required"), e.get("value")) for e in got["env"]}
+    assert "never-shown" not in str(got)
+    assert env == {
+        "A_MUST": (True, None), "B_OPT": (False, None), "C_DEF": (False, '"30"'), "D_CHECKED": (True, None),
+        "E_SIGNING_KEY": (False, "«redacted»"), "F_TWO": (True, None), "G_PART": (True, None), "H_TRY": (None, None),
+        "NEED_URL": (True, None), "PORT": (False, "80"),
+    }, env  # fmt: skip
+    print("infra ok")
+
+
+if __name__ == "__main__":
+    _demo()

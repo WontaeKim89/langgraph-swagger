@@ -54,6 +54,12 @@ def _default(v: dict) -> Any:
     return None
 
 
+def _said(v: dict) -> dict:
+    """What the page says beside the field: its tags and its default as written in the code."""
+    return {**({"shown": v["default"]} if v.get("default") is not None else {}), **{k: v[k] for k in ("empty", "runtime", "unused") if v.get(k)},
+            **({"required": None} if v.get("required") is None else {})}  # fmt: skip
+
+
 def _field(v: dict, nested: bool) -> dict:
     t = re.sub(r"^Optional\[(.*)\]$", r"\1", (v.get("type") or "")).split("|")[0].strip()
     base = t.split("[")[0]
@@ -62,7 +68,7 @@ def _field(v: dict, nested: bool) -> dict:
     if given is None and req and kind == "text" and re.search(r"(^|_)(id|key)$|Id$", v["name"]):
         given = str(uuid.uuid5(uuid.NAMESPACE_DNS, v["name"])) if base == "UUID" else "test-1"
     out = {"name": v["name"], "in": v["in"], "type": v.get("type") or "", "kind": kind, "required": req, "default": given,
-           "doc": v.get("description") or "", "secret": redact._secret_key(v["name"].split(".")[-1].replace("-", "_"))}  # fmt: skip
+           "doc": v.get("description") or "", "secret": redact._secret_key(v["name"].split(".")[-1].replace("-", "_")), **_said(v)}  # fmt: skip
     if kind == "enum":
         out["options"] = [x.strip().strip("'\"") for x in t[8:-1].split(",")]
     return out
@@ -97,7 +103,7 @@ def entries(model: dict) -> list[dict]:
                 f["default"] = _example([v, *sub], None).get(v["name"])
         links = {v["name"]: {x["field"] for x in v.get("state") or []} for v in top}
         head = [{"name": a["name"] or "", "in": a["in"], "scheme": a["scheme"], "required": bool(a["required"]), "secret": True} for a in q["auth"] if a["name"]]
-        head += [{"name": h["name"], "in": "header", "scheme": "", "required": bool(h["required"]), "secret": True} for h in q["headers"] if h["name"].lower() not in {x["name"].lower() for x in head}]
+        head += [{"name": h["name"], "in": "header", "scheme": "", "secret": True, "required": bool(h["required"]), **_said(h)} for h in q["headers"] if h["name"].lower() not in {x["name"].lower() for x in head}]
         out.append({"key": f"{ep['file']}:{ep['function']}", "kind": "api", "route": ep["routes"][0], "method": method, "path": path, "why": why, "fields": fields,
                     "headers": head, "forwards": bool(q["forwards"]), "question": _question(fields, links), "many": bool((q.get("model") or {}).get("many")), "form": bool(q.get("form"))})  # fmt: skip
     main = next((g for g in model.get("graphs") or [] if g.get("kind") == "main"), None)

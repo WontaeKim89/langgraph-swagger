@@ -8,6 +8,8 @@ import shutil
 from importlib import resources
 from pathlib import Path
 
+from langgraph_swagger.terms import TERMS
+
 # mermaid and the two web fonts ship in the package (vendor/) and load from next to the page:
 # no page ever asks a CDN, so maps work in a closed network. See vendor/README.md.
 VENDOR_VERSION = "mermaid-11.17.2+pretendard-1.3.9+jbmono-5.3.1"
@@ -70,6 +72,7 @@ def render_html(
         .replace("/*__INFRA_JS__*/", infra_js)
         .replace("/*__REFACTOR_CSS__*/", both("diffview.css", "refactor_view.css", "inspection_view.css"))
         .replace("/*__REFACTOR_JS__*/", both("diffview.js", "refactor_view.js", "inspection_view.js"))
+        .replace("/*__TERMS__*/{}", json.dumps(TERMS, ensure_ascii=False))
         .replace("/*__LGS_DATA__*/null", data)
         .replace("<!--__MERMAID__-->", script)
         .replace("__LGS_TITLE__", title)

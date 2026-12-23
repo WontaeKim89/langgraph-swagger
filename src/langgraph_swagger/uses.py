@@ -74,8 +74,8 @@ def _end(n: ast.AST) -> tuple:
 
 
 class Tracer:
-    def __init__(self, root: str, exclude: tuple[str, ...] = ()) -> None:
-        self.p = Project(root, exclude)
+    def __init__(self, root: str, exclude: tuple[str, ...] = (), p: Project | None = None) -> None:
+        self.p = p or Project(root, exclude)
         self.mods = {self.p.rel(m): m for m in self.p.files}
         self._reads: dict[str, dict] = {}
         self._names: dict[int, tuple] = {}
@@ -357,8 +357,8 @@ class Tracer:
         return *hit, bound
 
 
-def attach(model: dict, root: str, exclude: tuple[str, ...] = ()) -> None:
-    t = Tracer(root, exclude)
+def attach(model: dict, root: str, exclude: tuple[str, ...] = (), p: Project | None = None) -> None:
+    t = Tracer(root, exclude, p)
     for g in model["graphs"]:
         for n in g["nodes"]:
             if n.get("read_sites"):
