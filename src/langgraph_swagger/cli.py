@@ -40,7 +40,8 @@ STATE_DIR = ".langgraph-swagger"
 # 10 = has a value to be given and what it is when it is not: Unused, Never set, defaults, who fills a tool argument.
 # 11 = the exact name each place reads a variable by (read_by[].name).
 # 12 = who fills a tool argument is read through shared executors, and says so when it is not known.
-SCHEMA = 12
+# 13 = which reads of a variable a run can reach, and names taken from lists, tables and arguments (read_by[].side/off/idle/named).
+SCHEMA = 13
 
 
 # --------------------------------------------------------------------------- helpers

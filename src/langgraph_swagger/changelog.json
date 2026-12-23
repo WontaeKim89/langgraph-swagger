@@ -1,6 +1,42 @@
 {
  "versions": [
   {
+   "version": "1.50.0",
+   "date": "2026-12-23",
+   "title": {
+    "ko": "환경변수 목록을 실행이 쓰는 코드 기준으로 바로잡기",
+    "en": "The list of environment variables follows the code a run uses"
+   },
+   "ko": {
+    "new": [
+     "리스트나 딕셔너리에 적어 두고 반복문으로 읽는 환경변수 이름도 찾습니다. 클래스 속성, 합친 딕셔너리, 함수 인자로 넘긴 목록까지 따라갑니다. 코드로 확인되는 이름만 보여주고, 나머지는 이름을 코드에서 정하는 변수에 남깁니다.",
+     "여러 줄을 붙여넣을 때 목록에 없는 이름도 받아 실행에 함께 넘깁니다. 목록에 없는 이름으로 따로 묶어 보여주고, 다른 값과 똑같이 가리고 저장하고 지웁니다. PATH, HOME, PYTHON 으로 시작하는 이름은 받지 않습니다."
+    ],
+    "improved": [
+     "꼭 필요한 값은 실행이 닿는 코드만 보고 정합니다. 테스트, 스크립트, 제외한 폴더에서만 읽는 이름은 요구하지 않습니다.",
+     "조건에 따라 읽는 값과 여러 이름 중 하나만 있으면 되는 값은 Required 로 적지 않습니다.",
+     "꼭 필요하다고 확인된 값이 없으면 그렇게 적고, 코드가 읽는 이름 중 몇 개가 채워졌는지 보여줍니다. .env 후보도 이 개수로 줄 세웁니다."
+    ],
+    "fixed": [
+     "맞는 .env 를 연결해도 0/6 으로 남고 실행할 때마다 경고가 나오던 문제를 고쳤습니다. 테스트 코드가 읽는 이름까지 세고 있었습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Variable names kept in a list or dict and read in a loop are found: class attributes, merged dicts and lists given as an argument too. Only names the code proves are shown; the rest stays under 이름을 코드에서 정하는 변수 (names the code makes up).",
+     "Pasted lines whose name is not in the list are taken for the run too, shown apart under 목록에 없는 이름 (names not in the list), and hidden, kept and deleted like any typed value. PATH, HOME, PYTHON* and the like are not taken."
+    ],
+    "improved": [
+     "Required is decided only by code a run can reach. Names read only in tests, scripts or left-out folders are no longer asked for.",
+     "A value read in one branch only, or one of several names where any will do, is not called Required.",
+     "When no value is proven to be required, the screen says so and shows how many of the names the code reads are filled. The .env files found are ordered by that count."
+    ],
+    "fixed": [
+     "The count stayed at 0/6 with the right .env linked, and every run began with a warning: names read by test code were counted."
+    ]
+   }
+  },
+  {
    "version": "1.49.0",
    "date": "2026-12-23",
    "title": {
