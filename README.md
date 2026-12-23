@@ -144,7 +144,7 @@ Every field of each state class with its type, default and reducer, the nodes th
 
 ### Components
 
-Everything the graphs call, one tab per kind: LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent. LLM rows show the prompt constants and the output (structured-output class, bound tools or text). Tool rows show the argument signature, the endpoint and the agents that use it. Open one to see who fills each argument: the model (**LLM**), your code (**Code**), or the model first and then your code (**LLM → Code**), with the line that does it.
+Everything the graphs call, one tab per kind: LLM, Embed, Decision, Tool, HTTP, HITL, Sub-agent. LLM rows show the prompt constants and the output (structured-output class, bound tools or text). Tool rows show the argument signature, the endpoint and the agents that use it. Open one to see who fills each argument: the model (**LLM**), your code (**Code**), or the model first and then your code (**LLM → Code**), with the line that does it. This also works when tools run through shared code, such as an executor method of a base class: it is read once per agent, with that agent's own settings. When the code cannot be followed to the end, the row says 확인 못 함 (not known).
 
 ![Tool arguments with their tags, defaults and who fills each one](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/value-tags.png)
 
