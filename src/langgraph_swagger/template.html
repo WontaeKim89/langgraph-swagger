@@ -109,7 +109,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .vboth { display: inline-flex; align-items: center; gap: 4px; cursor: help; } .vboth > i { font-style: normal; color: var(--muted); } .vcond { cursor: help; font-size: 12px; color: var(--muted); }
 .vdef { margin-left: 3px; font: 600 12px var(--mono); color: var(--accent-ink); cursor: help; overflow-wrap: anywhere; } .vdef i { font-style: normal; font-weight: 500; color: var(--muted); } .vdef.s { color: #0B7A57; } .vdef.run { font-weight: 500; color: var(--muted); } :root[data-theme="dark"] .vdef.s { color: #7FD8AE; }
 :is(.vdef, .vcond):is(:hover, .on) { text-decoration: underline dotted 1px; text-underline-offset: 3px; } .vtags { display: inline-flex; flex-wrap: wrap; gap: 4px; } .vtag:is([tabindex], .on) { outline-offset: 2px; }
-.vfill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; margin-top: 2px; font-size: 12px; color: var(--muted); } .vfill code { font: 12px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.vfill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; margin-top: 2px; font-size: 12px; color: var(--muted); } .vfill > i { font-style: normal; } .vfill code { font: 12px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
 .nm1 { display: inline-block; max-width: 100%; }
 :is(.vfill, .vchk) .btn.sm { height: 24px; padding: 0 7px; gap: 5px; } :is(.vfill, .vchk) .btn.sm b { font: 650 11.5px var(--mono); } :is(.vfill, .vchk) .btn svg.i { width: 13px; height: 13px; }
 .vchk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; font-size: 12px; color: var(--muted); }
@@ -1566,6 +1566,8 @@ addEventListener("mouseup", (e) => { if (e.button === 3) { e.preventDefault(); b
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-back]")) { back(); return; }
   const cb = e.target.closest("[data-code]"); if (cb) { parent.postMessage({ lgs: "code", file: cb.dataset.code, line: cb.dataset.line }, location.origin); return; }
+  const st = e.target.closest("[data-sites]");  // a code button that is not in a row of the panel (jumpRow): beside the graph on the Map, else the Code view
+  if (st && !jumpOf(e)) { const [file, line] = JSON.parse(st.dataset.sites)[0]; if (S.tab === "map" && window.lgsCode?.dock) lgsCode.dock(file, line); else parent.postMessage({ lgs: "code", file, line }, location.origin); return; }
   const fd = e.target.closest("[data-find]"); if (fd) { showFind(fd.dataset.find, !!fd.closest(".fp, .stdock")); return; }
   const fn = e.target.closest("[data-fnode]"); if (fn) { showNode(...JSON.parse(fn.dataset.fnode)); return; }
   const c = e.target.closest("[data-copy]"); if (c) { navigator.clipboard?.writeText(c.dataset.copy); toast(`Copied ${c.dataset.copy}`); }
@@ -3714,14 +3716,20 @@ function toolUse(t) {
 const argOf = (v) => ({ ...v, default: undefined, value: v.runtime ? (v.default === true ? null : v.default) ?? null : v.default != null ? pyLit(v.default) : undefined, empty: !v.required && !v.runtime && v.default == null });
 // who fills it: one line per different answer; the graph is named when the answer does not hold for every one that uses the tool
 function fillRows(t, v) {
-  const fs = v.fill || [], users = t.fill_users || [];
+  const fs = v.fill || [], users = t.fill_users || [], told = new Set(fs.flatMap(f => f.by.map(b => b.split(" › ")[0])));
+  const some = (gs, by, rest = "") => `<span class="muted" title="${esc(by.join("\n"))}">${esc(agName(gs[0]))}${gs.length > 1 ? ` 외 ${gs.length - 1}` : rest}</span>`;
+  const left = v.injected ? [] : users.filter(u => !told.has(u));  // said in a word, so that no line at all never has to be guessed at
   return fs.map(f => {
     const gs = [...new Set(f.by.map(b => b.split(" › ")[0]))], all = !gs.length || (fs.length === 1 && users.every(u => gs.includes(u)));
-    const where = all ? "" : `<span class="muted" title="${esc(f.by.join("\n"))}">${esc(agName(gs[0]))}${gs.length > 1 ? ` 외 ${gs.length - 1}` : fs.filter(o => o.by.some(b => b.startsWith(`${gs[0]} › `))).length > 1 ? ` › ${esc(f.by[0].split(" › ")[1].split("·")[0])}` : ""}</span>`;
-    const src = f.expr ? `<code>${esc(cut(f.expr, 90))}</code>` : "";
-    const cond = f.cond ? `<span class="vcond"${termAt("cond", "", { more: typeof f.cond === "string" && f.cond.length <= 80 ? f.cond : "" })}>조건부</span>` : "";
-    return `<div class="vfill">${f.who === "both" ? `<span class="vboth"${termAt("both", "", { x: cut(f.expr, 80) })}><span class="vtag w-llm">${icon("llm")}LLM</span><i>→</i><span class="vtag w-code">${icon("code")}Code</span></span>` : vtag(f.who, "", { x: f.expr ? cut(f.expr, 80) : null })}${cond}${src}${srcBtn(f.site, true)}${where}</div>`;
-  }).join("");
+    const where = all ? "" : some(gs, f.by, fs.filter(o => o.by.some(b => b.startsWith(`${gs[0]} › `))).length > 1 ? ` › ${esc(f.by[0].split(" › ")[1].split("·")[0])}` : "");
+    const ways = [f.expr, ...(f.more || [])].filter(Boolean).map(x => cut(x, 90)), last = [f.gone && "비움", f.etc && "다른 값"].filter(Boolean), many = ways.length + last.length > 1;
+    const src = [...ways.slice(0, 2).map(x => `<code>${esc(x)}</code>`), ...(ways.length > 2 ? [`${ways.length - 2}가지 더`] : []), ...last].join(`<i>또는</i>`);
+    const cond = f.cond ? `<span class="vcond"${termAt("cond", f.who === "code" ? "code" : "", { more: typeof f.cond === "string" && f.cond.length <= 80 ? f.cond : "" })}>조건부</span>` : "";
+    const at = many ? "some" : f.gone ? "gone" : "", o = many ? { more: [...ways, ...last].join("\n") } : { x: ways[0] ? cut(ways[0], 80) : null };
+    const who = f.who === "both" ? `<span class="vboth"${termAt("both", at, o)}><span class="vtag w-llm">${icon("llm")}LLM</span><i>→</i><span class="vtag w-code">${icon("code")}Code</span></span>`
+      : f.who === "none" ? `<span class="vcond"${termAt("none")}>${esc(TERMS.none.tag)}</span>` : f.who === "maybe" ? `${vtag("llm", "maybe")}<span class="vcond"${termAt("maybe")}>${esc(TERMS.maybe.tag)}</span>` : f.who === "llm" ? vtag("llm", f.tidy ? "tidy" : "", { x: f.tidy && `${f.tidy[0].split("/").pop()}:${f.tidy[1]}` }) : vtag(f.who, at, o);
+    return `<div class="vfill">${who}${cond}${src}${srcBtn(f.site, true)}${where}</div>`;
+  }).join("") + (left.length ? `<div class="vfill"><span class="vcond"${termAt("unk")}>${esc(TERMS.unk.tag)}</span>${fs.length ? some(left, left.map(agName)) : ""}</div>` : "");
 }
 function renderTools(box) {
   const dispatched = new Set(M.graphs.flatMap(g => g.nodes.flatMap(n => (n.events || []).flatMap(e => e.extra?.candidates || []))));
@@ -4029,7 +4037,7 @@ CARD.setAttribute("role", "tooltip"); document.body.appendChild(CARD);
     if (k === "def") tag.innerHTML = `<i>=</i> ${esc(v)}`;
     const p = document.createElement("p"), q = document.createElement("p"); p.textContent = say[0];
     const line = say[1] && !(say[1].includes("{v}") && v == null) && !(say[1].includes("{x}") && x == null) ? say[1] : "";
-    q.innerHTML = [esc(line).replace("{v}", () => k === "nev" ? `<code>${esc(v)}</code>` : esc(v)).replace("{x}", () => `<code>${esc(x)}</code>`), more && (k === "cond" || k === "def" ? `<code>${esc(more)}</code>` : esc(more))].filter(Boolean).join("<br>");
+    q.innerHTML = [esc(line).replace("{v}", () => k === "nev" ? `<code>${esc(v)}</code>` : esc(v)).replace("{x}", () => `<code>${esc(x)}</code>`), more && (at === "some" ? more.split("\n").map(x => `<code>${esc(x)}</code>`).join("<br>") : k === "cond" || k === "def" ? `<code>${esc(more)}</code>` : esc(more))].filter(Boolean).join("<br>");
     CARD.replaceChildren(tag, p, ...(q.innerHTML ? [q] : []));
     return true;
   }

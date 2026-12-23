@@ -749,6 +749,9 @@ class Never:
         hit = p.resolve(mod, e) if e is not None else None
         if hit is None and isinstance(e, ast.Attribute) and _name(e.value) == "self":
             hit = _self_method(p, mod, scope, e.attr)
+        if hit is None and isinstance(e, ast.Attribute) and isinstance(e.value, ast.Call):  # add_node("search", HotelSearch().execute)
+            made = p.resolve(mod, e.value.func)
+            hit = self.c.method(*made, e.attr) if made and isinstance(made[1], ast.ClassDef) else None
         if hit is None:
             return None
         if id(hit[1]) in self.compiled:
@@ -1011,9 +1014,13 @@ def _demo() -> None:
                 if state.max_retries > 2 and state.from_config and state.route:
                     return {"route": state.question}
                 return {}
+            class Step:
+                def run(self, state: State): return {"route": state.question}
+            class Look(Step): ...
             def create_graph():
                 g = StateGraph(State)
                 g.add_node("pick", pick)
+                g.add_node("look", Look().run)
                 g.add_edge(START, "pick")
                 g.add_edge("pick", END)
                 return g.compile()

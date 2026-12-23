@@ -438,10 +438,11 @@ def tool_md(model: dict, name: str) -> str:
     args = [
         f"- `{k}`: {v.get('type', '?')}, {terms.need(_arg(v))}" + (f": {v['description']}" if v.get("description") else "")
         + "".join(f"\n  - filled by {terms.fill(x)}" + (f" in {', '.join(x['by'])}" if x["by"] else "") for x in v.get("fill") or [])
+        + (f"\n  - filled by: not known{' in ' + ', '.join(left) if v.get('fill') else ''}" if (left := terms.unknown(t, v)) else "")
         for k, v in t["args"].items()
     ]
     if any(v.get("fill") for v in t["args"].values()):
-        args.append(f"({terms.legend('llm', 'code', 'both')}. No line: not sure.)")
+        args.append(f"({terms.legend('llm', 'code', 'both')}.)")
     out += args or ["- none"]
     reaches = [f"- {u}" for u in t["endpoints"]] + [f"- {c}" for c in t.get("llm_calls", [])]
     out += _section("## Reaches", reaches, "nothing outside the process")

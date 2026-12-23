@@ -846,6 +846,8 @@ class Builder:
             return node
         fn, slf = pairs[0]
         node["func"] = self.an.describe_fn(fn)
+        if slf is not None and (at := self.an.class_site(type(slf))):
+            node["func"]["cls"] = list(at)  # the class of the object, where the method can come from a base class
         result = self.an.analyze(fn, slf, self._state_binding(fn, slf))
         self._fill_from_result(node, result, gid)
         return node
