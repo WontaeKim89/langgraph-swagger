@@ -31,6 +31,7 @@ from langgraph_swagger.uses import SAME, TEXT
 DEF = (ast.FunctionDef, ast.AsyncFunctionDef)
 VERBS = {"get", "post", "put", "patch", "delete", "options", "head", "trace"}
 PARAMS = {"Header": "header", "Query": "query", "Cookie": "cookie", "Path": "path", "Body": "body", "Form": "form", "File": "form"}
+EMPTY = {"list": "[]", "dict": "{}", "str": '""', "set": "set()", "tuple": "()", "int": "0", "float": "0.0", "bool": "False"}  # default_factory=list
 CONTAINERS = {"dict", "Dict", "list", "List", "set", "Set", "tuple", "Tuple", "Mapping", "Sequence"}
 REQUEST = {"Request", "WebSocket", "HTTPConnection"}
 SECURITY = {"HTTPBearer": "bearer", "HTTPBasic": "basic", "HTTPDigest": "digest", "APIKeyHeader": "apikey", "APIKeyQuery": "apikey",
@@ -73,20 +74,124 @@ def _unquote(s: str) -> str:
 
 
 # ---------------------------------------------------------------------- the source side
-class Source:
+class Fields:
+    """What a class declares: names, types, defaults and descriptions, from the source text."""
+
+    def __init__(self, p: Project) -> None:
+        self.p = p
+        self.text: dict[str, list[str]] = {}
+
+    def words(self, mod: str, expr: ast.AST | None) -> tuple[str, bool]:
+        """(text, known) of a path expression: a literal, a constant, or both put together."""
+        if expr is None:
+            return "", True
+        v = self.p.const(mod, expr)
+        if v is not None and v not in ("__start__", "__end__"):
+            return v, True
+        parts = expr.values if isinstance(expr, ast.JoinedStr) else [expr.left, expr.right] if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add) else None  # fmt: skip
+        if parts is not None:
+            got = [self.words(mod, x.value if isinstance(x, ast.FormattedValue) else x) for x in parts]
+            return "".join(g[0] for g in got), all(g[1] for g in got)
+        return "<" + ast.unparse(expr)[:60] + ">", False
+
+    def code(self, rel: str) -> list[str]:
+        """The file as the Code view shows it: secrets masked, line numbers kept."""
+        if rel not in self.text:
+            with open(os.path.join(self.p.root, rel), encoding="utf-8") as fh:
+                self.text[rel] = redact.text(fh.read()).split("\n")
+        return self.text[rel]
+
+    def fields(self, mod: str, cls: ast.ClassDef, depth: int = 0) -> list[dict]:
+        """The fields a request model declares, base classes first."""
+        out: list[dict] = []
+        for b in cls.bases if depth < 5 else ():
+            hit = self.p.resolve(mod, b)
+            if hit and isinstance(hit[1], ast.ClassDef):
+                out += self.fields(hit[0], hit[1], depth + 1)
+        for st in cls.body:
+            if not (isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name)) or st.target.id[0] == "_" or _name(getattr(st.annotation, "value", None)) == "ClassVar":  # fmt: skip
+                continue
+            ann, metas = _annotated(st.annotation)
+            info = next((m for m in [st.value, *metas] if isinstance(m, ast.Call) and _name(m.func) in ("Field", "field")), None)
+            d = {"attr": st.target.id, "name": st.target.id, "type": _type(ann), "ann": (mod, ann), "site": [self.p.rel(mod), st.lineno]}
+            d |= self._info(mod, st.target.id, info, st.value if st.value is not info else None)
+            out = [f for f in out if f["attr"] != d["attr"]] + [d]
+        return out
+
+    def _info(self, mod: str, name: str, info: ast.Call | None, plain: ast.AST | None) -> dict:
+        """default, required, description, alias from ``Field(...)`` / ``Header(...)`` and a plain default."""
+        kw = _pairs(info) if info else {}
+        first = info.args[0] if info and info.args else None
+        val = plain if plain is not None else kw.get("default", first)
+        if _const(val, 0) is Ellipsis:
+            val = None
+        factory = kw.get("default_factory")
+        out: dict = {"required": val is None and factory is None}
+        if factory is not None:
+            made = EMPTY.get(_name(factory)) if isinstance(factory, ast.Name) else None
+            out["default"] = made or redact.text(f"{ast.unparse(factory)}()" if _name(factory) else ast.unparse(factory))[:80]
+            if not made:
+                out["runtime"] = True
+        elif isinstance(val, ast.Constant) and val.value is None:  # "= None": just optional
+            out["empty"] = True
+        elif val is not None:
+            if any(isinstance(n, ast.Call) for n in ast.walk(val)):  # = datetime.now(), = os.getenv("X")
+                out["runtime"] = True
+            v = _const(val, val)
+            out["default"] = _shown(name, ast.unparse(val)[:80] if v is val else json.dumps(v, ensure_ascii=False) if isinstance(v, str) else repr(v))  # fmt: skip
+        alias = next((self.p.const(mod, kw[k]) for k in ("alias", "validation_alias") if k in kw), None)
+        if alias:
+            out["name"] = alias
+        if "description" in kw:
+            out["description"] = redact.text(self.words(mod, kw["description"])[0])
+        return out
+
+    def model(self, mod: str, ann: ast.AST | None) -> tuple[str, ast.ClassDef, bool] | None:
+        """(module, class, is a list of it) of the one project class with fields in an annotation."""
+        found, many = [], False
+        for n in ast.walk(ann) if ann is not None else ():
+            if isinstance(n, ast.Subscript) and _name(n.value) in CONTAINERS:
+                many = True
+            hit = self.p.resolve(mod, n) if isinstance(n, (ast.Name, ast.Attribute)) else None
+            if hit and isinstance(hit[1], ast.ClassDef) and not any(_name(b).endswith(("Enum", "Flag")) for b in hit[1].bases) and hit[1] not in [f[1] for f in found]:  # fmt: skip
+                found.append(hit)
+        return (*found[0], many) if len(found) == 1 else None
+
+    def flat(self, mod: str, cls: ast.ClassDef, pre: str = "", seen: tuple = (), path: tuple = ()) -> list[dict]:
+        """The model's fields, with the fields of nested models under ``parent.child`` / ``parent[].child``."""
+        out = []
+        for f in self.fields(mod, cls):
+            m, ann = f.pop("ann")
+            at = (*path, f["attr"])  # as the code names it; "name" is what a caller sends (an alias)
+            out.append({**f, "name": pre + f["name"], "attr": pre.replace("[]", "") + f["attr"], "_own": (mod, cls, f["attr"]), "_path": at})
+            sub = self.model(m, ann)
+            if sub and sub[1] not in (cls, *seen) and len(seen) < 3:
+                inner = self.flat(sub[0], sub[1], f"{pre}{f['name']}{'[]' if sub[2] else ''}.", (*seen, cls), at)
+                out += inner
+        return out
+
+
+def _classes(p: Project) -> Any:
+    from langgraph_swagger.values import Classes
+
+    return Classes(p)
+
+
+class Source(Fields):
     """FastAPI objects, routes and what a request runs through, from the source text of a whole project."""
 
     def __init__(self, p: Project, schemas: dict, graphs: list[dict]) -> None:
-        self.p = p
+        super().__init__(p)
         self.mods = {p.rel(m): m for m in p.files}
         self.scope: dict[int, ast.AST | None] = {}  # id(node) -> the function it is written in
         self.objects: dict[tuple, dict] = {}  # (module, id(scope), name) -> an app or router
         self.schemas = {(s.get("file"), s.get("line")): sid for sid, s in schemas.items() if s.get("file")}
         self.state_fields = {sid: {f["name"] for f in s["fields"]} for sid, s in schemas.items()}
         self.graph_schema = {g["id"]: g.get("state_schema") for g in graphs}
-        self.text: dict[str, list[str]] = {}
+        self.classes = _classes(p)
         self.calls: dict[str, list[tuple[str, ast.Call]]] = {}  # callee name -> calls, for app setup functions
         self.globals: set[tuple] = set()  # (id(function), name) declared global there
+        self._made_of: dict[tuple, set] = {}  # (id(expression), depth) -> _made
         self.routes: list[dict] = []
         self.graph_of: dict[int, str | None] = {}  # id(def or assignment that gives a compiled graph) -> graph id
         at = {(g["built_at"]["file"], g["built_at"]["line"]): g["id"] for g in reversed(graphs) if g.get("built_at")}
@@ -111,13 +216,19 @@ class Source:
 
     def _made(self, mod: str, fn: Any, e: ast.AST, depth: int = 0) -> set:
         """The graph(s) an expression gives, through one local name or the callers of ``set_graph(graph)``."""
+        key = (id(e), depth)
+        if key not in self._made_of:
+            self._made_of[key] = self._find_made(mod, fn, e, depth)
+        return self._made_of[key]
+
+    def _find_made(self, mod: str, fn: Any, e: ast.AST, depth: int) -> set:
         r = Walk(self, mod, fn, {}, None).ref(e)
         if r or not isinstance(e, ast.Name) or fn is None or depth > 3:
             return {r if r and r[0] == "graph" else None}
         names = [a.arg for a in fn.args.posonlyargs + fn.args.args]
         if e.id in names:
             i = names.index(e.id) - (names[0] in ("self", "cls"))
-            return {x for m, c in self.calls.get(fn.name, []) if (a := c.args[i] if i < len(c.args) else _pairs(c).get(e.id)) is not None
+            return {x for m, c in self.calls.get(fn.name, []) if (a := c.args[i] if 0 <= i < len(c.args) else _pairs(c).get(e.id)) is not None
                     for x in self._made(m, self.scope.get(id(c)), a, depth + 1)}  # fmt: skip
         return {x for n in ast.walk(fn) if isinstance(n, ast.Assign) and _name(n.targets[0]) == e.id and not isinstance(n.targets[0], ast.Attribute)
                 for x in self._made(mod, fn, n.value, depth + 1)}  # fmt: skip
@@ -142,26 +253,6 @@ class Source:
         else:
             return None
         return src[1] if src and src[0].split(".")[0] in ("fastapi", "starlette") and src[1] in names else None
-
-    def words(self, mod: str, expr: ast.AST | None) -> tuple[str, bool]:
-        """(text, known) of a path expression: a literal, a constant, or both put together."""
-        if expr is None:
-            return "", True
-        v = self.p.const(mod, expr)
-        if v is not None and v not in ("__start__", "__end__"):
-            return v, True
-        parts = expr.values if isinstance(expr, ast.JoinedStr) else [expr.left, expr.right] if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add) else None  # fmt: skip
-        if parts is not None:
-            got = [self.words(mod, x.value if isinstance(x, ast.FormattedValue) else x) for x in parts]
-            return "".join(g[0] for g in got), all(g[1] for g in got)
-        return "<" + ast.unparse(expr)[:60] + ">", False
-
-    def code(self, rel: str) -> list[str]:
-        """The file as the Code view shows it: secrets masked, line numbers kept."""
-        if rel not in self.text:
-            with open(os.path.join(self.p.root, rel), encoding="utf-8") as fh:
-                self.text[rel] = redact.text(fh.read()).split("\n")
-        return self.text[rel]
 
     def comment(self, rel: str, line: int) -> str:
         """The comment lines directly above ``line``, as written; for the first line of an ``if`` / ``with`` / ``try``
@@ -189,7 +280,7 @@ class Source:
                     scope = self.scope.get(id(n))
                     self.objects[(mod, id(scope) if scope else 0, t.id)] = {
                         "app": kind == "FastAPI", "prefix": self.words(mod, kw.get("prefix")), "up": [], "mw": [],
-                        "deps": self._deps(mod, kw.get("dependencies")), "mod": mod, "var": t.id, "scope": scope,
+                        "deps": self._deps(mod, kw.get("dependencies")), "mod": mod, "var": t.id, "scope": scope, "blind": "route_class" in kw,
                         "routes": []}  # fmt: skip
                     for m in getattr(kw.get("middleware"), "elts", []):
                         if isinstance(m, ast.Call) and m.args:
@@ -326,78 +417,31 @@ class Source:
                     return {"module": o["mod"], "name": fn.name, "factory": True}
         return None
 
-    # ---- models
-    def fields(self, mod: str, cls: ast.ClassDef, depth: int = 0) -> list[dict]:
-        """The fields a request model declares, base classes first."""
-        out: list[dict] = []
-        for b in cls.bases if depth < 5 else ():
-            hit = self.p.resolve(mod, b)
-            if hit and isinstance(hit[1], ast.ClassDef):
-                out += self.fields(hit[0], hit[1], depth + 1)
-        for st in cls.body:
-            if not (isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name)) or st.target.id[0] == "_" or _name(getattr(st.annotation, "value", None)) == "ClassVar":  # fmt: skip
-                continue
-            ann, metas = _annotated(st.annotation)
-            info = next((m for m in [st.value, *metas] if isinstance(m, ast.Call) and _name(m.func) in ("Field", "field")), None)
-            d = {"attr": st.target.id, "name": st.target.id, "type": _type(ann), "ann": (mod, ann), "site": [self.p.rel(mod), st.lineno]}
-            d |= self._info(mod, st.target.id, info, st.value if st.value is not info else None)
-            out = [f for f in out if f["attr"] != d["attr"]] + [d]
-        return out
-
-    def _info(self, mod: str, name: str, info: ast.Call | None, plain: ast.AST | None) -> dict:
-        """default, required, description, alias from ``Field(...)`` / ``Header(...)`` and a plain default."""
-        kw = _pairs(info) if info else {}
-        first = info.args[0] if info and info.args else None
-        val = plain if plain is not None else kw.get("default", first)
-        if _const(val, 0) is Ellipsis:
-            val = None
-        factory = kw.get("default_factory")
-        out: dict = {"required": val is None and factory is None}
-        if factory is not None:
-            out["default"] = f"{_name(factory)}()" if _name(factory) else ast.unparse(factory)[:60]
-        elif val is not None and not (isinstance(val, ast.Constant) and val.value is None):  # "= None": just optional
-            v = _const(val, val)
-            out["default"] = _shown(name, ast.unparse(val)[:80] if v is val else json.dumps(v, ensure_ascii=False) if isinstance(v, str) else repr(v))  # fmt: skip
-        alias = next((self.p.const(mod, kw[k]) for k in ("alias", "validation_alias") if k in kw), None)
-        if alias:
-            out["name"] = alias
-        if "description" in kw:
-            out["description"] = redact.text(self.words(mod, kw["description"])[0])
-        return out
-
-    def model(self, mod: str, ann: ast.AST | None) -> tuple[str, ast.ClassDef, bool] | None:
-        """(module, class, is a list of it) of the one project class with fields in an annotation."""
-        found, many = [], False
-        for n in ast.walk(ann) if ann is not None else ():
-            if isinstance(n, ast.Subscript) and _name(n.value) in CONTAINERS:
-                many = True
-            hit = self.p.resolve(mod, n) if isinstance(n, (ast.Name, ast.Attribute)) else None
-            if hit and isinstance(hit[1], ast.ClassDef) and not any(_name(b).endswith(("Enum", "Flag")) for b in hit[1].bases) and hit[1] not in [f[1] for f in found]:  # fmt: skip
-                found.append(hit)
-        return (*found[0], many) if len(found) == 1 else None
-
-    def flat(self, mod: str, cls: ast.ClassDef, pre: str = "", seen: tuple = ()) -> list[dict]:
-        """The model's fields, with the fields of nested models under ``parent.child`` / ``parent[].child``."""
-        out = []
-        for f in self.fields(mod, cls):
-            m, ann = f.pop("ann")
-            out.append({**f, "name": pre + f["name"], "attr": pre.replace("[]", "") + f["attr"]})
-            sub = self.model(m, ann)
-            if sub and sub[1] not in (cls, *seen) and len(seen) < 3:
-                inner = self.flat(sub[0], sub[1], f"{pre}{f['name']}{'[]' if sub[2] else ''}.", (*seen, cls))
-                out += inner
-        return out
-
     # ---- one route
-    def request(self, r: dict, way: dict) -> dict:
-        """Everything a caller of route ``r`` sends, as far as the source shows it."""
+    def trace(self, r: dict, way: dict) -> Trace:
         T = Trace(self, r["path"][0])
-        rel = self.p.rel(r["mod"])
         for mod, mw in way["mw"]:
             T.middleware(mod, mw, r["methods"] == ["WEBSOCKET"])
         for mod, d in [*way["deps"], *r["deps"]]:
             T.depends(mod, d)
         T.function(r["mod"], r["fn"], "handler")
+        return T
+
+    def request(self, rs: list[dict]) -> dict:
+        """Everything a caller of the route sends, as far as the source shows it. ``rs``: the paths of one handler."""
+        r = rs[0]
+        ways = {}  # the same handler behind other dependencies or middleware: they can read a value too
+        for x in rs:
+            for w in self.paths(x["o"]):
+                ways.setdefault(tuple(id(d[1]) for d in [*w["mw"], *w["deps"], *x["deps"]]), (x, w))
+        traces = [self.trace(*w) for w in list(ways.values())[:8]]
+        T = traces[0]
+        if len(ways) > 8:
+            T.blind = True
+        rel = self.p.rel(r["mod"])
+        models = {v["key"][0]: (v["cls"], bool(v.get("many"))) for t in traces for v in t.values if v.get("cls")}
+        for t in traces:
+            models |= {k: (c, False) for k, c in t.bundles.items()}
         body = [v for v in T.values if v["in"] in ("body", "form")]
         out: list[dict] = [v for v in T.values if v not in body]
         kinds = {v["in"] for v in body}
@@ -420,12 +464,22 @@ class Source:
                 if got:
                     out.remove(got)
                 if not any(o["name"] == key[1] and o["in"] == where for o in out):
-                    out.append({"name": key[1], "attr": key[1], "key": key, "in": where, "type": None, "required": x["required"], "by_name": True, "site": x["site"]})  # fmt: skip
+                    out.append({"name": key[1], "attr": key[1], "key": key, "in": where, "type": None, "required": x["required"], "by_name": True, "site": x["site"], "given": x["given"]})  # fmt: skip
         for v in out:
             key = v.pop("key", None)
             v.pop("embed", None), v.pop("many", None)
             v["state"] = T.links_of(key, self.state_fields)
             v["read"] = key in T.read or bool(v["state"])
+            v["key"] = key
+        from langgraph_swagger.values import unread
+
+        unread(self, traces, rs, out, models)
+        for x in [*out, *T.headers.values()]:
+            given = x.pop("given", None) or {None}
+            if x["required"] is None and len(given) == 1 and None not in given:  # .get("lang", "ko") wherever it is read
+                x["required"], x["default"] = False, _shown(x["name"], next(iter(given)))
+            for k in ("key", "_own", "_path", "_arg", "also"):
+                x.pop(k, None)
         return {
             "stream": T.stream or _name(r["response"]) in STREAM or _name(r["fn"].returns) in STREAM,
             "auth": T.auth, "headers": sorted(T.headers.values(), key=lambda h: (h["via"] != "declared", not h["required"])),
@@ -468,6 +522,12 @@ class Trace:
         self.kind, self.who = "handler", ""
         self.left = BUDGET
         self.done: dict[tuple, Any] = {}  # FastAPI runs one dependency once per request
+        # for the values nobody reads (values.unread): the functions FastAPI runs with what it gives them, ...
+        self.ran: list[tuple] = []
+        self.mws: list[tuple] = []  # ... the project's middleware, header parameters, models taken apart, ...
+        self.hargs: list[tuple] = []
+        self.bundles: dict[str, tuple] = {}
+        self.blind = False  # ... and whether something runs that the source does not show
 
     # ---- declared parameters
     def function(self, mod: str, fn: Any, kind: str, own: Any = None) -> Any:
@@ -483,6 +543,7 @@ class Trace:
         for x in names + a.kwonlyargs:
             if x.arg not in env and x.arg not in ("self", "cls"):
                 env[x.arg] = self.param(mod, fn, x, defaults.get(x.arg))
+        self.ran.append((mod, fn, dict(env)))
         ret = Walk(self.s, mod, fn, env, self).run()
         self.kind, self.who = was
         return ret
@@ -528,14 +589,17 @@ class Trace:
             if cls:  # Header() on a model: one header per field
                 for f in self.s.fields(cls[0], cls[1]):
                     f.pop("ann")
-                    self.header(f["name"].replace("_", "-") if f["name"] == f["attr"] else f["name"], f["required"], f["site"], "declared", f)
+                    self.header(f["name"].replace("_", "-") if f["name"] == f["attr"] else f["name"], f["required"], f["site"], "declared", {**f, "_arg": f["attr"]})
+                self.hargs.append((mod, fn, x.arg, None, cls[:2]))
                 return None
             name = got.get("name") or (x.arg.replace("_", "-") if under else x.arg)
-            self.header(name, d["required"], site, "declared", d)
+            self.header(name, d["required"], site, "declared", {**d, "_arg": x.arg})
+            self.hargs.append((mod, fn, x.arg, x.arg, None))
             return None
         if cls and where in ("body", "form"):
             d |= {"cls": cls[:2], "many": cls[2]}
         elif cls:  # Query() on a model: one parameter per field
+            self.bundles[x.arg] = cls[:2]
             for f in self.s.flat(cls[0], cls[1]):
                 self.value({**f, "in": where, "key": (x.arg, f["attr"])})
             return ("val", x.arg, "")
@@ -556,13 +620,17 @@ class Trace:
             self.values.append(d)
 
     def header(self, name: str, required: bool | None, site: Site, via: str, d: dict | None = None) -> None:
-        h = self.headers.get(name.lower())
+        h, given = self.headers.get(name.lower()), (d or {}).pop("given", None)
         if h is None:
-            self.headers[name.lower()] = {
+            self.headers[name.lower()] = {**({"given": set()} if via == "read" else {}),
                 "name": _header(name), "required": required, "via": via, "site": site, "where": self.kind, "by": self.who,
-                **{k: d[k] for k in ("type", "default", "description") if d and d.get(k)}}  # fmt: skip
+                **{k: d[k] for k in ("type", "default", "description", "runtime", "empty", "_arg") if d and d.get(k)}}  # fmt: skip
+        elif h["via"] == "declared":
+            h["also"] = True
         elif via == "read" and h["via"] == "read":
             h["required"] = h["required"] and required  # both ["x"] and .get("x"): not certain
+        if via == "read" and "given" in self.headers[name.lower()]:
+            self.headers[name.lower()]["given"].add(given)
 
     def depends(self, mod: str, call: ast.Call, typed: tuple | None = None, site: Site | None = None) -> Any:
         """``Depends(x)``: a token scheme, a function, a class, or an object that is called."""
@@ -570,11 +638,13 @@ class Trace:
         if target is None and typed:  # Depends(): the annotation is the dependency
             mod, target = typed
         if target is None:
+            self.blind = True
             return None
         hit = (mod, target) if isinstance(target, ast.Call) else self.s.p.resolve(mod, target)
         if hit and isinstance(hit[1], (ast.Assign, ast.AnnAssign)):
             hit = (hit[0], hit[1].value)
         if not hit:
+            self.blind = True  # a library's dependency
             return None
         key = (hit[0], ast.dump(hit[1]) if isinstance(hit[1], ast.Call) else id(hit[1]))
         if key not in self.done:
@@ -590,22 +660,25 @@ class Trace:
             if init:
                 self.function(*init, "dependency", ("inst", mod, node))
             else:  # a dataclass / model as a bundle of query parameters
+                self.bundles[node.name] = (mod, node)
                 for f in self.s.fields(mod, node):
-                    m, ann = f.pop("ann")
+                    f.pop("ann")
                     self.value({**f, "in": "query", "key": (node.name, f["attr"])})
             return ("inst", mod, node)
         if not isinstance(node, ast.Call):
+            self.blind = True
             return None
         cls = self.s.p.resolve(mod, node.func)
-        if self.scheme(mod, node, cls):
-            pass
+        known = self.scheme(mod, node, cls)
         if cls and isinstance(cls[1], ast.ClassDef):  # Depends(RoleChecker("admin"))
             run = self.method(cls, "__call__")
+            self.blind |= not run and not known
             return self.function(*run, "dependency", ("inst", *cls)) if run else None
         if cls and isinstance(cls[1], DEF):  # Depends(require("admin")): the function it builds
             for st in cls[1].body:
                 if isinstance(st, DEF) and any(isinstance(r, ast.Return) and _name(r.value) == st.name for r in cls[1].body):
                     return self.function(cls[0], st, "dependency")
+        self.blind |= not known
         return None
 
     def scheme(self, mod: str, call: ast.Call, cls: tuple | None) -> bool:
@@ -644,15 +717,19 @@ class Trace:
             if socket:
                 return
             args = mw.args.posonlyargs + mw.args.args
+            self.mws.append((mod, mw, args[0].arg if args else None, tuple(a.arg for a in args[1:])))
             Walk.enter(self, mod, mw, {args[0].arg: ("req",)} if args else {}, "middleware", mw.name)
             return
         hit = self.s.p.resolve(mod, mw) if mw is not None else None
         if not hit or not isinstance(hit[1], ast.ClassDef):
-            return  # a library's middleware (CORS, gzip, ...)
+            src = self.s.p._imports(mod).get(_name(getattr(mw, "value", None)) or _name(mw))  # a library's middleware (CORS, gzip, ...)
+            self.blind |= src is None or src[0].split(".")[0] in {m.split(".")[0] for m in self.s.p.trees}
+            return
         for name, ref in (("dispatch", ("req",)), ("__call__", ("scope",))):  # BaseHTTPMiddleware / plain ASGI
             run = None if socket and name == "dispatch" else self.method(hit, name)
             if run:
                 args = [a.arg for a in run[1].args.posonlyargs + run[1].args.args]
+                self.mws.append((*run, args[1] if name == "dispatch" and len(args) > 1 else None, tuple(args[2:])))
                 env = {"self": ("inst", *hit), **({args[1]: ref} if len(args) > 1 else {})}
                 Walk.enter(self, *run, env, "middleware", hit[1].name)
 
@@ -879,6 +956,7 @@ class Walk:
         if note and self.t:
             r = self.t.read.setdefault(got[1:], {"required": required, "site": [self.rel, e.end_lineno]})
             r["required"] = r["required"] and required
+            r.setdefault("given", set()).add(_given(e))
         return got
 
     def item(self, e: ast.AST, box: ast.AST, key: ast.AST, required: bool | None, note: bool) -> Any:
@@ -903,7 +981,7 @@ class Walk:
         if isinstance(_const(key), bytes):
             name = key.value.decode("latin-1")
         if name:
-            self.t.header(name, required, [self.rel, key.lineno], "read")
+            self.t.header(name, required, [self.rel, key.lineno], "read", {"given": _given(e)})
         else:
             self.t.forward(self.rel, self.st, e.lineno, ast.unparse(key)[:80], True)
 
@@ -1217,9 +1295,9 @@ def overlay(req: dict, found: tuple) -> None:
         if not was:
             return {**row, "in": where, "state": [], "read": False, "site": None}
         keep = {k: was[k] for k in ("type", "default", "description") if was.get(k)}
-        if not was["required"] and "default" not in was:
-            keep["default"] = None
-        return {**was, **row, **{k: v for k, v in keep.items() if v is not None}}
+        if was.get("empty"):
+            row = {k: v for k, v in row.items() if k != "default"}
+        return {**was, **row, **keep}
 
     rows = []
     for x in op.get("parameters") or []:
@@ -1331,6 +1409,14 @@ def _example(rows: list[dict], model: dict | None) -> Any:
     return [out] if model and model.get("many") else out
 
 
+def _given(e: ast.AST) -> str | None:
+    """The ``"ko"`` of ``data.get("lang", "ko")``, as code."""
+    d = e.args[1] if isinstance(e, ast.Call) and len(e.args) > 1 else None
+    if not isinstance(d, ast.Constant) or d.value is None:
+        return None
+    return json.dumps(d.value, ensure_ascii=False) if isinstance(d.value, str) else repr(d.value)
+
+
 def _sample(kind: str | None, name: str) -> Any:
     t = (kind or "").replace("Optional[", "").split("|")[0].strip().split("[")[0]
     return {"int": 0, "float": 0.0, "bool": False, "dict": {}, "Dict": {}, "list": [], "List": [], "Any": None}.get(t, f"<{name}>")
@@ -1360,7 +1446,7 @@ def build(root: str, exclude: tuple[str, ...], graphs: list[dict], schemas: dict
         if paths.get(code):  # what FastAPI registered wins over what the source looks like
             named = [(m, path, True) for m, path in paths[code]]
         named = list(dict.fromkeys(named))
-        req = s.request(rs[0], s.paths(rs[0]["o"])[0])
+        req = s.request(rs)
         op = next((ops[k] for m, path, _ in named for k in ((m, path), (code, m)) if k in ops), None)
         if op:
             overlay(req, op)
@@ -1398,7 +1484,9 @@ def request_md(ep: dict) -> list[str]:
     if not q:
         return []
     at = lambda x: f" ({x['site'][0]}:{x['site'][1]})" if x.get("site") else ""  # noqa: E731
-    need = lambda x: "required" if x["required"] else "required or not is not declared" if x["required"] is None else f"default {x['default']}" if x.get("default") is not None else "optional"  # noqa: E731
+    from langgraph_swagger.terms import need
+
+    look = lambda x: f"; validator code looks at it: `{x['check']['code']}`{at(x['check'])}" if x.get("check") else ""  # noqa: E731
     out = []
     if not q["path_known"]:
         out.append("  - path: part of it is not in the code (`<...>`) or no app includes this router")
@@ -1412,7 +1500,7 @@ def request_md(ep: dict) -> list[str]:
         out.append(f"  - more headers may be needed, their names are not in the code: `{f['code']}`{at(f)}" + (f"; comment: \"{f['comment']}\"" if f["comment"] else ""))  # fmt: skip
     for v in q["values"]:
         to = ", ".join(dict.fromkeys(x["field"] for x in v["state"]))
-        out.append(f"  - {v['in']} `{v['name']}`: {v['type'] or 'type unknown'}, {need(v)}" + (f", goes into state `{to}`" if to else "") + at(v) + (f": {v['description']}" if v.get("description") else ""))  # fmt: skip
+        out.append(f"  - {v['in']} `{v['name']}`: {v['type'] or 'type unknown'}, {need(v)}" + (f", goes into state `{to}`" if to else "") + at(v) + look(v) + (f": {v['description']}" if v.get("description") else ""))  # fmt: skip
     if q["source"] == "code":
         out.append("  - read from the source only (FastAPI's own description was not available)")
     return out + (["", "```sh", q["curl"], "```", ""] if q.get("curl") else [])

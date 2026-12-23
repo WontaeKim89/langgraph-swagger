@@ -147,7 +147,7 @@ function envWarn(e) {
   if (e.flags.includes("missing_in_deploy")) return "배포 설정에 없음";
   if (e.flags.includes("dynamic")) return "이름 미상";
   if (e.flags.includes("unused")) return "읽는 코드 없음";
-  if (e.read_by.length && !e.defined_in.length && e.read_by.some(r => r.default)) return "정의 없음 · 코드 기본값";
+  if (e.read_by.length && !e.defined_in.length && e.required !== true && e.read_by.some(r => r.default)) return "정의 없음 · 코드 기본값";
   return "";
 }
 function envRes(e) {
@@ -384,13 +384,15 @@ function tableDrawer(name) {
 const EK = { secret: ["lock", "시크릿"], address: ["globe", "주소"], config: ["gear", "설정"] };
 const ekChip = (k) => `<span class="ek ${k}">${icon(EK[k][0])}${EK[k][1]}</span>`;
 const defTags = (e) => [...new Set(e.defined_in.map(d => d.source))].map(s => s === "template" ? `<span class="tg">${esc(e.defined_in.find(d => d.source === s).file.split("/").pop())}</span>` : `<span class="tg">${brand(IXSRC[s]?.[1], 12)}${esc(IXSRC[s]?.[0] || s)}</span>`).join("");
+// does it have to be set: from how the code reads it (an older map, or a name only an SDK reads, does not say)
+const envTags = (e) => "required" in e ? needTags(e, "env") : "";
 function envView() {
   const list = IXD.env.filter(e => IX.envf === "all" || (IX.envf === "warn" ? envWarn(e) : e.kind === "secret"));
   const rank = (e) => (envWarn(e) ? 0 : 1) * 2 + (e.read_by.length ? 0 : 1);
-  return `<div class="ix-canvas" style="background:var(--surface)"><table class="et"><thead><tr><th>이름</th><th>종류</th><th>읽는 코드</th><th>정의된 곳</th><th>연결 리소스</th></tr></thead><tbody>
-    ${list.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map(e => { const w = envWarn(e); return `<tr class="${IX.sel === "env." + e.name ? "sel" : ""}${w && !e.flags.includes("sdk") ? " warn" : ""}" data-ix-env="${esc(e.name)}" tabindex="0"><td class="nm">${w ? icon("warn") + " " : ""}${esc(e.name)}</td><td>${ekChip(e.kind)}</td>
+  return `<div class="ix-canvas" style="background:var(--surface)"><table class="et" data-terms><thead><tr><th>이름</th><th></th><th>종류</th><th>읽는 코드</th><th>정의된 곳</th><th>연결 리소스</th></tr></thead><tbody>
+    ${one(list.slice().sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map(e => { const w = envWarn(e); return `<tr class="${IX.sel === "env." + e.name ? "sel" : ""}${w && !e.flags.includes("sdk") ? " warn" : ""}" data-ix-env="${esc(e.name)}" tabindex="0"><td class="nm">${w ? icon("warn") + " " : ""}${esc(e.name)}${defOf(e, 40)}</td><td>${envTags(e)}</td><td>${ekChip(e.kind)}</td>
       <td>${e.read_by[0] ? loc(e.read_by[0].file, e.read_by[0].line, true) + (e.read_by.length > 1 ? ` <span class="muted">+${e.read_by.length - 1}</span>` : "") : e.flags.includes("sdk") ? `<span class="tg">SDK 가 읽음</span>` : `<span class="muted">—</span>`}</td>
-      <td><div class="def">${defTags(e)}${w ? `<span class="why">${w}</span>` : ""}</div></td><td class="res">${esc(envRes(e))}</td></tr>`; }).join("") || `<tr><td colspan="5" class="muted">해당하는 환경 변수가 없습니다.</td></tr>`}
+      <td><div class="def">${defTags(e)}${w ? `<span class="why">${w}</span>` : ""}</div></td><td class="res">${esc(envRes(e))}</td></tr>`; }).join("")) || `<tr><td colspan="6" class="muted">해당하는 환경 변수가 없습니다.</td></tr>`}
     </tbody></table></div>`;
 }
 function envDrawer(name) {
@@ -402,8 +404,9 @@ function envDrawer(name) {
   (IXD.links || []).filter(l => (l.env || []).includes(name) && !seen.has(l.graph + "|" + l.node + "|" + l.to)).forEach(l => { seen.add(l.graph + "|" + l.node + "|" + l.to); const r = IXD.resources.find(r => r.id === l.to); if (!r || ixVisible().includes(r)) nodes.push({ ...l, extra: r ? rTitle(r) : l.to }); });
   return drawerHead(`<span class="li ops" style="width:22px;height:22px">${icon(EK[e.kind][0])}</span>`, e.name, w ? `<span class="chip warn">${icon("warn")}확인 필요</span>` : ekChip(e.kind), `lgs://infra/${e.name}`) + `<div class="ix-d">
     ${lead ? `<div class="dsec"><div class="lead">${lead}</div></div>` : ""}
+    ${"required" in e ? `<div class="dsec"><div class="vfill" data-terms>${one(envTags(e))}${defOf(e)}</div>${e.differ ? `<p class="qhelp">읽는 곳마다 다릅니다. 위에는 가장 엄격한 쪽을 적었습니다.</p>` : ""}${e.set_at ? `<span class="vchk">프로그램이 직접 값을 넣는 곳이 있습니다 ${srcBtn(e.set_at)}</span>` : ""}</div>` : ""}
     <div class="dsec"><h3>${icon("graph")}영향 받는 노드 <span class="n num">${nodes.length}</span></h3>${useRows(nodes) || `<div class="muted" style="font-size:12px">호출 경로에서 읽는 노드를 찾지 못했습니다.</div>`}</div>
-    <div class="dsec"><h3>${icon("code")}읽는 코드 <span class="n num">${e.read_by.length}</span></h3>${e.read_by.map(r => `<div class="use"><span class="tg">${r.via ? esc(r.via) : "env"}</span><span class="p">${loc(r.file, r.line, true)}${r.default ? ` <span class="muted" style="font-family:var(--body)">기본값 있음</span>` : ""}</span></div>`).join("") || `<div class="muted" style="font-size:12px">없음</div>`}</div>
+    <div class="dsec"><h3>${icon("code")}읽는 코드 <span class="n num">${e.read_by.length}</span></h3>${e.read_by.map(r => `<div class="use"><span class="tg">${r.via ? esc(r.via) : "env"}</span><span class="p">${loc(r.file, r.line, true)}${"required" in r ? ` ${defOf(r, 60)} ${envTags(r)}` : r.default ? ` <span class="muted" style="font-family:var(--body)">기본값 있음</span>` : ""}</span></div>${r.check ? `<span class="vchk">비어 있으면 멈추는 코드 ${srcBtn([r.file, r.check])}</span>` : ""}`).join("") || `<div class="muted" style="font-size:12px">없음</div>`}</div>
     <div class="dsec"><h3>${icon("layers")}정의된 곳 <span class="n num">${e.defined_in.length}</span></h3><div class="kv">${e.defined_in.map(d => `<span>${esc(IXSRC[d.source]?.[0] || d.source)}</span><span>${loc(d.file, d.line, true)}${d.ref ? ` → ${esc(rTitle(IXD.resources.find(r => r.id === d.ref) || { label: d.ref }))}` : ""}${d.secret ? ` <span class="tg">시크릿 참조</span>` : ""} ${d.conf !== "confirmed" ? cfChip(d.conf) : ""}</span>`).join("") || `<span>없음</span><span></span>`}</div></div>
     <div class="dsec"><div class="muted" style="font-size:12px">값은 읽지도 저장하지도 않습니다.</div></div></div>`;
 }
@@ -417,7 +420,7 @@ function emptyView() {
   return `<div class="ix-empty"><div class="panel hero"><span class="bigic">${icon("cloud")}</span><h2>인프라 파일이 없습니다</h2><p>아래 파일을 찾지 못했습니다. 코드에서 찾은 연결은 오른쪽에 있습니다.</p>
       <div class="look">${look.map(([b, l, s, ic]) => `<div>${b ? brand(b, 20) : `<span class="li ops" style="width:20px;height:20px">${icon(ic)}</span>`}<span>${l}<small>${s}</small></span></div>`).join("")}</div></div>
     <div class="panel"><div class="panel-h">${icon("code")}<h2>코드에서 찾은 연결</h2>${cfChip("inferred")}</div><div class="ix-d">
-      <div class="dsec"><h3>${icon("link")}환경 변수 <span class="n num">${read.length}</span></h3>${moreChips(read.map(e => e.name), 6, (x) => `<span class="chip field">${esc(x)}</span>`)}</div>
+      <div class="dsec"><h3>${icon("link")}환경 변수 <span class="n num">${read.length}</span></h3>${read.some(e => "required" in e) ? `<div data-terms>${one(folded(read.map(e => `<div class="use envr"><span class="p">${esc(e.name)}${defOf(e, 40)}</span>${envTags(e)}</div>`), 8, "개"))}</div>` : moreChips(read.map(e => e.name), 6, (x) => `<span class="chip field">${esc(x)}</span>`)}</div>
       <div class="dsec"><h3>${icon("db")}데이터 저장소 <span class="n num">${data.length}</span></h3>${useRows(data.map(l => ({ ...l, extra: l.to.replace(/^(table|code)\./, "") }))) || `<div class="muted" style="font-size:12px">${IXD.static ? "정적 분석 모드라 찾지 않았습니다." : "없습니다"}</div>`}</div>
       <div class="dsec"><h3>${icon("http")}외부 주소 <span class="n num">${hosts.length}</span></h3><div class="srcl">${hosts.map(h => `<div>${icon("globe")}<span class="mono">${esc(h.host)}</span><span class="w">${esc(h.uses[0].file || "")}:${h.uses[0].line ?? ""}</span></div>`).join("") || `<span class="muted">없습니다</span>`}</div></div></div></div></div>`;
 }

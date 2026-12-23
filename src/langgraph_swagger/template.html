@@ -100,6 +100,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ftag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 11.5px; font-weight: 650; white-space: nowrap; background: var(--surface-2); color: var(--muted); }
 .ftag.w { background: var(--ok-bg); color: color-mix(in srgb, var(--ok) 85%, var(--ink)); } .ftag.r { background: var(--tint); color: var(--accent-ink); }
 .ftag.b { background: var(--k-agent-bg); color: var(--k-agent); } .ftag.warn { background: var(--warn-bg); color: var(--warn); }
+/* a value: does it have to be given (tag), what it is when it is not (= default), who fills it; and the card that explains them */
+.vtag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border: 1px solid transparent; border-radius: 6px; font: 650 11.5px/1.5 var(--body); white-space: nowrap; vertical-align: top; cursor: help; }
+.vtag.t-req { background: var(--accent); color: var(--on-accent); } .vtag.t-opt { border-color: var(--line-2); color: var(--muted); } .vtag.t-qm { border: 1px dashed var(--line-2); color: var(--muted); }
+.vtag.t-inj, .vtag.w-llm { background: var(--k-agent-bg); color: var(--k-agent); } .vtag.w-code { background: var(--k-tool-bg); color: var(--k-tool); }
+.vtag:is(.t-un, .t-nev) { background: var(--surface-2); color: var(--muted); } .vtag:is(.t-un, .t-nev)::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; background: linear-gradient(135deg, transparent 43%, currentColor 43% 57%, transparent 57%); }
+.vtag.t-rw { background: var(--ok-bg); color: color-mix(in srgb, var(--ok) 85%, var(--ink)); } .vtag:is(.t-ro, .t-api) { background: var(--tint); color: var(--accent-ink); } .vtag:is(.t-wo, .t-io, .t-no) { background: var(--warn-bg); color: var(--warn); } .vtag svg.i { width: 12px; height: 12px; }
+.vboth { display: inline-flex; align-items: center; gap: 4px; cursor: help; } .vboth > i { font-style: normal; color: var(--muted); } .vcond { cursor: help; font-size: 12px; color: var(--muted); }
+.vdef { margin-left: 3px; font: 600 12px var(--mono); color: var(--accent-ink); cursor: help; overflow-wrap: anywhere; } .vdef i { font-style: normal; font-weight: 500; color: var(--muted); } .vdef.s { color: #0B7A57; } .vdef.run { font-weight: 500; color: var(--muted); } :root[data-theme="dark"] .vdef.s { color: #7FD8AE; }
+:is(.vdef, .vcond):is(:hover, .on) { text-decoration: underline dotted 1px; text-underline-offset: 3px; } .vtags { display: inline-flex; flex-wrap: wrap; gap: 4px; } .vtag:is([tabindex], .on) { outline-offset: 2px; }
+.vfill { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; margin-top: 2px; font-size: 12px; color: var(--muted); } .vfill code { font: 12px/1.5 var(--mono); color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.nm1 { display: inline-block; max-width: 100%; }
+:is(.vfill, .vchk) .btn.sm { height: 24px; padding: 0 7px; gap: 5px; } :is(.vfill, .vchk) .btn.sm b { font: 650 11.5px var(--mono); } :is(.vfill, .vchk) .btn svg.i { width: 13px; height: 13px; }
+.vchk { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; font-size: 12px; color: var(--muted); }
+.vexp { position: fixed; z-index: 75; left: 0; top: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--e2); color: var(--ink); font-size: 12.5px; line-height: 1.55; text-align: left; word-break: keep-all; overflow-wrap: anywhere; opacity: 0; visibility: hidden; transition: opacity 120ms linear, visibility 0s 120ms; }
+.vexp.on { opacity: 1; visibility: visible; transition: opacity 120ms linear; } .vexp * { cursor: auto; } .vexp > :is(.vtag, .vboth, .vdef, .vcond) { margin-bottom: 6px; } .vexp > .vdef, .vexp > .vcond { display: block; text-decoration: none; max-height: 8em; overflow: auto; } .vexp p { margin: 0; } .vexp p + p { margin-top: 3px; color: var(--muted); font-size: 12px; } .vexp code { font: 11.5px/1.5 var(--mono); color: var(--ink); }
 /* the field / schema panel */
 .fp { padding: 12px 14px 20px; outline: 0; container-type: inline-size; }
 .fname { overflow: hidden; text-overflow: ellipsis; }
@@ -131,7 +146,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .qt { width: 100%; border-collapse: collapse; } .qt :is(th, td) { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: 12px; }
 .qt th { position: static; background: none; color: var(--muted); font-weight: 600; white-space: nowrap; } .qt :is(td, th):last-child { padding-right: 0; } .qt td { overflow-wrap: anywhere; } .qt td:first-child { min-width: 120px; } .qt .linkbtn { text-align: left; } .qt .ftag { display: inline-block; max-width: 124px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .qt .qn { font: 650 12.5px/1.5 var(--mono); text-align: left; } .qt small { display: block; margin-top: 2px; font: 400 12px/1.55 var(--body); color: var(--muted); overflow-wrap: anywhere; }
-.qt .sub td:first-child { padding-left: 14px; } .qt td.qc { width: 1%; white-space: nowrap; text-align: right; }
+.qt .sub td:first-child { padding-left: 14px; } .qt tr.qg td { padding: 16px 0 6px; border-bottom-color: var(--line-2); color: var(--muted); } .qt tr.qg:first-child td { padding-top: 8px; } .qt tr.qg b { margin-right: 8px; color: var(--ink); font-size: 12.5px; } .qt tr.off .qn { color: var(--muted); } .qt td.qc { width: 1%; white-space: nowrap; text-align: right; }
 .qt :is(tr[data-apiv], .jump), .qnote.jump { cursor: pointer; } .qt .jump.at td { background: var(--surface-2); } .qnote.at { border-color: var(--warn); } .qt tr[data-apiv]:hover td, .qt tr.on td { background: var(--tint); } .qt button.qn { color: var(--accent-ink); }
 .qnote { margin-top: 8px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--r-md); background: var(--warn-bg); font-size: 12.5px; line-height: 1.6; }
 .qnote > b { display: flex; align-items: center; gap: 6px; color: var(--warn); } .qnote p { margin: 4px 0 6px; } .qnote q { display: block; margin-bottom: 8px; quotes: none; white-space: pre-line; overflow-wrap: anywhere; } .qnote code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
@@ -904,15 +919,14 @@ body.big .lp > .panel-h .act > .icon-btn:not(.bigx) { display: none; }  /* the r
 .tdesc { font-size: 12.5px; line-height: 1.65; color: var(--ink); white-space: pre-wrap; max-height: 260px; overflow: auto; }
 .tfoot { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .tfoot .code-btn { margin-left: 0; }
-.targ { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.targ { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .targ:first-of-type { padding-top: 0; } .targ:last-child { border-bottom: 0; }
 .targ b { font-size: 12.5px; color: var(--ink); }
 .targ .ttype { font-size: 11.5px; color: var(--k-tool); }
 .targ p { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
 .targ .chips { grid-column: 1 / -1; }
-.targ.inj { opacity: .65; }
+.targ .tan { overflow-wrap: anywhere; } .targ .vfill { grid-column: 1 / -1; }
 .tflag { justify-self: start; font-size: 10.5px; font-weight: 700; color: var(--muted); padding: 1px 6px; border-radius: 4px; background: var(--surface-2); }
-.tflag.req { color: var(--accent-ink); background: var(--tint); }
 .reach { display: flex; gap: 6px; align-items: flex-start; margin-bottom: 5px; } .reach .mono { overflow-wrap: anywhere; padding-top: 2px; }
 .tuse { display: grid; gap: 8px; }
 .tuse-r { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; align-items: start; padding-left: 8px; border-left: 2px solid var(--ag); }
@@ -2980,7 +2994,7 @@ function ioRows(list, max) {
   return list.slice(0, max).map(f => `<div class="iof" data-field="${esc(f.name)}"><span class="fnm">${esc(f.name)}${f.reducer ? `<em title="reducer ${esc(f.reducer)}">누적</em>` : ""}</span>${typeCell(f)}</div>`).join("")
     + (list.length > max ? `<div class="iomore">+${list.length - max} · 클릭하면 패널에 전체</div>` : "");
 }
-const schemaPre = (fields, max = 6) => fields ? `{ ${fields.slice(0, max).map(f => `${f.name}${f.required === false ? "?" : ""}: ${shortT(f.type) || "타입 없음"}`).join(",\n  ")}${fields.length > max ? `,\n  … +${fields.length - max}` : ""} }` : "(스키마 클래스를 찾지 못함)";
+const schemaPre = (fields, max = 6) => fields ? `{ ${fields.slice(0, max).map(f => { const d = dflt(f); return `${f.name}: ${shortT(f.type) || "타입 없음"}${d?.text && !d.run ? ` = ${cut(d.text, 30)}` : f.required === false ? "  (Optional)" : ""}`; }).join(",\n  ")}${fields.length > max ? `,\n  … +${fields.length - max}` : ""} }` : "(스키마 클래스를 찾지 못함)";
 function ioTipHtml(g, n, info) {
   const io = nodeIO(g, n), c = info.kinds;
   const parts = NK.filter(([k]) => c[k]).map(([k, lab]) => `<span class="kc kc-${k}">${lab}${k === "interrupt" ? "" : ` ${c[k]}`}</span>`).join("");
@@ -3646,8 +3660,11 @@ function renderState() {
     $("#v-state").innerHTML = `<div class="head"><div><h1>State</h1></div></div><div class="panel" style="flex:1"><div class="empty">${icon("state")}<div><b>이 지도에서 State 클래스를 찾지 못했습니다</b><br>그래프의 state 가 dict 이거나, 프로젝트 밖(라이브러리)에서 정의됐거나, 실행할 때 정해지는 경우입니다.</div></div></div>`;
     return;
   }
-  const statusChip = (s) => !s ? `<span class="chip">not used by a graph</span>` : s === "ok" ? `<span class="chip ok">${icon("check")}read + written</span>`
-    : s.startsWith("unused") ? `<span class="chip warn">${icon("warn")}${esc(s)}</span>` : s.startsWith("accessed") ? `<span class="chip bad">${icon("x")}${esc(s)}</span>` : `<span class="chip">${esc(s)}</span>`;
+  const statusChip = (f) => {
+    const t = f.status; if (!t) return `<span class="chip">not used by a graph</span>`;
+    const whole = t.endsWith("(a node reads the whole state)"), k = f.never ? "nev" : t === "ok" ? "rw" : t.startsWith("unused") ? "no" : t.startsWith("input only") ? "io" : t.startsWith("read,") ? "ro" : t.startsWith("written,") ? "wo" : "";
+    return k ? vtag(k, "", { v: k === "nev" ? dflt(f)?.text || (dflt(f)?.empty ? "None" : null) : null, more: whole ? "state를 통째로 읽는 노드가 있어 거기서 쓰일 수 있습니다." : "" }) : `<span class="chip bad">${icon("x")}${esc(t)}</span>`;
+  };
   // chips open the node; past 8, a "+N" chip expands the rest in place
   const who = (list) => moreChips(list, 8, (w) => {
     const [gid, node] = w.split(" › ");
@@ -3659,14 +3676,14 @@ function renderState() {
     <div class="seg" role="group" aria-label="Schemas">${ids.map(id => `<button aria-pressed="${id === S.schema}" data-goto='${JSON.stringify({ schema: id, field: null })}'>${icon("state")}${esc(M.schemas[id].name)} <span class="num muted">${M.schemas[id].fields.length}</span></button>`).join("")}</div>
     <div class="panel" style="flex:1"><div class="panel-h">${icon("state")}<h2>${esc(sc.name)}</h2><span class="mono muted">${esc(sc.id)}</span>
       <div class="act"><label class="filter">${icon("search")}<input id="fq" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Filter fields" value="${esc(S.field || "")}"></label></div></div>
-      <div class="scroll"><table class="ftable"><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Default</th><th>Read by</th><th>Output of</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
+      <div class="scroll"><table class="ftable" data-terms><thead><tr><th>Field</th><th>Type</th><th>Reducer</th><th>Read by</th><th>Output of</th><th>Status</th></tr></thead><tbody id="ftb"></tbody></table></div></div>`;
   const draw = () => {
     const q = $("#fq").value.toLowerCase();
-    $("#ftb").innerHTML = sc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).map(f => `<tr>
-      <td><button class="linkbtn mono" data-find="${esc(`f:state|${f.name}|${f.type}`)}" title="Output · 읽는 곳 · 코드 보기">${esc(f.name)}</button> ${askBtn(refField(sc.name, f.name), true)}${f.owner && f.owner !== sc.name ? `<div class="muted" style="font-size:11px">from ${esc(f.owner)}</div>` : ""}${f.api_input ? `<div><span class="chip acc">API input</span></div>` : ""}</td>
-      <td class="mono muted">${esc(f.type)}</td><td class="mono">${esc(f.reducer || "replace")}</td><td class="mono muted">${esc(f.default || "")}</td>
-      <td title="${esc((f.readers || []).join("\n"))}">${who(f.readers)}</td><td title="${esc((f.writers || []).join("\n"))}">${who(f.writers)}</td><td>${statusChip(f.status)}</td></tr>`).join("")
-      || `<tr><td colspan="7"><div class="empty">No field matches.</div></td></tr>`;
+    $("#ftb").innerHTML = one(sc.fields.filter(f => !q || f.name.toLowerCase().includes(q)).map(f => `<tr>
+      <td><button class="linkbtn mono" data-find="${esc(`f:state|${f.name}|${f.type}`)}" title="Output · 읽는 곳 · 코드 보기">${esc(f.name)}</button> ${askBtn(refField(sc.name, f.name), true)}${f.owner && f.owner !== sc.name ? `<div class="muted" style="font-size:11px">from ${esc(f.owner)}</div>` : ""}${f.api_input ? `<div>${vtag("api")}</div>` : ""}</td>
+      <td><span class="mono muted">${esc(f.type)}</span>${defOf(f)}</td><td class="mono">${esc(f.reducer || "replace")}</td>
+      <td title="${esc((f.readers || []).join("\n"))}">${who(f.readers)}</td><td title="${esc((f.writers || []).join("\n"))}">${who(f.writers)}</td><td><span class="vtags">${needTags(f, "state")}${statusChip(f)}</span>${checkNote(f)}</td></tr>`).join(""))
+      || `<tr><td colspan="6"><div class="empty">No field matches.</div></td></tr>`;
   };
   $("#fq").oninput = draw; draw();
   fitSchemaTabs();
@@ -3687,6 +3704,19 @@ function toolUse(t) {
   const add = (list, role) => list.forEach(w => { const [gid, node] = w.split(" › "); const e = by.get(gid) || by.set(gid, { bound: [], called: [] }).get(gid); e[role].push(node); });
   add(t.bound_by, "bound"); add(t.called_by, "called");
   return [...by.entries()].sort((a, b) => agIndex(a[0]) - agIndex(b[0]));
+}
+// a tool's argument in the words of a value: its default is JSON in the map
+const argOf = (v) => ({ ...v, default: undefined, value: v.runtime ? (v.default === true ? null : v.default) ?? null : v.default != null ? pyLit(v.default) : undefined, empty: !v.required && !v.runtime && v.default == null });
+// who fills it: one line per different answer; the graph is named when the answer does not hold for every one that uses the tool
+function fillRows(t, v) {
+  const fs = v.fill || [], users = t.fill_users || [];
+  return fs.map(f => {
+    const gs = [...new Set(f.by.map(b => b.split(" › ")[0]))], all = !gs.length || (fs.length === 1 && users.every(u => gs.includes(u)));
+    const where = all ? "" : `<span class="muted" title="${esc(f.by.join("\n"))}">${esc(agName(gs[0]))}${gs.length > 1 ? ` 외 ${gs.length - 1}` : fs.filter(o => o.by.some(b => b.startsWith(`${gs[0]} › `))).length > 1 ? ` › ${esc(f.by[0].split(" › ")[1].split("·")[0])}` : ""}</span>`;
+    const src = f.expr ? `<code>${esc(cut(f.expr, 90))}</code>` : "";
+    const cond = f.cond ? `<span class="vcond"${termAt("cond", "", { more: typeof f.cond === "string" && f.cond.length <= 80 ? f.cond : "" })}>조건부</span>` : "";
+    return `<div class="vfill">${f.who === "both" ? `<span class="vboth"${termAt("both", "", { x: cut(f.expr, 80) })}><span class="vtag w-llm">${icon("llm")}LLM</span><i>→</i><span class="vtag w-code">${icon("code")}Code</span></span>` : vtag(f.who, "", { x: f.expr ? cut(f.expr, 80) : null })}${cond}${src}${srcBtn(f.site, true)}${where}</div>`;
+  }).join("");
 }
 function renderTools(box) {
   const dispatched = new Set(M.graphs.flatMap(g => g.nodes.flatMap(n => (n.events || []).flatMap(e => e.extra?.candidates || []))));
@@ -3712,7 +3742,7 @@ function renderTools(box) {
       </div>
       <div class="tcols" aria-hidden="true"><span></span><span>Tool</span><span>Reaches</span><span>Used by</span><span></span></div>
       <div class="scroll" id="tlist"></div></div>`;
-  const sig = (t) => Object.entries(t.args).filter(([, v]) => !v.injected).map(([k, v]) => `<span class="${v.required ? "" : "opt"}">${esc(k)}${v.required ? "" : "?"}</span>`).join(`<i>, </i>`);
+  const sig = (t) => Object.entries(t.args).filter(([, v]) => !v.injected).map(([k, v]) => { const d = dflt(argOf(v)); return `<span class="${v.required ? "" : "opt"}">${esc(k)}${d?.text && !d.run ? ` = ${esc(cut(d.text, 24))}` : ""}</span>`; }).join(`<i>, </i>`);
   const head = ({ t, kind, use }) => {
     const K = KINDS[kind];
     const summary = (t.description.split("\n").map(x => x.trim()).find(Boolean) || "").slice(0, 240);
@@ -3729,14 +3759,13 @@ function renderTools(box) {
         <span class="tsum">${esc(summary) || `<span class="muted">No description.</span>`}</span></span>
       ${reachHtml}<span class="tags">${ag}</span>${icon("chev", "i tchev")}</div>`;
   };
-  const argRow = (k, v) => `<div class="targ${v.injected ? " inj" : ""}"><b class="mono">${esc(k)}</b><span class="mono ttype">${esc(v.type || "any")}</span>
-    ${v.injected ? `<span class="tflag" title="Filled by the runtime (InjectedState / InjectedToolArg), not by the model">injected</span>` : v.required ? `<span class="tflag req">required</span>` : `<span class="tflag">optional${v.default != null ? ` = ${esc(JSON.stringify(v.default))}` : ""}</span>`}
-    ${v.description ? `<p>${esc(v.description)}</p>` : ""}${v.enum ? `<div class="chips">${v.enum.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : ""}</div>`;
+  const argRow = (t, k, v) => { const x = argOf(v); return `<div class="targ"><span class="tan"><b class="mono">${esc(k)}</b> <span class="mono ttype">${esc(v.type || "any")}</span>${defOf(x)}</span>${needTags(x, "tool")}
+    ${v.description ? `<p>${esc(v.description)}</p>` : ""}${v.enum ? `<div class="chips">${v.enum.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : ""}${fillRows(t, v)}</div>`; };
   const nodes = (gid, list) => list.map(nd => `<button class="npill" data-goto='${esc(JSON.stringify(nd && !nd.startsWith("branch:") ? { tab: "map", graph: gid, node: nd } : { tab: "map", graph: gid }))}'>${esc(nd)}</button>`).join("");
   const body = ({ t, kind, use }) => `<div class="trow-b">
       <section><h4>Description</h4><div class="tdesc">${esc(t.description.replace(/\n[ \t]+/g, "\n").trim()) || `<span class="muted">No description.</span>`}</div>
         <div class="tfoot">${t.func ? loc(t.func.file, t.func.line) : ""}${askBtn(refTool(t.name), true)}</div></section>
-      <section><h4>Arguments <span class="num muted">${Object.keys(t.args).length}</span></h4>${Object.keys(t.args).length ? Object.entries(t.args).map(([k, v]) => argRow(k, v)).join("") : `<span class="muted">No arguments.</span>`}</section>
+      <section><h4>Arguments <span class="num muted">${Object.keys(t.args).length}</span></h4>${Object.keys(t.args).length ? `<div data-terms>${one(Object.entries(t.args).map(([k, v]) => argRow(t, k, v)).join(""))}</div>` : `<span class="muted">No arguments.</span>`}</section>
       <section><h4>Reaches</h4>${t.endpoints.map(u => `<div class="reach">${kchip("http")}<span class="mono">${esc(u)}</span></div>`).join("") + (t.llm_calls || []).map(u => `<div class="reach">${kchip("llm")}<span class="mono">${esc(u)}</span></div>`).join("") || `<span class="muted">${kind === "registry" ? "Runs a sub-agent through the registry executor." : "No backend call found."}</span>`}
         <h4 style="margin-top:14px">Used by</h4>${use.length ? `<div class="tuse">${use.map(([gid, u]) => `<div class="tuse-r" style="--ag:${agColor(gid)}"><span class="agchip"><i class="ag-dot"></i>${esc(agName(gid))}</span>
           <div>${u.bound.length ? `<div class="tuse-l"><span class="tflag" title="Offered to a model (bind_tools / ToolNode list)">bound</span><span class="gnodes">${nodes(gid, u.bound)}</span></div>` : ""}${u.called.length ? `<div class="tuse-l"><span class="tflag" title="Runs the tool">called</span><span class="gnodes">${nodes(gid, u.called)}</span></div>` : ""}</div></div>`).join("")}</div>`
@@ -3790,7 +3819,7 @@ function renderLLM(box) {
     return `<div class="pbox"><div class="pbox-h">${icon("prompt")}<b class="mono">${esc(name)}</b><span class="muted num">${p.chars.toLocaleString()} chars</span>${p.file ? loc(p.file, p.line) : ""}</div><pre class="ptext ${p.text.length > 900 ? "fade" : ""}" data-ptext>${esc(p.text)}</pre>${p.text.length > 900 ? `<button class="linkbtn" data-pmore>Show all</button>` : ""}</div>`; };
   const schemaBox = (name) => { const s = O[name]; if (!s) return `<div class="muted">Schema class not resolved: ${esc(name)}</div>`;
     return `<div class="pbox"><div class="pbox-h">${icon("write")}<b class="mono">${esc(name)}</b><span class="muted">${s.fields.length} fields</span>${s.file ? loc(s.file, s.line) : ""}</div>${s.doc ? `<p class="muted" style="margin:4px 0 8px">${esc(s.doc)}</p>` : ""}
-      <table class="mini-t"><thead><tr><th>Field</th><th>Type</th><th>Description</th></tr></thead><tbody>${s.fields.map(f => `<tr><td class="mono"><b>${esc(f.name)}</b>${f.required ? "" : ` <span class="muted">optional</span>`}</td><td class="mono muted">${esc(f.type)}</td><td>${esc(f.description) || `<span class="muted">—</span>`}</td></tr>`).join("")}</tbody></table></div>`; };
+      <table class="mini-t" data-terms><thead><tr><th>Field</th><th>Type</th><th></th><th>Description</th></tr></thead><tbody>${one(s.fields.map(f => `<tr><td class="mono"><b>${esc(f.name)}</b></td><td><span class="mono muted">${esc(f.type)}</span>${defOf(f)}</td><td>${needTags(f, "out")}</td><td>${esc(f.description) || `<span class="muted">—</span>`}${checkNote(f)}</td></tr>`).join(""))}</tbody></table></div>`; };
   const outCell = (x) => x.structured_output ? `<button class="chip k-llm pick" data-mopen="s:${esc(x.structured_output)}">${icon("write")}${esc(x.structured_output)}</button>`
     : x.tools ? `<span class="chip k-tool" title="${esc(x.tools.join(", "))}">${icon("tool")}tools: ${esc(x.tools.slice(0, 3).join(", "))}${x.tools.length > 3 ? ` +${x.tools.length - 3}` : ""}</span>` : `<span class="chip">text</span>`;
   const head = {
@@ -3952,7 +3981,103 @@ function pickValue(name) {
   markSelected(FLOW);
   if (S.apiv) inView("#diagram .node.fm");
 }
-const needTag = (x) => x.required ? `<span class="ftag r">필수</span>` : x.default != null ? `<span class="ftag" title="보내지 않으면 쓰는 값: ${esc(x.default)}">${x.default.startsWith("lambda") ? "실행할 때 정해짐" : `기본 ${esc(x.default)}`}</span>` : x.required == null ? `<span class="ftag" title="코드에서 이름으로 읽습니다. 꼭 보내야 하는지는 선언되어 있지 않습니다">필수 여부 모름</span>` : `<span class="ftag">선택</span>`;
+/* ---------- what is said about a value: one list of words (terms.json) for the tags, the cards, GUIDE and Copy for Claude ---------- */
+const TERMS = /*__TERMS__*/{};
+const pyLit = (v) => v === true ? "True" : v === false ? "False" : v == null ? "None" : typeof v === "string" ? JSON.stringify(v) : Array.isArray(v) ? `[${v.map(pyLit).join(", ")}]` : typeof v === "object" ? `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${pyLit(x)}`).join(", ")}}` : String(v);
+// the default of a value: {text} as in the code, {run} worked out at run time, {empty} None. null: not known
+function dflt(x) {
+  if (!x || x.required || x.need) return null;
+  const t = x.value ?? (x.need === undefined && x.default === "required" || typeof x.default === "boolean" ? null : x.default);
+  if (x.runtime || (typeof t === "string" && t.startsWith("lambda"))) return { run: true, text: t && t !== true ? String(t) : "" };
+  if (x.empty || t === "None") return { empty: true };
+  return t == null || t === "" ? null : { text: String(t) };
+}
+const cut = (t, n) => (t = String(t)).length > n ? `${t.slice(0, n - 1)}…` : t;
+// data-term: which word, data-at: which place's wording, data-v / data-x: this row's value or expression
+const termAt = (k, at = "", o = {}) => ` data-term="${k}"${at ? ` data-at="${at}"` : ""}${o.v != null ? ` data-v="${esc(o.v)}"` : ""}${o.x != null ? ` data-x="${esc(o.x)}"` : ""}${o.more ? ` data-more="${esc(o.more)}"` : ""}`;
+const vtag = (k, at, o = {}) => `<span class="vtag ${k === "llm" || k === "code" ? "w" : "t"}-${k}"${termAt(k, at, o)}>${k === "llm" || k === "code" ? icon(k) : ""}${esc(TERMS[k]?.tag || k)}</span>`;
+const vWhat = (d) => !d ? null : d.empty ? "빈 값이" : d.run ? "실행할 때 만든 값이" : `${cut(d.text, 60)} 값이`;
+function defOf(x, max = 80) {  // " = default", after the type
+  const d = dflt(x); if (!d || d.empty) return "";
+  return ` <span class="vdef${d.run ? " run" : /^[rbf]?["']/.test(d.text) ? " s" : ""}"${termAt("def", d.run ? "run" : "", { v: d.run ? "실행할 때 정해짐" : d.text, more: d.run ? d.text : "" })}><i>=</i> ${d.run ? "실행할 때 정해짐" : esc(cut(d.text, max))}</span>`;
+}
+function needTags(x, at = "api", parent = "") {
+  const d = dflt(x), must = x.required ?? x.need, out = [], o = { more: x.check && at !== "env" ? "선언된 내용입니다. 검증 코드가 더 거를 수 있습니다." : "" };
+  if (x.injected) out.push(vtag("inj", at));
+  else if (must) out.push(vtag("req", parent ? "in" : at, { ...o, x: parent || null }));
+  else if (must == null && !d) out.push(at === "state" || at === "tool" ? "" : vtag("qm", at === "env" ? "env" : "", o));
+  else if (!x.unused || at === "env") out.push(vtag("opt", at, { ...o, v: vWhat(d) }));
+  if (x.unused) out.push(vtag("un", must ? "must" : ""));
+  return `<span class="vtags">${out.join("")}</span>`;
+}
+const checkNote = (x) => x.check ? `<span class="vchk">검증 코드가 이 값을 봅니다 ${srcBtn(x.check.site)}</span>` : "";
+const one = (html) => html.replace("data-term=", 'tabindex="0" data-term=');  // one tab stop per list; the arrow keys go on from there
+const CARD = Object.assign(document.createElement("div"), { className: "vexp", id: "vexp" });
+CARD.setAttribute("role", "tooltip"); document.body.appendChild(CARD);
+(() => {
+  let on = null, wait = 0, shut = 0, last = 0, tap = false;
+  const word = (e) => e.target.closest?.("[data-term]");
+  function fill(el) {
+    const { term: k, at = "", v, x, more } = el.dataset, T = TERMS[k]; if (!T) return false;
+    const say = T.say[at] || T.say["*"] || Object.values(T.say)[0], tag = el.cloneNode(true);
+    ["tabindex", "aria-describedby", "data-term", "data-at", "data-v", "data-x", "data-more"].forEach(a => tag.removeAttribute(a)); tag.classList.remove("on");
+    if (k === "def") tag.innerHTML = `<i>=</i> ${esc(v)}`;
+    const p = document.createElement("p"), q = document.createElement("p"); p.textContent = say[0];
+    const line = say[1] && !(say[1].includes("{v}") && v == null) && !(say[1].includes("{x}") && x == null) ? say[1] : "";
+    q.innerHTML = [esc(line).replace("{v}", () => k === "nev" ? `<code>${esc(v)}</code>` : esc(v)).replace("{x}", () => `<code>${esc(x)}</code>`), more && (k === "cond" || k === "def" ? `<code>${esc(more)}</code>` : esc(more))].filter(Boolean).join("<br>");
+    CARD.replaceChildren(tag, p, ...(q.innerHTML ? [q] : []));
+    return true;
+  }
+  function show(el) {
+    clearTimeout(wait); clearTimeout(shut);
+    if (el === on || !el.isConnected || $("#cmMenu.on") || !fill(el)) return;
+    if (on) { on.removeAttribute("aria-describedby"); on.classList.remove("on"); }
+    on = el; el.classList.add("on"); el.setAttribute("aria-describedby", "vexp"); dtip.hidden = true;
+    place(el); CARD.classList.add("on");
+  }
+  // a tag's card goes beside it (never over the row's name), so the tags above and below stay free to move to; no room, or a default / who-fills line: under it, else above
+  function place(el) {
+    const r = el.getClientRects()[0] || el.getBoundingClientRect(), b = el.getBoundingClientRect(), w = CARD.offsetWidth, h = CARD.offsetHeight;
+    const name = el.closest("tr")?.cells[0]?.getBoundingClientRect() || el.closest(".targ")?.firstElementChild.getBoundingClientRect(), tag = el.matches(".vtag[class*=' t-']");
+    const right = tag && r.right + 8 + w <= innerWidth - 8, from = (el.closest(".vtags") || el).getBoundingClientRect().left, side = right || (tag && name && name.right <= from && from - 8 - w >= name.right), below = b.bottom + 6 + h <= innerHeight - 8 || r.top - 6 - h < 8;
+    CARD.style.left = `${right ? r.right + 8 : side ? from - 8 - w : Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+    CARD.style.top = `${Math.max(8, Math.min(side ? r.top - 4 : below ? b.bottom + 6 : r.top - 6 - h, innerHeight - h - 8))}px`;
+  }
+  function hide() {
+    clearTimeout(wait); clearTimeout(shut);
+    if (!on) return false;
+    on.removeAttribute("aria-describedby"); on.classList.remove("on"); on = null; last = performance.now(); CARD.classList.remove("on");
+    return true;
+  }
+  window.lgsTerm = { hide, open: () => on };
+  document.addEventListener("pointerover", (e) => {
+    if (e.pointerType === "touch") return;
+    const el = word(e), sel = getSelection();
+    if (CARD.contains(e.target) || (el && el === on)) { clearTimeout(shut); return; }
+    clearTimeout(wait);
+    if (!el || CARD.contains(el)) { if (on) { clearTimeout(shut); shut = setTimeout(hide, 140); } return; }
+    if (e.buttons || (!sel.isCollapsed && sel.containsNode(el, true))) return;  // dragging, or the text is being selected
+    if (on || performance.now() - last < 200) show(el); else wait = setTimeout(() => show(el), 250);
+  });
+  document.addEventListener("pointerdown", (e) => { tap = e.pointerType === "touch" && word(e); if (!CARD.contains(e.target) && !tap) hide(); }, true);
+  document.addEventListener("click", (e) => {  // touch: a tap on the tag is the card, not the row
+    const el = tap && word(e); tap = false; if (!el || CARD.contains(el)) return;
+    e.preventDefault(); e.stopPropagation(); if (el === on) hide(); else show(el);
+  }, true);
+  document.addEventListener("focusin", (e) => { const el = word(e); if (el && el.matches(":focus-visible")) show(el); else if (on && !CARD.contains(e.target)) hide(); });
+  document.addEventListener("focusout", (e) => { if (e.target === on) hide(); });
+  document.addEventListener("contextmenu", hide, true); document.addEventListener("dragstart", hide, true);
+  addEventListener("scroll", (e) => { if (!on || CARD.contains(e.target)) return; if (on === document.activeElement) place(on); else hide(); }, true);  // the arrow keys scroll the list: the card goes along addEventListener("resize", hide); addEventListener("blur", hide);
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && hide()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const el = document.activeElement, step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step || !el?.matches?.("[data-term]") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const all = $$("[data-term]", el.closest("[data-terms]") || el.parentElement).filter(x => x.getClientRects().length), to = all[all.indexOf(el) + step];
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (to) { el.setAttribute("tabindex", "-1"); to.setAttribute("tabindex", "0"); to.focus({ focusVisible: true }); to.scrollIntoView({ block: "nearest" }); show(to); }
+  }, true);
+  new MutationObserver(() => { if (on && !on.isConnected) hide(); }).observe(document.body, { childList: true, subtree: true });
+})();
 const WHERE_IN = { query: "쿼리", path: "경로", cookie: "쿠키", form: "폼" };
 const BY = { middleware: "미들웨어", dependency: "의존성 함수", handler: "코드" };
 function renderApi(head, body) {
@@ -3965,10 +4090,19 @@ function renderApi(head, body) {
   };
   const row = (v) => {
     const mark = v.state.length && valueSites(ep, v.name).length, sub = !main.includes(v), name = `${esc(v.name)}`;
-    return `<tr class="${sub ? "sub" : ""}${jumps(v.site)}${S.apiv === v.name ? " on" : ""}"${mark ? ` data-apiv="${esc(v.name)}"` : ""}><td>${mark ? `<button class="linkbtn qn" data-apiv="${esc(v.name)}" aria-pressed="${S.apiv === v.name}" title="이 값을 읽는 노드를 지도에 표시">${name}</button>` : `<span class="qn">${name}</span>`} <span class="mono muted">${esc(v.type || "타입 모름")}</span>${WHERE_IN[v.in] && kinds.size > 1 ? ` <span class="ftag">${WHERE_IN[v.in]}</span>` : ""}${v.description ? `<small>${esc(v.description)}</small>` : ""}</td><td>${needTag(v)}</td><td>${stateCell(v)}</td><td class="qc">${srcBtn(v.site)}</td></tr>`;
+    return `<tr class="${sub ? "sub" : ""}${v.unused ? " off" : ""}${jumps(v.site)}${S.apiv === v.name ? " on" : ""}"${mark ? ` data-apiv="${esc(v.name)}"` : ""}><td>${mark ? `<button class="linkbtn qn" data-apiv="${esc(v.name)}" aria-pressed="${S.apiv === v.name}" title="이 값을 읽는 노드를 지도에 표시">${name}</button>` : `<span class="qn">${name}</span>`} <span class="mono muted">${esc(v.type || "타입 모름")}</span>${defOf(v)}${WHERE_IN[v.in] && kinds.size > 1 ? ` <span class="ftag">${WHERE_IN[v.in]}</span>` : ""}${v.description ? `<small>${esc(v.description)}</small>` : ""}${checkNote(v)}</td><td>${needTags(v, "api", sub && v.required ? parentName(v) : "")}</td><td>${stateCell(v)}</td><td class="qc">${srcBtn(v.site)}</td></tr>`;
   };
-  const token = (a) => `<tr class="${jumps(a.site)}"><td><span class="qn">${esc(a.name || "이름 모름")}</span><small>${a.scheme === "apikey" ? `API 키${a.in === "header" ? "" : ` (${a.in === "query" ? "쿼리" : "쿠키"})`}` : a.scheme === "basic" ? "Basic 인증 (사용자 이름, 비밀번호)" : `Bearer &lt;토큰&gt; 형식${a.scheme === "bearer" ? "" : ` · ${SCHEME[a.scheme]}`}`}${a.token_url ? ` · 토큰 받는 주소 <span class="mono">${esc(a.token_url)}</span>` : ""}${a.description ? `<br>${esc(a.description)}` : ""}</small></td><td>${needTag(a)}</td><td class="qc">${srcBtn(a.site, true)}</td></tr>`;
-  const header = (h) => `<tr class="${jumps(h.site)}"><td><span class="qn">${esc(h.name)}</span><small>${[h.description && esc(h.description), h.via === "read" && `${h.by === ep.function ? "" : `${esc(h.by)} `}${h.where === "handler" && h.by === ep.function ? "핸들러" : BY[h.where]}에서 읽음`].filter(Boolean).join(" · ")}</small></td><td>${needTag(h)}</td><td class="qc">${srcBtn(h.site, true)}</td></tr>`;
+  // grouped by "does it have to be sent"; a nested value stays under the value it is in
+  const parentName = (v) => main.find(m => v.name.replace(/\[\]/g, "").startsWith(`${m.name.replace(/\[\]/g, "")}.`))?.name || "";
+  const groupOf = (v) => v.required ? 0 : v.unused ? 3 : v.required == null && !dflt(v) ? 2 : 1;
+  const GROUPS = [["꼭 보내야 함", "없으면 거절됩니다"], ["안 보내도 됨", "보내면 보낸 값을 씁니다"], ["필수 여부 모름", "코드가 이름으로 꺼내 씁니다"], ["받지만 안 씀", "보내도 결과가 같습니다"]];
+  const valueRows = () => {
+    const under = new Map(main.map(m => [m, [m]])); let at = null;
+    q.values.forEach(v => { if (under.has(v)) at = v; else (under.get(main.find(m => m.name === parentName(v)) || at) || under.get(main[0]) || []).push(v); });
+    return GROUPS.map(([t, d], i) => { const ms = main.filter(m => groupOf(m) === i); return ms.length ? `<tr class="qg"><td colspan="4"><b>${t} <span class="num">${ms.length}</span></b>${d}</td></tr>${ms.flatMap(m => under.get(m)).map(row).join("")}` : ""; }).join("");
+  };
+  const token = (a) => `<tr class="${jumps(a.site)}"><td><span class="qn">${esc(a.name || "이름 모름")}</span><small>${a.scheme === "apikey" ? `API 키${a.in === "header" ? "" : ` (${a.in === "query" ? "쿼리" : "쿠키"})`}` : a.scheme === "basic" ? "Basic 인증 (사용자 이름, 비밀번호)" : `Bearer &lt;토큰&gt; 형식${a.scheme === "bearer" ? "" : ` · ${SCHEME[a.scheme]}`}`}${a.token_url ? ` · 토큰 받는 주소 <span class="mono">${esc(a.token_url)}</span>` : ""}${a.description ? `<br>${esc(a.description)}` : ""}</small></td><td>${needTags(a)}</td><td class="qc">${srcBtn(a.site, true)}</td></tr>`;
+  const header = (h) => `<tr class="${jumps(h.site)}${h.unused ? " off" : ""}"><td><span class="qn">${esc(h.name)}</span>${defOf(h)}<small>${[h.description && esc(h.description), h.via === "read" && `${h.by === ep.function ? "" : `${esc(h.by)} `}${h.where === "handler" && h.by === ep.function ? "핸들러" : BY[h.where]}에서 읽음`].filter(Boolean).join(" · ")}</small></td><td>${needTags(h)}</td><td class="qc">${srcBtn(h.site, true)}</td></tr>`;
   const note = (f) => `<div class="qnote${jumps(f.site)}"><b>${icon("warn")}이름을 알 수 없는 헤더가 더 있을 수 있습니다</b><p>${f.by_name ? `헤더 이름을 <code>${esc(f.to)}</code> 값으로 정합니다. 그 값은 코드에 없습니다.` : `${f.to ? `받은 헤더를 통째로 <code>${esc(f.to)}</code>에 넘깁니다.` : "받은 헤더를 통째로 씁니다."} 어떤 이름이 오는지는 코드에 없습니다.`}</p><p><code>${esc(f.code)}</code></p>${f.comment ? `<span class="muted">코드 주석</span><q>${esc(f.comment)}</q>` : ""}${srcBtn(f.site, true)}</div>`;
   const src = q.source === "code" ? `<p class="qhelp">${M.meta.static ? "프로젝트를 import 하지 못해 코드만 읽었습니다. 라이브러리가 정하는 값은 빠져 있을 수 있습니다." : ep.routes[0].startsWith("WEBSOCKET") ? "WebSocket 은 FastAPI 문서에 나오지 않아 코드에서 읽었습니다." : "FastAPI 문서 정보 없이 코드에서 읽었습니다."}</p>` : "";
   body.innerHTML = `<div class="fp" tabindex="-1">
@@ -3976,13 +4110,13 @@ function renderApi(head, body) {
     <div class="frow fdef${jumps([ep.file, ep.line])}"><div class="qadr">${ep.routes.map(r => `<b>${esc(r)}</b>`).join("")}${q.stream ? `<span class="ftag">스트리밍 응답</span>` : ""}</div><div class="fdl"><span>${ep.doc ? esc(ep.doc) : `<span class="muted">설명(docstring) 없음</span>`}</span>${srcBtn([ep.file, ep.line], true)}</div></div>
     ${q.path_known ? "" : `<p class="qhelp">주소의 일부는 코드에서 정해지지 않았거나, 이 라우터를 붙인 앱을 찾지 못했습니다. 실제 주소는 앞부분이 다를 수 있습니다.</p>`}${src}
     ${ep.graphs?.length ? "" : `<p class="qhelp">${ep.invokes_graph ? "그래프를 실행하지만, 지도의 어느 그래프인지는 찾지 못했습니다." : "이 API 는 그래프를 부르지 않습니다."}</p>`}
-    <section class="fsec"><h3>${icon("lock")}토큰</h3>${q.auth.length ? `<table class="qt"><tbody>${q.auth.map(token).join("")}</tbody></table>` : `<p class="qhelp">FastAPI 인증 선언이 없습니다.${q.headers.some(h => h.via === "read" && h.where !== "middleware") ? " 직접 만든 인증이 있다면 아래에 그 코드가 읽는 헤더만 나옵니다." : ""}</p>`}</section>
-    <section class="fsec"><h3>${icon("tokens")}헤더 <span class="muted num">${q.headers.length}</span></h3>${q.headers.length ? `<table class="qt"><tbody>${q.headers.map(header).join("")}</tbody></table>` : ""}${q.forwards.map(note).join("")}
+    <section class="fsec"><h3>${icon("lock")}토큰</h3>${q.auth.length ? `<table class="qt" data-terms><tbody>${one(q.auth.map(token).join(""))}</tbody></table>` : `<p class="qhelp">FastAPI 인증 선언이 없습니다.${q.headers.some(h => h.via === "read" && h.where !== "middleware") ? " 직접 만든 인증이 있다면 아래에 그 코드가 읽는 헤더만 나옵니다." : ""}</p>`}</section>
+    <section class="fsec"><h3>${icon("tokens")}헤더 <span class="muted num">${q.headers.length}</span></h3>${q.headers.length ? `<table class="qt" data-terms><tbody>${one(q.headers.map(header).join(""))}</tbody></table>` : ""}${q.forwards.map(note).join("")}
       <p class="qhelp">${q.headers.length || q.forwards.length ? "" : "코드에서 읽는 헤더가 없습니다. "}API 게이트웨이나 프록시가 붙이는 헤더는 이 레포에 없어 나오지 않습니다.</p></section>
     <section class="fsec"><h3>${icon("state")}요청 값 <span class="muted num">${q.model ? `${esc(q.model.name)}${q.model.many ? " 목록" : ""} · ` : ""}${main.length}</span></h3>
-      ${q.values.length ? `<table class="qt"><thead><tr><th>이름</th><th>필수</th><th>들어가는 state</th><th></th></tr></thead><tbody>${q.values.map(row).join("")}</tbody></table>` : `<p class="qhelp">${q.raw ? "본문을 받지만 어떤 값이 있는지는 코드에 없습니다." : "보낼 값이 없습니다."}</p>`}${q.values.some(v => v.by_name) ? `<p class="qhelp">요청 모델이 없어 코드가 이름으로 꺼내 쓰는 값만 나옵니다.</p>` : ""}</section>
+      ${q.values.length ? `<table class="qt" data-terms><thead><tr><th>이름</th><th></th><th>들어가는 state</th><th></th></tr></thead><tbody>${one(valueRows())}</tbody></table>` : `<p class="qhelp">${q.raw ? "본문을 받지만 어떤 값이 있는지는 코드에 없습니다." : "보낼 값이 없습니다."}</p>`}${q.values.some(v => v.by_name) ? `<p class="qhelp">요청 모델이 없어 코드가 이름으로 꺼내 쓰는 값만 나옵니다.</p>` : ""}</section>
     ${q.curl ? `<section class="fsec"><h3>${icon("code")}요청 예시 <button class="btn sm" data-curl>${icon("file")}복사</button></h3><pre class="qcurl" tabindex="0" aria-label="curl 요청 예시">${esc(q.curl)}</pre><p class="qhelp"><span class="mono">$BASE_URL</span> 은 서버 주소, <span class="mono">&lt;이름&gt;</span> 과 나머지 <span class="mono">$변수</span> 는 직접 채울 값입니다.</p></section>` : `<p class="qhelp">WebSocket 은 curl 예시를 만들지 않습니다.</p>`}</div>`;
-  if (body.dataset.api !== S.api) { body.dataset.api = S.api; body.scrollTop = 0; }
+  if (body.dataset.of !== S.api) { body.dataset.of = S.api; body.scrollTop = 0; }  // not data-api: a click anywhere in the panel would open the route again and close the code
   $("#apiPick") && ($("#apiPick").onchange = (e) => { showApi(e.target.value); $("#apiPick")?.focus(); });
 }
 document.addEventListener("click", (e) => {
@@ -3997,18 +4131,20 @@ document.addEventListener("click", (e) => {
 function renderEntry() {
   const eps = M.entrypoints, req = API_BY.size > 0, none = `<span class="muted">—</span>`;
   const list = (xs) => xs.length ? `<div class="qlist">${xs.map(x => `<span>${x}</span>`).join("")}</div>` : none;
+  const byNeed = (xs) => [["req", x => x.required && !x.unused], ["opt", x => !x.required && !x.unused && (x.required != null || dflt(x))], ["qm", x => x.required == null && !dflt(x) && !x.unused], ["un", x => x.unused]]  // one tag per line, not one per name
+    .map(([k, f]) => [k, xs.filter(f)]).filter(([, l]) => l.length).map(([k, l]) => `${k === "un" && l.some(x => x.required) ? `<span class="vtags">${vtag("req", "api")}${vtag("un", "must")}</span>` : vtag(k, k === "opt" || k === "req" ? "api" : "")} <span class="mono">${l.map(x => `<span class="nm1">${esc(x.name)}</span>`).join(", ")}</span>`);
   const cols = (ep) => { const q = ep.request; if (!req) return ""; if (!q) return `<td>${none}</td>`.repeat(3);
-    return `<td>${list([...new Set(q.auth.map(a => esc(SCHEME[a.scheme])))])}</td><td>${list([...q.headers.map(h => `<span class="mono">${esc(h.name)}${h.required ? "*" : ""}</span>`), ...(q.forwards.length ? [`<span class="ftag warn" title="받은 헤더를 통째로 넘기는 코드가 있습니다">이름 모름</span>`] : [])])}</td>
-        <td>${topVals(q).length ? `<span class="mono">${topVals(q).map(v => esc(v.name) + (v.required ? "*" : "")).join(", ")}</span>` : none}</td>`; };
+    return `<td>${list([...new Set(q.auth.map(a => esc(SCHEME[a.scheme])))])}</td><td>${list([...byNeed(q.headers), ...(q.forwards.length ? [`<span class="ftag warn" title="받은 헤더를 통째로 넘기는 코드가 있습니다">이름 모름</span>`] : [])])}</td>
+        <td>${list(byNeed(topVals(q)))}</td>`; };
   $("#v-entry").innerHTML = `
-    <div class="head"><div><h1>Entry points</h1><p>${req ? "그래프를 부르는 API 와 요청에 필요한 정보입니다." + (API_OFF ? "" : " 줄을 누르면 지도와 요청 정보가 열립니다.") + " * 는 필수입니다." : "HTTP routes found in imported modules and how they feed the graph."}</p></div></div>
+    <div class="head"><div><h1>Entry points</h1><p>${req ? "그래프를 부르는 API 와 요청에 필요한 정보입니다." + (API_OFF ? "" : " 줄을 누르면 지도와 요청 정보가 열립니다.") : "HTTP routes found in imported modules and how they feed the graph."}</p></div></div>
     ${eps.length ? "" : `<p class="callout warn">${icon("warn")}No routes were imported. Pass <span class="mono">--import your_app.api</span> so routers are loaded. Files with routes that were not imported are listed under Coverage.</p>`}
     <div class="panel" style="flex:1"><div class="panel-h">${icon("entry")}<h2>Routes</h2><span class="chip">${eps.length}</span></div>
-      <div class="scroll"><table${req ? ` class="qreq"` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
-      ${eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r)}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}
+      <div class="scroll"><table${req ? ` class="qreq" data-terms` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
+      ${one(eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r)}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}
         <td><span class="mono">${esc(ep.function)}</span><div>${loc(ep.file, ep.line)}</div><div class="muted">${esc(ep.doc)}</div></td>
         <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || none}</td>
-        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : none}</td></tr>`).join("")}
+        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : none}</td></tr>`).join(""))}
       </tbody></table></div></div>
     ${apiCallsSec()}`;
 }
@@ -4088,11 +4224,12 @@ function siteRows(sites, roles) {
 }
 const nodesOf = (sites, roles) => new Set(sites.filter(s => roles.includes(s.role)).map(s => s.fn)).size;  // sub-agents running the same function count once
 function useTags(it, sid) {
-  if (it.kind !== "state") return `<span class="ftag">${FK[it.kind]}</span>`;
+  if (it.kind !== "state") return `${needTags(valOf(it), it.kind)}<span class="ftag">${FK[it.kind]}</span>`;
   const l = sid ? it.sites.filter(s => s.sid === sid) : it.sites;
   const t = [["w", "Output", nodesOf(l, "wm")], ["r", "읽음", nodesOf(l, "r")], ["b", "분기", siteRows(l, "b").length]].filter(x => x[2]).map(([c, n, k]) => `<span class="ftag ${c}">${n} <b class="num">${k}</b></span>`).join("");
-  return t || (it.api.length ? `<span class="ftag">API 입력</span>` : it.counted && !it.whole.size ? `<span class="ftag warn">안 쓰임</span>` : "");
+  return (it.defs.length && it.defs.every(d => d.f.never) ? vtag("nev", "", { v: dflt(it.defs[0].f)?.text }) : "") + t || (it.api.length ? `<span class="ftag">API 입력</span>` : it.counted && !it.whole.size ? `<span class="ftag warn">안 쓰임</span>` : "");
 }
+const valOf = (it) => it.kind === "tool" ? argOf(it.defs[0].f) : it.defs[0].f;
 const parentOf = (it) => it.kind !== "state" ? it.owner : it.defs.length > 1 ? `스키마 ${it.defs.length}곳` : it.defs[0].x.name;
 
 /* the panel: in the right panel's place, or in the drawer over the sub-graph the field lives in */
@@ -4102,7 +4239,7 @@ const srcBtn = (at, file) => !at ? "" : IN_APP
 const srcText = (at, text) => `<code class="fsrc"${at && IN_APP ? ` data-src="${esc(JSON.stringify(at))}"` : ""}>${esc(text)}</code>`;
 const jumps = (at) => at && IN_APP ? " jump" : "";
 // more than `n` rows: the rest folds (native <details>: keyboard and screen readers included)
-const folded = (rows, n = 5) => rows.slice(0, n).join("") + (rows.length > n ? `<details class="ffold"><summary>${rows.length - n}곳 더 보기</summary>${rows.slice(n).join("")}</details>` : "");
+const folded = (rows, n = 5, unit = "곳") => rows.slice(0, n).join("") + (rows.length > n ? `<details class="ffold"><summary>${rows.length - n}${unit} 더 보기</summary>${rows.slice(n).join("")}</details>` : "");
 function siteRow(r) {
   const g = r.gs[0], where = g.kind === "main" && r.gs.length === 1 ? "" : `${displayName(g)}${r.gs.length > 1 ? ` 외 ${r.gs.length - 1}` : ""}`;
   const start = r.node.startsWith("__"), to = r.gs.find(x => x.id === S.sub) || g;  // shared by several: the one on screen
@@ -4121,8 +4258,8 @@ function fieldHtml(it) {
   // one box per declaration: schemas that inherit the field share it
   const defs = new Map(); it.defs.forEach(d => { const k = String(d.at || d.x?.id); (defs.get(k) || defs.set(k, []).get(k)).push(d); });
   const boxes = [...defs.values()].map(ds => {
-    const f = ds[0].f, dv = f.default && f.default !== "required" ? ` = ${f.default}` : "", from = ds.find(d => d.from)?.from;
-    return defBox(ds[0].at, it.kind === "tool" ? `${it.owner}(${it.name}: ${it.type || "?"})` : `${it.name}: ${shortT(it.type) || "?"}${S_ ? dv : ""}`,
+    const f = ds[0].f, d = dflt(it.kind === "tool" ? argOf(f) : f), dv = d?.text && !d.run ? ` = ${d.text}` : "", from = ds.find(d => d.from)?.from;
+    return defBox(ds[0].at, it.kind === "tool" ? `${it.owner}(${it.name}: ${it.type || "?"}${dv})` : `${it.name}: ${shortT(it.type) || "?"}${dv}`,
       ds[0].x ? moreChips(ds, 3, d => xBtn(d.x), "chips fxs") : "", [from && `${esc(from)}에서 물려받음`, !ds[0].at && "선언 줄을 찾지 못함"].filter(Boolean).join(" · "));
   });
   const w = it.api.length ? "API 요청에서 채우고, " + (wn ? `노드 ${wn}개가 쓰고, ` : "") : wn ? `노드 ${wn}개가 쓰고, ` : rn || B.length ? "쓰는 노드 없이 기본값이나 호출하는 쪽의 입력으로 채워지고, " : "";
@@ -4138,7 +4275,9 @@ function fieldHtml(it) {
     ? `<span class="nflag warn">${icon("warn")}읽는 노드 없음</span><span class="muted fnote">그래프 밖의 코드가 결과에서 읽을 수는 있습니다</span>` : `<span class="nflag warn">${icon("warn")}안 쓰는 필드</span>`);
   if (whole.length) fl.push(`<span class="nflag info">${icon("read")}state 를 통째로 읽는 노드 ${whole.length}개</span><span class="muted fnote">${esc(whole.slice(0, 3).join(", "))}${whole.length > 3 ? ` 외 ${whole.length - 3}` : ""} — 여기서 읽을 수도 있습니다</span>`);
   const same = finder().fields.filter(x => x !== it && x.name === it.name);
-  return `${folded(boxes, 3)}<p class="fsum">${sum}</p>${fl.length ? `<div class="nflags">${fl.join("")}</div>` : ""}
+  const v0 = valOf(it), words = one(`${needTags(v0, it.kind)}${it.defs.every(d => d.f.never) ? vtag("nev", "", { v: dflt(v0)?.text }) : ""}${defOf(v0)}`);
+  const say = (words.includes("data-term") ? `<div class="vfill" data-terms>${words}</div>` : "") + checkNote(v0) + (it.kind === "tool" ? `<div data-terms>${one(fillRows(M.tools.find(t => t.name === it.owner) || {}, v0))}</div>` : "");
+  return `${folded(boxes, 3)}<p class="fsum">${sum}</p>${say}${fl.length ? `<div class="nflags">${fl.join("")}</div>` : ""}
     ${it.api.length ? `<section class="fsec"><h3>${icon("entry")}API 에서 채움</h3>${folded(it.api.map(a => `<div class="frow${jumps(a.at)}"><span class="fwho"><b class="mono">${esc(a.route)}</b></span>${srcText(a.at, a.at ? a.at.join(":") : "")}<span class="fbt">${IN_APP ? srcBtn(a.at) : ""}</span></div>`))}</section>` : ""}
     ${siteSec("write", "Output 으로 내는 곳", W)}${siteSec("read", "읽는 곳", R)}${siteSec("dec", "분기 조건", B)}${siteSec(it.kind === "out" ? "llm" : "tool", it.kind === "out" ? "이 형식으로 답하는 Call" : "부르거나 LLM 에 넘기는 Call", C)}
     ${same.length ? `<section class="fsec"><h3>${icon("tokens")}이름이 같은 항목 <span class="muted">이름만 같습니다. 값이 이어진다는 뜻은 아닙니다</span></h3>${folded(same.map(x => `<button class="fsame" data-find="${esc(x.id)}"><span class="mono">${esc(x.kind === "state" && x.defs.length > 1 ? x.name : `${x.defs[0].x?.name || x.owner}.${x.name}`)}</span><span class="mono muted">${esc(shortT(x.type) || "")}</span><span class="ftag">${FK[x.kind]}</span></button>`))}</section>` : ""}`;
@@ -4149,7 +4288,7 @@ function schemaHtml(x) {
     <p class="fsum">${x.kind === "out" ? `노드 ${nodesOf(x.sites, "c")}개에서 LLM 이 이 형식으로 답합니다.` : g.length ? `그래프 ${g.length}개가 state 로 씁니다.` : "이 스키마를 쓰는 그래프가 지도에 없습니다."}</p>
     ${g.length ? moreChips(g, 6, y => `<button class="chip pick" data-goto="${esc(JSON.stringify({ tab: "map", graph: y.id }))}">${esc(displayName(y))}</button>`) : ""}
     ${siteSec("llm", "이 형식으로 답하는 Call", C)}
-    <section class="fsec"><h3>${icon("tokens")}필드 <span class="muted num">${x.fields.length}</span></h3><table class="fxt"><thead><tr><th>필드</th><th>타입</th><th>쓰임</th></tr></thead><tbody>${x.fields.map(f => `<tr><td><button class="linkbtn mono" data-find="${esc(f.id)}">${esc(f.name)}</button></td><td class="mono muted">${esc(shortT(f.type) || "")}</td><td>${f.kind === "state" ? useTags(f, x.sid) : ""}</td></tr>`).join("")}</tbody></table></section>`;
+    <section class="fsec"><h3>${icon("tokens")}필드 <span class="muted num">${x.fields.length}</span></h3><table class="fxt" data-terms><thead><tr><th>필드</th><th>타입</th><th>${x.kind === "out" ? "" : "쓰임"}</th></tr></thead><tbody>${one(x.fields.map(f => `<tr><td><button class="linkbtn mono" data-find="${esc(f.id)}">${esc(f.name)}</button></td><td><span class="mono muted">${esc(shortT(f.type) || "")}</span>${defOf(valOf(f))}</td><td>${f.kind === "state" ? useTags(f, x.sid) : needTags(valOf(f), f.kind)}</td></tr>`).join(""))}</tbody></table></section>`;
 }
 const backBtn = () => { const h = S.fh?.at(-1); return h ? `<button class="btn sm fback" data-act="find-back" title="${esc(h.label)} 로 돌아가기">${icon("back")}<span>${esc(h.label)}</span></button>` : ""; };
 function renderFind(head, body, inSub) {

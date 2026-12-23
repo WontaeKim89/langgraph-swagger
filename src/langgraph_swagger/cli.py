@@ -37,7 +37,8 @@ STATE_DIR = ".langgraph-swagger"
 # 7 = what an API route is sent: full path, token, headers, request values (entrypoints[].request).
 # 8 = create_agent / @entrypoint graphs, models a factory returns, helpers that build a graph.
 # 9 = where the app that serves a route is (request.app), for a run from the app.
-SCHEMA = 9
+# 10 = has a value to be given and what it is when it is not: Unused, Never set, defaults, who fills a tool argument.
+SCHEMA = 10
 
 
 # --------------------------------------------------------------------------- helpers
@@ -244,10 +245,22 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     if not base:
         try:  # what each node does with the fields it receives (AST only); never breaks the map
             from langgraph_swagger import uses
+            from langgraph_swagger.static import Project
 
-            uses.attach(model, root, tuple(args.exclude))
+            source = Project(root, tuple(args.exclude))
+            uses.attach(model, root, tuple(args.exclude), source)
         except Exception as exc:
+            source = None
             print(f"lgs: field uses skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
+        try:  # what has to be given and what a value is when it is not (AST only); never breaks the map
+            from langgraph_swagger import values
+
+            values.attach(model, root, tuple(args.exclude), source)
+            from langgraph_swagger import toolfill
+
+            toolfill.attach(model, source or Project(root, tuple(args.exclude)))  # who fills each tool argument
+        except Exception as exc:
+            print(f"lgs: required / default values skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     if inputs is not None and not base:  # what the graph part read (import, analysis, audit)
         graph_inputs = {k: sorted(v) for k, v in inputs.items()}
     try:  # the Infra view: repo files + node links; never breaks the map

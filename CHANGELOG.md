@@ -4,6 +4,29 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.47.0 · 2026-12-23
+
+**Tags for what has to be given, its default, and who fills it**
+
+### New
+
+- API request values come in groups: has to be sent, can be left out, accepted but never read. The tags are Required, Optional and Unused, and the default stands after the type like code (locale str = "ko").
+- The same tags are used for tokens, headers, the run form, Entry points, tool arguments, State, LLM output, environment variables, search results, Copy for Claude and lgs mcp. Environment variables that stop the program when missing are told apart from those that can be left out.
+- State has Never set: a field nodes read and nothing fills, so it is always its default.
+- Each tool argument shows who fills it: LLM, Code or LLM → Code. A value the code puts in or changes is shown as written, with a button to its line, and 조건부 (conditional) when only a condition changes it.
+- Rest the pointer on a tag, a default or a who-fills mark for a small card with its meaning and what it is for this value. It also opens with the keyboard (Tab, arrows) and by touch.
+
+### Improved
+
+- Unused, Never set and who fills an argument are said only when the code proves it. Nothing is said when the whole request is handed on or a name comes from a variable.
+- Values and headers read by name show their default too (data.get("lang", "ko")).
+- Reading the API of a large repo takes less time.
+
+### Fixed
+
+- Clicking a row in the API request panel opened the code and closed it at once.
+- The API could not be read when code stores self in an attribute.
+
 ## v1.46.0 · 2026-12-23
 
 **Right-click anything and ask the AI about it**

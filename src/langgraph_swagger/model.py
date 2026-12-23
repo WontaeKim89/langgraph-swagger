@@ -809,6 +809,8 @@ class Builder:
         tools_by_name = getattr(runnable, "tools_by_name", None)
         if isinstance(tools_by_name, dict):
             node["kind"] = "tools"
+            if any(getattr(runnable, k, None) for k in ("_wrap_tool_call", "_awrap_tool_call")) or not type(runnable).__module__.startswith(("langgraph.", "langchain")):
+                node["wraps"] = True  # code around each tool run: it can change the arguments
             for tname, tool in tools_by_name.items():
                 self.an.tools[id(tool)] = tool
                 node["events"].append(
@@ -1263,6 +1265,11 @@ def tool_args(tool: Any, fn: Any = None) -> dict:
             if isinstance(v.get("anyOf")[0].get("items"), dict):
                 a["type"] = a["type"].replace("array", f"array[{v['anyOf'][0]['items'].get('type', '?')}]", 1)
         a["required"] = k in required
+        f = (getattr(getattr(tool, "args_schema", None), "model_fields", None) or {}).get(k)
+        if f is not None and not a["required"] and "default" not in a:
+            made = getattr(f, "default_factory", None)
+            if made is not None:
+                a.update(default=made(), runtime=False) if made in (list, dict, str) else a.update(runtime=True)
         meta = getattr(hints.get(k), "__metadata__", ())
         ann = next((m for m in meta if isinstance(m, str)), None)
         if not a.get("description"):
