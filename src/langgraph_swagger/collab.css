@@ -44,7 +44,9 @@ svg.lod-lo .cpin { transform-box: fill-box; }
 .cmenu.on { opacity: 1; transform: none; pointer-events: auto; }
 .cmenu .mh { padding: 6px 9px 7px; color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cmenu button { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7px 9px; border: 0; border-radius: var(--r-sm); background: none; font-size: 12.5px; text-align: left; }
+.cmenu:focus { outline: none; }
 .cmenu button:hover, .cmenu button:focus-visible { background: var(--surface-2); }
+.cmenu button:focus-visible { outline: 1.5px solid var(--accent); outline-offset: -1.5px; }
 .cmenu button.hot { background: var(--tint); color: var(--accent); font-weight: 700; }
 .cmenu kbd { margin-left: auto; font: 600 10.5px var(--mono); color: var(--muted); }
 .cmenu .msep { height: 1px; margin: 4px 2px; background: var(--line); }

@@ -2440,7 +2440,8 @@ class _Handler(BaseHTTPRequestHandler):
             conv = str(body.get("conv") or "") or None
             if route == "/api/chat/send":
                 self._json(app.chat.send(r, conv, str(body.get("text") or ""),
-                                         body.get("screen") or {}, body.get("shown") or {}))  # fmt: skip
+                                         body.get("screen") or {}, body.get("shown") or {},
+                                         body.get("attached") or []))  # fmt: skip
             elif route == "/api/chat/stop":
                 self._json(app.chat.stop(r))
             elif route == "/api/chat/delete":
