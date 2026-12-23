@@ -77,7 +77,15 @@ def needs(model: dict) -> tuple[list[dict], list[dict]]:
     return list(rows.values()), made
 
 
-def _in_time(fn: Any, seconds: float, default: Any) -> Any:
+_STUCK: dict[str, threading.Thread] = {}  # file -> the look that has not come back: not asked again meanwhile
+
+
+def _in_time(key: str, fn: Any, seconds: float, default: Any) -> Any:
+    old = _STUCK.get(key)
+    if old and old.is_alive():
+        old.join(0.05)
+        if old.is_alive():
+            return default
     box = [default]
 
     def run() -> None:
@@ -87,7 +95,10 @@ def _in_time(fn: Any, seconds: float, default: Any) -> Any:
     t = threading.Thread(target=run, daemon=True)
     t.start()
     t.join(seconds)
-    return box[0] if not t.is_alive() else default
+    if not t.is_alive():
+        return box[0]
+    _STUCK[key] = t
+    return default
 
 
 def names_in(path: str, follow: bool = False) -> dict:
@@ -100,7 +111,7 @@ def names_in(path: str, follow: bool = False) -> dict:
         except importguard.EnvFileError as e:
             return {"names": set(), "why": e.args[0], "at": 0.0}
 
-    return _in_time(look, READ_SECONDS, {"names": set(), "why": "slow", "at": 0.0})
+    return _in_time(path, look, READ_SECONDS, {"names": set(), "why": "slow", "at": 0.0})
 
 
 def usable(path: str) -> str | None:
@@ -487,6 +498,10 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.runenv
     assert has(rows[2], {"database_url"}) and (os.name == "nt" or not has(rows[0], {"APP-LLM-KEY"})) and not has(rows[0], {"APP_LLM_KEY"})
     for n, bad in ((".env", 0), (".env.local", 0), (".env.example", 1), (".env.bak", 1), (".env.local.sample", 1), (".env.backup2", 1), (".env.old", 1), (".env.sampler", 0), (".env.copy", 1)):
         assert bool(NOT_REAL.search(n[1:].removeprefix("env"))) == bool(bad), n
+    began, gate = time.monotonic(), threading.Event()
+    assert [_in_time("f", gate.wait, 0.3, "slow") for _ in range(20)] == ["slow"] * 20 and time.monotonic() - began < 3  # one thread, not twenty
+    gate.set()
+    assert _in_time("f", lambda: "ok", 1, "slow") == "ok"
     with tempfile.TemporaryDirectory() as t:
         os.environ |= {"LGS_SECRETS_FILE": os.path.join(t, "s.json")}
 
