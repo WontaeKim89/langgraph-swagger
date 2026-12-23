@@ -61,7 +61,12 @@ def needs(model: dict) -> tuple[list[dict], list[dict]]:
         by_name: dict[str, list[dict]] = {}
         for r in e.get("read_by") or []:
             name = r.get("name") or e["name"]
-            by_name.setdefault(name, []).append(r)
+            if "{" in name or "*" in name or "dynamic" in (e.get("flags") or []) and name == e["name"]:
+                at = {"file": r["file"], "line": r["line"]}
+                if at not in made:
+                    made.append(at)
+            else:
+                by_name.setdefault(name, []).append(r)
         for name, reads in by_name.items():
             one = len(by_name) == 1 and "required" in e  # the map's own answer; two spellings are two variables
             must = [r["required"] if "required" in r else not r.get("default") for r in reads]
@@ -476,9 +481,9 @@ if __name__ == "__main__":  # self-check: python -m langgraph_swagger.runenv
         {"name": "APP_LLM_KEY", "required": None, "flags": [], "read_by": reads({"name": "app-llm-key", "required": True}, {"name": "APP_LLM_KEY", "required": False, "value": '"x"'})},
         {"name": "{key}", "flags": ["dynamic"], "read_by": reads({"default": False})}, {"name": "DATABASE_URL", "required": True, "flags": [], "read_by": reads({"required": True, "via": "S.database_url"})},
         {"name": "ONLY_IN_INFRA", "flags": [], "read_by": []}, {"name": "OLD_MAP", "flags": [], "read_by": reads({"default": True})}]}})  # fmt: skip
-    assert [(r["name"], r["required"], r["group"]) for r in rows] == [("app-llm-key", True, "llm"), ("APP_LLM_KEY", False, "llm"), ("{key}", True, "api"), ("DATABASE_URL", True, "db"), ("OLD_MAP", False, "etc")], rows
-    assert rows[1]["value"] == '"x"'
-    assert has(rows[3], {"database_url"}) and (os.name == "nt" or not has(rows[0], {"APP-LLM-KEY"})) and not has(rows[0], {"APP_LLM_KEY"})
+    assert [(r["name"], r["required"], r["group"]) for r in rows] == [("app-llm-key", True, "llm"), ("APP_LLM_KEY", False, "llm"), ("DATABASE_URL", True, "db"), ("OLD_MAP", False, "etc")], rows
+    assert made == [{"file": "a.py", "line": 1}] and rows[1]["value"] == '"x"'
+    assert has(rows[2], {"database_url"}) and (os.name == "nt" or not has(rows[0], {"APP-LLM-KEY"})) and not has(rows[0], {"APP_LLM_KEY"})
     for n, bad in ((".env", 0), (".env.local", 0), (".env.example", 1), (".env.bak", 1), (".env.local.sample", 1), (".env.backup2", 1), (".env.old", 1), (".env.sampler", 0), (".env.copy", 1)):
         assert bool(NOT_REAL.search(n[1:].removeprefix("env"))) == bool(bad), n
     with tempfile.TemporaryDirectory() as t:
