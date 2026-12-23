@@ -24,7 +24,7 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from langgraph_swagger.cli import COMMANDS, STATE_DIR, build_command, main
+from langgraph_swagger.cli import COMMANDS, STATE_DIR, build_command, load_spec, main
 from langgraph_swagger.pyver import choose
 
 SKIP_DIRS = {"tests", "test", "scripts", "node_modules", "site-packages", "build", "dist"}
@@ -414,10 +414,7 @@ def project_python(root: Path, remembered: str | None) -> list[str]:
 
 # --------------------------------------------------------------------------- plan
 def load_build_json(root: Path) -> dict:
-    try:
-        return json.loads((root / STATE_DIR / "build.json").read_text("utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return load_spec(root / STATE_DIR)
 
 
 def plan(root: Path, argv: list[str], remembered: dict) -> tuple[list[str] | None, list[dict]]:
@@ -605,7 +602,47 @@ def flow(x): ...
         got = [c["target"] for c in find_graphs(root)]
         assert got[:3] == ["agent:helper", "agent:main_app", "cron:graph"], got
         assert len(got) == len(set(got)), got
+    _demo_moved()
     print("ok")
+
+
+def _demo_moved() -> None:
+    """build.json read from a project that was moved, renamed or copied: the folder it is in now decides."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        top = Path(os.path.realpath(d))
+        old, new, site = top / "내 작업" / "old agent", top / "내 작업" / "새 agent", top / "site"
+        py = Path(".venv", "Scripts" if os.name == "nt" else "bin", "python")
+        for p in (old, new):
+            (p / STATE_DIR).mkdir(parents=True)
+            (p / py).parent.mkdir(parents=True)
+            (p / py).write_text("")
+        site.mkdir()
+
+        def at(where: Path, base: str, sep: str = os.sep, **kw) -> dict:
+            j = lambda *x: sep.join([base, *x])  # noqa: E731
+            argv = ["app.graph:make", "--exclude", "docs", "--import", "app.api", "--out", j("docs", "map.html"),
+                    "--json", str(site / "m.json"), "--mermaid-js", str(top / "gone.js"), "--root", base, "--dir", j(STATE_DIR)]
+            spec = {"python": j(*py.parts), "pkg": j("gone"), "argv": argv, "schema": 3, **kw}
+            (where / STATE_DIR / "build.json").write_text(json.dumps(spec), "utf-8")
+            return load_build_json(where)
+
+        here = lambda *x: str(new.joinpath(*x))  # noqa: E731
+        want = ["app.graph:make", "--exclude", "docs", "--import", "app.api", "--out", here("docs", "map.html"),
+                "--json", str(site / "m.json"), "--root", str(new), "--dir", here(STATE_DIR)]
+        same = at(old, str(old))
+        assert same["argv"][-1] == str(old / STATE_DIR) and "--mermaid-js" in same["argv"], same  # not moved: as recorded
+        for got in (at(new, str(old)), at(new, str(top / "gone")), at(new, "/Users/김 철수/old", "/"),
+                    at(new, "C:\\Users\\김 철수\\old", "\\")):  # copied, moved, from a Mac, from Windows
+            assert got["argv"] == want and got["python"] == here(*py.parts) and "pkg" not in got, got
+        assert build_command(got)[-len(want):] == want
+        assert "python" not in at(new, str(old), python=str(top / "gone" / "python"))
+        assert at(new, str(old), python=sys.executable)["python"] == sys.executable  # outside the project, still there
+        # the code in a sub-folder, the map at the top: the user's choice stays
+        (new / "backend").mkdir()
+        got = at(new, str(old), argv=["g:g", f"--out={old / 'x.html'}", "--root", str(old / "backend"), "--dir", str(old / STATE_DIR)])
+        assert got["argv"] == ["g:g", "--out", here("x.html"), "--root", here("backend"), "--dir", here(STATE_DIR)], got
 
 
 if __name__ == "__main__":

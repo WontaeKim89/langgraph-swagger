@@ -4,6 +4,27 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.46.0 · 2026-12-23
+
+**Right-click anything and ask the AI about it**
+
+### New
+
+- The right-click menu has AI에게 질문하기 (ask the AI, A) under 의견 남기기 (comment). It works on nodes, edges, rows of the node panel, rows in State, Components, Entry points, Inspection and Versions, and lines of code.
+- It opens the chat with that item above the input: the text you selected, or else the row, with its screen, node, field and place in the code. Nothing is sent until you press send.
+- Attach several items one after another and take any of them out. Of a long one the first 4,000 characters are sent, and the chip says so.
+- After a ⇧ drag over an area of the map, choose between a comment and a question.
+
+### Improved
+
+- A right click keeps the text you selected, and the menu no longer covers that row. The menu works with ↑ ↓ Enter.
+- On a repo with source reading off, selected code is not sent either, only its place.
+
+### Fixed
+
+- A project folder that was moved or renamed could not be drawn again.
+- Opening a copy of a project read the original folder and overwrote the original's map. Now only the folder you open is read and written.
+
 ## v1.45.0 · 2026-12-23
 
 **Ask a question and run the real agent**

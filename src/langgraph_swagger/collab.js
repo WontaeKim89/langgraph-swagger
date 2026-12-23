@@ -8,6 +8,7 @@
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-lockc" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></symbol>
     <symbol id="i-linkc" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-sparkc" viewBox="0 0 24 24"><path d="M12 3.5c.6 4.4 2.6 6.9 8 8.5-5.4 1.6-7.4 4.1-8 8.5-.6-4.4-2.6-6.9-8-8.5 5.4-1.6 7.4-4.1 8-8.5z"/><path d="M19 3v3M17.5 4.5h3"/></symbol>
     <symbol id="i-okc" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-xc" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-eyec" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
@@ -304,37 +305,110 @@
       const lk = e.target.closest(".diagram svg .lk");
       if (lk) { const F2 = lk.closest("#subDiagram") ? FSUB : FLOW, g = G[F2.gid]; const nm = (id) => id === "__start__" ? "__start__" : id === "__end__" ? "__end__" : g.nodes.find((x) => mid(x.name) === id)?.name;
         const s = nm(lk.dataset.s), t = nm(lk.dataset.t); return s && t ? { kind: "edge", g, edge: [s, t] } : null; }
+      // the drawer of an opened sub-graph shows that graph's node, #detail the map's
+      const sub = !!e.target.closest("#dHead, #dBody"), g = G[sub ? S.sub : S.graph], node = sub ? S.subNode : S.node;
+      const it = e.target.closest(":is(#detail, #dBody) :is(.chip, .ev, .route, .mcard, .erow:not(.cmt))");
       const pick = e.target.closest("#rp [data-pick], #detail [data-pick]");
-      if (pick) return { kind: "node", g: G[S.graph], node: pick.dataset.pick };
-      const it = e.target.closest("#detail .chip, #detail .ev, #detail .route, #detail .mcard, #detail .erow:not(.cmt)");
-      if (it && S.node) return { kind: "item", g: G[S.graph], node: S.node, item: { type: it.classList.contains("route") ? "route" : it.matches(".ev, .mcard, .erow.call") ? "call" : "field", name: ($(".ecx", it) || it).innerText.trim().split("\n")[0].slice(0, 80) } };
-      const tr = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr");
-      if (tr) return { kind: "view", g: G[S.graph] || M.graphs[0], view: S.tab, view_name: `${VIEW_TITLE[S.tab] || S.tab} · ${tr.innerText.split("\t").slice(0, 2).join(" · ").trim().slice(0, 80)}` };
-      return null;
+      if (pick && g && !(it && RANGE?.intersectsNode(it))) return { kind: "node", g, node: pick.dataset.pick, el: pick };
+      if (it && node) return { kind: "item", g, node, el: it, item: { type: it.classList.contains("route") ? "route" : it.matches(".ev, .mcard, .erow.call") ? "call" : "field", name: ($(".ecx", it) || it).innerText.trim().split("\n")[0].slice(0, 80) } };
+      const el = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr, .cd-rows .r, .rf-it, .trow, #rp :is(.frow, .qt tr, .fxt tbody tr), #stDock tbody tr");
+      if (!el || e.target.closest("input, textarea, select")) return null;
+      const line = el.matches(".cd-rows .r") ? `${window.lgsCode?.state().file}:${$(".n", el).textContent}` : el.closest(".cfile") && (el.dataset.n || el.dataset.o) ? `${el.closest(".cfile").dataset.path}:${el.dataset.n || el.dataset.o}` : null;
+      const view = el.matches(".cd-rows .r") ? "code" : S.tab;
+      return { kind: "view", g: G[S.graph] || M.graphs[0], el, line, view, view_name: `${VIEW_TITLE[view] || view} · ${line || el.innerText.split("\t").slice(0, 2).join(" · ").replace(/\s+/g, " ").trim().slice(0, 80)}` };
     }
-    function closeMenu() { $("#cmMenu")?.classList.remove("on"); C.menu = null; }
+
+    // ---- "AI에게 질문하기": what was clicked, as the chat's attachment (chat.js draws the chip, chat.py masks it and adds the source lines)
+    const canAsk = () => !!parent.lgsChat?.attach && C.st?.options?.ai_chat !== "deny" && parent.lgsCollabShell?.aiAllowed?.() !== false;
+    const ASK_MAX = 4000;  // characters of text one item carries; the chip says when it was cut
+    function askItem(tg) {
+      const a = anchorFor(tg), el = tg.el, n = tg.node && tg.g.nodes.find((x) => x.name === tg.node), view = tg.view || S.tab;
+      const flat = (x) => (x.querySelector(":scope > .eno") ? $(".ecx", x).innerText + " " + $$(".etg, .elin", x).map((y) => y.innerText).join(" ") : x.innerText).replace(/\s*\t\s*/g, " | ").replace(/\s+/g, " ").trim();
+      const it = { screen: VIEW_TITLE[view] || view, ref: a.ref };
+      if (M.meta.version_view) it.version = M.meta.version_view.short;  // a past map: its lines are not today's files
+      if (tg.kind === "view") it.label = tg.line ? tg.line.split("/").pop() : tg.view_name;
+      else { it.graph = a.graph; it.label = tg.edge ? tg.edge.join(" → ") : tg.kind === "region" ? `영역 · 노드 ${tg.nodes.length} · 경로 ${tg.edges.length}` : `${tg.node}${tg.item ? ` · ${tg.item.name}` : ""}`; }
+      if (n) { it.node = n.name; it.at = a.code; }
+      if (tg.edge) it.edge = tg.edge;
+      if (tg.kind === "region") {
+        it.nodes = tg.nodes.map((name) => { const f = tg.g.nodes.find((x) => x.name === name)?.func; return f ? `${name} (${f.file}:${f.line})` : name; });
+        it.edges = tg.edges.map((x) => x.join(" → "));
+      }
+      if (el && ["item", "view"].includes(tg.kind)) {
+        // the panel or block the row stands in, and the line the row itself points at
+        const f = $(".ef", el), head = el.closest(".editor") ? $(".cmt", el.closest(".editor")) : el.closest(".fsec") ? $("h3", el.closest(".fsec")) : null;
+        const sec = [el.closest("#rp") && tg.kind === "view" ? $("#detailHead h2")?.innerText : view === "state" ? M.schemas[S.schema]?.name : "", head && flat(head).replace(/^# /, "")].filter(Boolean).join(" › ");
+        if (sec) it.section = sec;
+        if (f) { it.field = f.innerText.replace(/^"|"$/g, ""); if (tg.node) it.label = `${tg.node} · ${it.field}`; }
+        const sites = $("[data-sites]", el), code = $("[data-code]", el);
+        if (tg.line) it.at = tg.line;
+        else if (sites) { const l = JSON.parse(sites.dataset.sites), on = $("span", sites)?.textContent; it.at = (l.find((x) => String(x[1]) === on) || l[0]).join(":"); if (l.length > 1) it.sites = l.slice(0, 8).map((x) => x.join(":")); }
+        else if (code) it.at = `${code.dataset.code}:${code.dataset.line}`;
+        else it.at = el.innerText.match(/[\w./-]+\.\w+:\d+/)?.[0] || it.at;
+      }
+      it.code = !!el?.closest(".cd-rows, table.cd");  // its text is source code: goes out only when source reading is on
+      const text = tg.text || (el && ["item", "view"].includes(tg.kind) ? flat(el) : "");
+      if (tg.text) it.selected = true;
+      if (tg.text && el.matches(".cd-rows .r")) {  // several lines selected: first and last
+        const on = $$(".r", el.parentNode).filter((r) => tg.range.intersectsNode(r)).map((r) => +$(".n", r).textContent);
+        if (on.length > 1) { it.at = it.at.replace(/\d+$/, on[0]); it.end = on.at(-1); it.label = `${it.label.replace(/\d+$/, on[0])}–${it.end}`; }
+      }
+      if (text) it.text = text.slice(0, ASK_MAX);
+      if (text.length > ASK_MAX) it.cut = text.length;
+      return it;
+    }
+    // the text the user had selected when the right button went down: WebKit (and Chrome on a Mac) then selects the word under
+    // the pointer by itself. The menu puts the user's own selection back, and nothing else counts as selected
+    let RANGE = null, pressed = false;
+    const selRange = () => { const s = getSelection(); return s.rangeCount && !s.isCollapsed ? s.getRangeAt(0).cloneRange() : null; };
+    const setRange = (r) => { const s = getSelection(); s.removeAllRanges(); if (r) s.addRange(r); };
+    document.addEventListener("pointerdown", (e) => { if (e.button === 2 || (e.button === 0 && e.ctrlKey)) { RANGE = selRange(); pressed = true; } }, true);
+    // a ⌃-click's release counts as a click on the selection and clears it (WebKit), after the menu opened
+    document.addEventListener("mouseup", () => { const r = C.menu && RANGE; if (r) setTimeout(() => { if (C.menu && !selRange()) setRange(r); }); }, true);
+    function closeMenu() {
+      const m = $("#cmMenu"), mn = C.menu; C.menu = null;
+      if (m) { m.classList.remove("on"); m.inert = true; }
+      if (mn?.tg.kind === "region" && !mn.keep) clearRegion();
+    }
     // with the map's other floating layers (template.html closeFloats); a comment box with text stays until the view changes (its draft is saved either way)
     window.lgsFloats?.push((why) => { closeMenu(); closeAC(); if (C.comp && (why === "view" || !$("#cmText")?.value.trim())) closeComp(); });
     document.addEventListener("contextmenu", (e) => {
+      if (e.target.closest?.("#cmMenu")) { e.preventDefault(); return; }
+      if (!pressed) RANGE = selRange();  // the keyboard's menu key: no press before it
+      pressed = false;
       const tg = target(e); if (!tg) return;
-      e.preventDefault(); e.stopPropagation(); hideTip();  // this menu replaces right-click → chat (it has 채팅에 묻기)
-      C.menu = { tg, x: e.clientX, y: e.clientY };
-      const a = anchorFor(tg);
+      e.preventDefault(); e.stopPropagation(); hideTip();  // this menu replaces right-click → chat (it has AI에게 질문하기)
+      setRange(RANGE);
+      if (RANGE && tg.el && RANGE.intersectsNode(tg.el)) { tg.range = RANGE; tg.text = String(getSelection()).trim(); }
+      showMenu(tg, e.clientX, e.clientY);
+    }, true);
+    function showMenu(tg, x, y) {
+      closeMenu();
+      const a = anchorFor(tg), ask = canAsk(), region = tg.kind === "region";
+      C.menu = { tg, x, y, ask: ask && askItem(tg), back: document.activeElement };
       const nList = tg.node ? threads().filter((t) => onNode(t, tg.g, tg.node)) : [];
       const isNode = tg.kind === "node";
-      let m = $("#cmMenu"); if (!m) { document.body.insertAdjacentHTML("beforeend", `<div class="cmenu" id="cmMenu" role="menu"></div>`); m = $("#cmMenu"); }
+      let m = $("#cmMenu"); if (!m) { document.body.insertAdjacentHTML("beforeend", `<div class="cmenu" id="cmMenu" role="menu" tabindex="-1"></div>`); m = $("#cmMenu"); }
       const n = tg.node && tg.g.nodes.find((x) => x.name === tg.node);
-      m.innerHTML = `<div class="mh mono">${E(a.ref || a.view_name || "")}</div>
+      m.innerHTML = `<div class="mh mono">${E(region ? `영역 · 노드 ${tg.nodes.length} · 경로 ${tg.edges.length}` : a.ref || a.view_name || "")}</div>
         <button role="menuitem" class="hot" data-cm="m-comment">${I("cm")}의견 남기기<kbd>C</kbd></button>
+        ${ask ? `<button role="menuitem" data-cm="m-ask">${I("sparkc")}AI에게 질문하기<kbd>A</kbd></button>` : ""}
         ${nList.length ? `<button role="menuitem" data-cm="m-list">${I("eyec")}이 ${isNode ? "노드" : "항목"}의 의견 ${nList.length}개 보기</button>` : ""}
-        ${isNode && parent.lgsChat ? `<button role="menuitem" data-cm="m-ask">${I("cm")}이 노드로 채팅에 묻기</button>` : ""}
         ${n?.func ? `<div class="msep"></div><button role="menuitem" data-cm="m-code">${I("codec")}코드 보기</button>` : ""}
-        ${a.ref ? `<button role="menuitem" data-cm="m-link">${I("linkc")}링크 복사</button>` : ""}
-        <div class="msep"></div><div class="mhint">${I("eyec", "i sm")}영역 선택으로 의견<kbd>⇧ 드래그</kbd></div>`;
-      m.style.left = `${Math.min(e.clientX, innerWidth - 250)}px`; m.style.top = `${Math.min(e.clientY, innerHeight - m.offsetHeight - 8 || e.clientY)}px`;
-      m.classList.add("on");
-      requestAnimationFrame(() => { m.style.top = `${Math.min(e.clientY, innerHeight - m.offsetHeight - 8)}px`; });
-    }, true);
+        ${a.ref && !region ? `<button role="menuitem" data-cm="m-link">${I("linkc")}링크 복사</button>` : ""}
+        ${tg.text ? `<button role="menuitem" data-cm="m-copy">${I("copyc")}선택한 텍스트 복사</button>` : ""}
+        ${region ? "" : `<div class="msep"></div><div class="mhint">${I("eyec", "i sm")}영역 선택으로 ${ask ? "의견·질문" : "의견"}<kbd>⇧ 드래그</kbd></div>`}`;
+      // a row stays readable: the menu opens under it, or above it near the window's bottom edge
+      const r = tg.kind !== "node" && tg.el?.getBoundingClientRect(), row = r && r.height < 60 && y >= r.top && y <= r.bottom ? r : null;
+      const h = m.offsetHeight, top = row ? row.bottom + 4 : y;
+      m.style.left = `${Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8))}px`;
+      m.style.top = `${Math.max(8, top + h + 8 <= innerHeight ? top : row && row.top - h - 4 >= 8 ? row.top - h - 4 : innerHeight - h - 8)}px`;
+      m.inert = false; m.classList.add("on");
+      focusItem(m);
+    }
+    // focus inside the menu, without the text selection going away (WebKit clears it when focus moves)
+    function focusItem(b) { const r = selRange(); b?.focus({ preventScroll: true }); if (r && !selRange()) setRange(r); }
+    document.addEventListener("mousedown", (e) => { if (e.target.closest("#cmMenu")) e.preventDefault(); });  // a click in the menu keeps it too
     document.addEventListener("pointerdown", (e) => {
       if (!e.target.closest("#cmMenu")) closeMenu();
       if (!e.target.closest("#cmComp, #cmAC, #cmMenu") && C.comp && !$("#cmText")?.value.trim()) closeComp();
@@ -346,9 +420,10 @@
       const k = b.dataset.cm, t = C.panel?.mode === "thread" && threads().find((x) => x.id === C.panel.id);
       const mn = C.menu;
       ({
-        "m-comment": () => compose(mn.tg, { x: mn.x + 8, y: mn.y + 8 }),
+        "m-comment": () => { mn.keep = true; compose(mn.tg, { x: mn.x + 8, y: mn.y + 8 }); },
         "m-list": () => { closeMenu(); openList({ graph: mn.tg.g.id, node: mn.tg.node }); },
-        "m-ask": () => { closeMenu(); parent.lgsChat?.askAbout(mn.tg.node); },
+        "m-ask": () => { closeMenu(); parent.lgsChat?.attach(mn.ask); },
+        "m-copy": () => { closeMenu(); navigator.clipboard?.writeText(mn.tg.text); toast("복사했습니다"); },
         "m-code": () => { closeMenu(); const n = mn.tg.g.nodes.find((x) => x.name === mn.tg.node); parent.postMessage({ lgs: "code", file: n.func.file, line: n.func.line }, location.origin); },
         "m-link": () => { closeMenu(); const a = anchorFor(mn.tg); navigator.clipboard?.writeText(`lgs://open?repo=${C.st?.remote?.slug || ""}&sha=${a.sha}&ref=${encodeURIComponent(a.ref)}`); toast("링크를 복사했습니다"); },
         "cancel": closeComp,
@@ -389,7 +464,7 @@
       return { status: st.s, changed: st.what || null, node: st.n && st.g ? nodeFacts(st.g, st.n) : null };
     }
 
-    // ---- region: Shift+drag on the flow, then a comment on what the box covers (stored as svg coordinates)
+    // ---- region: Shift+drag on the flow, then a comment on what the box covers (stored as svg coordinates) or a question about it
     const svgPt = (svg, x, y) => { const p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(svg.getScreenCTM().inverse()); };
     const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     function clearRegion() { $$(".cregion").forEach((x) => x.remove()); }
@@ -401,7 +476,7 @@
       svg.appendChild(g2);
     }
     document.addEventListener("pointerdown", (e) => {
-      if (!e.shiftKey || e.button !== 0 || !conn()) return;
+      if (!e.shiftKey || e.button !== 0 || !(conn() || canAsk())) return;
       const box = e.target.closest(".fscroll"); if (!box) return;
       const F = box.id === "subScroll" ? FSUB : FLOW, svg = F.el?.querySelector("svg"); if (!svg) return;
       e.preventDefault(); e.stopPropagation();
@@ -419,7 +494,8 @@
           .map((el) => { const s2 = byId.get(el.dataset.s) || el.dataset.s, t2 = byId.get(el.dataset.t) || el.dataset.t; return `${s2}>${t2}`; }))].map((x) => x.split(">"));
         const rr = { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
         drawRegion(svg, rr, `영역 · 노드 ${nodes.length} · 경로 ${edges.length}`);
-        compose({ kind: "region", g, nodes, edges, rect: rr, F }, { x: ev.clientX + 12, y: ev.clientY - 40 });
+        const tg = { kind: "region", g, nodes, edges, rect: rr, F };
+        if (canAsk()) showMenu(tg, ev.clientX + 12, ev.clientY - 40); else compose(tg, { x: ev.clientX + 12, y: ev.clientY - 40 });
       };
       addEventListener("pointermove", mv, true); addEventListener("pointerup", up, true);
     }, true);
@@ -469,19 +545,30 @@
       svg.querySelector(".cregion")?.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
     }
 
-    // ---- C: comment on the selected node
+    // ---- C: comment on the selected node, A: ask the AI about it; inside the menu ↑ ↓ Enter, C and A act on what was clicked
     document.addEventListener("keydown", (e) => {
+      const menu = $("#cmMenu.on");
+      if (menu && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const bs = $$("button", menu), i = bs.indexOf(document.activeElement);
+        const to = { ArrowDown: i + 1, ArrowUp: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[e.key];
+        if (to !== undefined) { e.preventDefault(); e.stopImmediatePropagation(); focusItem(bs.at(to % bs.length)); return; }
+        if (e.key === "Tab") { e.preventDefault(); closeMenu(); return; }
+        const hot = { KeyC: "m-comment", KeyA: "m-ask" }[e.code];
+        if (hot) { e.preventDefault(); e.stopImmediatePropagation(); $(`[data-cm="${hot}"]`, menu)?.click(); return; }
+      }
       if (e.key === "Escape" && C.comp) { e.stopImmediatePropagation(); closeComp(); return; }
-      if (e.key === "Escape" && $("#cmMenu.on")) { e.stopImmediatePropagation(); closeMenu(); return; }
+      if (e.key === "Escape" && menu) { e.stopImmediatePropagation(); const { back } = C.menu; closeMenu(); if (back?.isConnected && back !== document.body) focusItem(back); return; }
       if (e.key === "Escape" && C.panel && S.tab === "map" && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || "")) { e.stopImmediatePropagation(); closePanel(); return; }
       if ((e.metaKey || e.ctrlKey) && e.code === "Digit7" && !e.altKey && !e.shiftKey) { e.preventDefault(); go({ tab: "versions" }); return; }
-      if (e.code !== "KeyC" || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
+      const ask = e.code === "KeyA" && canAsk();
+      if ((e.code !== "KeyC" && !ask) || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
       if (S.tab !== "map") return;
       const gid = S.sub && S.subNode ? S.sub : S.graph, name = S.sub && S.subNode ? S.subNode : S.node || AI.hover;
-      if (!name) { toast("의견을 남길 노드를 먼저 선택하세요 (우클릭도 됩니다)"); return; }
+      if (!name) { toast(`${ask ? "질문할" : "의견을 남길"} 노드를 먼저 선택하세요 (우클릭도 됩니다)`); return; }
       const el = (gid === S.sub ? FSUB : FLOW).el?.querySelector(`.node[data-nid="${mid(name)}"]`);
       const r = el?.getBoundingClientRect();
       e.preventDefault();
+      if (ask) { parent.lgsChat.attach(askItem({ kind: "node", g: G[gid], node: name })); return; }
       compose({ kind: "node", g: G[gid], node: name }, r ? { x: r.right + 10, y: r.top } : null);
     }, true);
 

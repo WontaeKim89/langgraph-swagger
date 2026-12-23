@@ -19,8 +19,10 @@ import argparse
 import json
 import logging
 import os
+import re
 import sys
 import time
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 COMMANDS = {
     "build", "show", "find", "serve", "inbox", "install-claude", "watch", "inspect", "osv-import"
@@ -66,9 +68,84 @@ _BOOT = (
 PKG_PARENT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+PATH_FLAGS = ("--root", "--dir", "--out", "--json", "--mermaid-js")  # build arguments that name a file or folder
+
+
+def load_spec(state_dir: str | os.PathLike) -> dict:
+    """``build.json`` (how the map in ``state_dir`` was built), for the folder it is in *now*; {} without one.
+
+    It records absolute paths. When the project was moved, renamed or copied since, they point at the old
+    folder: gone, or worse, still there and somebody else's work. So every recorded path under the old project
+    becomes the same path here; one outside it stays while it exists, else it is left out."""
+    here = Path(os.path.abspath(state_dir))
+    try:
+        spec = json.loads((here / "build.json").read_text("utf-8"))
+        argv = [str(a) for a in spec.get("argv") or []]
+    except (OSError, ValueError, AttributeError):
+        return {}
+    args: list[tuple[str, str]] = []  # (flag or "", value)
+    it = iter(argv)
+    for a in it:
+        flag, eq, v = a.partition("=")
+        args.append((flag, v if eq else next(it, "")) if flag in PATH_FLAGS else ("", a))
+    rec = {f: v for f, v in args if f}
+    root = rec.get("--root") or (os.path.dirname(rec["--dir"]) if rec.get("--dir") else "")
+    if not root:
+        return spec
+    # the other system's paths too: a folder carried over from Windows
+    kind = PureWindowsPath if re.match(r"[A-Za-z]:[\\/]|\\\\", root) else PurePosixPath
+    old_root = kind(root)
+    old_dir = kind(rec.get("--dir") or old_root / STATE_DIR)
+    try:
+        if os.path.samefile(str(old_dir), here):
+            return spec
+    except OSError:
+        pass  # the old folder is gone
+    old = old_root  # the project's old top folder: holds both the code and the map
+    while old not in old_dir.parents and old.parent != old:
+        old = old.parent
+    inner = old_dir.relative_to(old).parts if old in old_dir.parents else ()
+    if old == old.parent or here.parts[-len(inner):] != inner:  # the map folder alone was moved or renamed
+        old, inner = old_dir.parent, (here.name,)
+    new = here.parents[len(inner) - 1]
+
+    def moved(p: str) -> str:
+        try:
+            return str(new.joinpath(*kind(p).relative_to(old).parts))
+        except ValueError:
+            return p  # outside the project
+
+    out: list[str] = []
+    for flag, v in args:
+        p = moved(v) if flag else v
+        if flag == "--dir":
+            p = str(here)
+        elif flag == "--root" and not os.path.isdir(p):
+            p = str(new)
+        elif flag == "--mermaid-js" and not os.path.exists(p):
+            continue
+        elif flag in ("--out", "--json") and p == v and not os.path.isdir(os.path.dirname(p)):
+            continue
+        out += [flag, p] if flag else [p]
+    if "--dir" not in rec:
+        out += ["--dir", str(here)]
+    spec = {**spec, "argv": out}
+    for k in ("python", "pkg"):  # without them: found again, and this app's own code
+        if isinstance(spec.get(k), str):
+            spec[k] = moved(spec[k])
+            if not os.path.exists(spec[k]):
+                del spec[k]
+    return spec
+
+
 def build_command(spec: dict) -> list[str]:
     """Command that rebuilds the map described by a build.json ``spec``."""
-    python = spec["python"] if isinstance(spec["python"], list) else [spec["python"]]
+    python = spec.get("python")
+    if not python:  # the recorded one is gone
+        from langgraph_swagger.lgs import project_python
+
+        python = project_python(Path(spec["argv"][spec["argv"].index("--root") + 1]), None)
+    python = python if isinstance(python, list) else [python]
     return [*python, "-c", _BOOT, spec.get("pkg", PKG_PARENT), "build", *spec["argv"]]
 
 
@@ -472,9 +549,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
     rebuild = None
     build_file = os.path.join(state_dir, "build.json")
     if os.path.exists(build_file):
-        with open(build_file, encoding="utf-8") as fh:
-            spec = json.load(fh)
-        rebuild = build_command(spec)
+        rebuild = build_command(load_spec(state_dir))
     if args.host not in ("127.0.0.1", "localhost", "::1"):
         print("refusing to bind outside localhost; the bridge writes files", file=sys.stderr)
         return 2

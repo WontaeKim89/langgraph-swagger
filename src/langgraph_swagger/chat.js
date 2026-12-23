@@ -8,7 +8,7 @@
     path: null, st: null, conv: null, ver: -1, polling: false,
     snap: null, pinned: null, off: false, removed: new Set(),
     applied: {}, aiMsg: null, pop: null, ac: null, openSteps: new Set(), hint: null, lastSel: null,
-    sending: false, pick: null, switching: false,
+    sending: false, pick: null, switching: false, att: [],
   };
   const frame = () => $("#map");
   const map = () => { try { return frame()?.contentWindow?.lgsMap || null; } catch { return null; } };
@@ -39,6 +39,7 @@
       <div class="cnotes" id="cnotes"></div>
       <div class="ctx" id="ctx"></div>
       <div class="cbody" id="cbody" aria-live="polite"></div>
+      <div class="catt" id="catt" role="group" aria-label="첨부한 항목" hidden></div>
       <div class="ccomp" id="ccomp">
         <div class="cin" id="cin"><span class="mini-l">${ic("spark", "spark")}</span><textarea id="cq" rows="1" placeholder="이 화면에 대해 물어보세요" aria-label="질문"></textarea>
           <button class="csend" id="csend" aria-label="보내기">${ic("up")}</button>
@@ -46,7 +47,7 @@
         <div class="cmeta" id="cmeta"></div>
       </div>
     </section>`);
-  const el = { pill: $("#cpill"), hint: $("#chint"), chat: $("#chat"), head: $("#ch-h"), notes: $("#cnotes"), ctx: $("#ctx"), body: $("#cbody"), comp: $("#ccomp"), cin: $("#cin"), q: $("#cq"), send: $("#csend"), meta: $("#cmeta") };
+  const el = { pill: $("#cpill"), hint: $("#chint"), chat: $("#chat"), head: $("#ch-h"), notes: $("#cnotes"), ctx: $("#ctx"), body: $("#cbody"), att: $("#catt"), comp: $("#ccomp"), cin: $("#cin"), q: $("#cq"), send: $("#csend"), meta: $("#cmeta") };
 
   // ---------------------------------------------------------------- server state
   const repo = () => (typeof S !== "undefined" && S && S.current ? S.current : null);
@@ -199,6 +200,16 @@
       <button class="icon-btn" data-c="ctx-off" title="맥락 없이 묻기" aria-label="맥락 없이 묻기">${ic("x")}</button></div>
       <div class="chips">${chips.join("")}</div>${C.thread ? `<div class="cthr-act"><button class="act go" data-c="issue-draft">${ic("send")}GitHub 이슈 초안 만들기</button></div>` : ""}`);
   }
+  // what the user attached with right-click › AI에게 질문하기 (collab.js askItem): goes with the next question, then the chips clear
+  function renderAtt() {
+    el.att.hidden = !C.att.length;
+    morph(el.att, C.att.map((a, i) => {
+      const held = a.code && C.st?.settings?.source === false;  // chat.py leaves source text out too
+      const tip = [a.screen, a.graph, a.section, a.label, a.at && `${a.at}${a.end ? `–${a.end}` : ""}`, a.version && `과거 버전 ${a.version}`].filter(Boolean).join(" › ");
+      return `<button class="cchip hot" data-att-rm="${i}" title="${esc(tip)}${a.text && !held ? `\n\n${esc(a.text.slice(0, 600))}` : ""}\n\n눌러서 빼기" aria-label="첨부 빼기: ${esc(a.label)}">${ic("spark")}<b>${esc(a.label)}</b>${a.selected && !held && !a.label.endsWith(a.text.replace(/^"|"$/g, "")) ? `<q>${esc(a.text.replace(/\s+/g, " ").slice(0, 80))}</q>` : ""}${a.cut && !held ? `<em>일부만 첨부 (${a.text.length.toLocaleString()} / ${a.cut.toLocaleString()}자)</em>` : ""}${held ? `<em>위치만 첨부 · 소스 읽기 꺼짐</em>` : ""}${ic("x")}</button>`;
+    }).join(""));
+    if (C.mode === "mini") place();
+  }
   // follow the screen while the chat is open (and hint at a selection while it is closed)
   setInterval(() => {
     place();
@@ -214,6 +225,7 @@
     }
     const p = repo();
     if (p && p.path !== C.path) {  // another project: its own conversations, settings, layout
+      if (C.path) C.att = [];
       C.path = p.path; C.st = null; C.conv = null; C.thread = null; C.ver = -1; C.pinned = null; C.removed.clear(); C.applied = {}; C.aiMsg = null; C.fresh = false;
       if (C.open) load(true); else load();
     }
@@ -252,6 +264,7 @@
   const srcOn = () => !!C.st?.settings?.source;
   const busy = () => !!C.st?.busy;
   function render() {
+    renderAtt();
     if (!C.open || !C.st) { el.pill.classList.toggle("busy", busy()); if (C.open) renderHead(); return; }
     renderHead(); renderNotes(); renderCtx(); renderBody(); renderComp();
   }
@@ -377,7 +390,7 @@
     const list = sel ? SUGS.node(sel) : (SUGS[s?.view === "Components" && s.component === "Tool" ? "Tools" : s?.view] || SUGS.other)(s);
     return `<div class="cempty"><div class="hi"><span class="av">${ic("spark")}</span><div><b>지금 화면에 대해 물어보세요</b><span>${esc(whereText(s))} 를 보고 있습니다</span></div></div>
       <div class="sugs">${list.map(([h, t, i]) => `<button class="sug" data-ask="${esc(t)}">${ic(i)}<span>${h}</span>${ic("right")}</button>`).join("")}</div>
-      <div class="tips"><span><kbd>@</kbd> 노드·tool·state 이름 넣기</span><span>${ic("pointer")}지도의 노드를 입력창으로 끌어 놓기</span><span>노드 우클릭 → 바로 묻기</span></div></div>`;
+      <div class="tips"><span><kbd>@</kbd> 노드·tool·state 이름 넣기</span><span>${ic("pointer")}지도의 노드를 입력창으로 끌어 놓기</span><span>우클릭 → AI에게 질문하기</span></div></div>`;
   }
   function renderBody() {
     if (!C.open || !C.st) return;
@@ -394,7 +407,7 @@
     if (C.adding || C.confirmQ != null) el.body.scrollTop = 0;
     else if (stick || busy()) el.body.scrollTop = el.body.scrollHeight;
   }
-  const userHTML = (m) => `<div class="mu"><div class="bub">${esc(m.text)}</div>${m.shown?.where ? `<span class="seen">${ic("eye")}${esc(m.shown.where)}</span>` : ""}</div>`;
+  const userHTML = (m) => `<div class="mu"><div class="bub">${esc(m.text)}</div>${(m.attached || []).map((a) => `<span class="seen" title="${esc(a.label)}">${ic("spark")}${esc(a.label)}</span>`).join("")}${m.shown?.where ? `<span class="seen">${ic("eye")}${esc(m.shown.where)}</span>` : ""}</div>`;
   const argText = (inp) => Object.values(inp || {}).map((v) => (Array.isArray(v) ? v.join(", ") : v)).filter((v) => v !== "" && v != null).join(" · ");
   const stepHTML = (s) => `<div class="step ${s.status}"><i></i><b>${esc(s.name)}</b><span class="a">${esc(argText(s.input))}</span></div>`;
   function answerHTML(m, key, i) {
@@ -496,7 +509,7 @@
     const g = gate(), b = busy();
     el.comp.hidden = !!g;  // first run: the card above is the only thing to do
     el.q.disabled = !!g;
-    el.q.placeholder = g ? "위에서 먼저 설정을 마치세요" : C.mode === "mini" ? "화면에 대해 묻기…  (@ 로 이름 넣기)" : "이 화면에 대해 물어보세요";
+    el.q.placeholder = g ? "위에서 먼저 설정을 마치세요" : C.att.length ? "첨부한 항목에 대해 물어보세요" : C.mode === "mini" ? "화면에 대해 묻기…  (@ 로 이름 넣기)" : "이 화면에 대해 물어보세요";
     el.send.classList.toggle("stop", b);
     el.send.innerHTML = ic(b ? "stop" : "up");
     el.send.setAttribute("aria-label", b ? "멈추기 (Esc)" : "보내기 (Enter)");
@@ -568,7 +581,7 @@
       <div class="afacts">
         <div><span class="k">계정</span><span class="v"><b>${esc(a.account || "")}</b> <span class="plan">${esc(planName(a.plan))}</span></span></div>
         <div><span class="k">사용량</span><span class="v">${personal ? `개인 구독의 <b>사용 한도</b>에서 차감됩니다. Claude 웹·터미널 Claude Code 와 같은 한도입니다.${usage(a) ? `<br>${usage(a)}` : ""}` : `조직 계약에 따라 청구됩니다. 사용량 기준 Enterprise 는 API 요금으로 회사에 청구됩니다.`}</span></div>
-        <div><span class="k">보내는 것</span><span class="v">질문, 지금 화면 정보(노드·필터)${srcOn() ? ", 필요한 소스 줄(.env·키 파일 제외)" : ""}이 이 계정으로 Anthropic 에 전송됩니다.</span></div>
+        <div><span class="k">보내는 것</span><span class="v">질문, 지금 화면 정보(노드·필터)${C.att.length ? ", 첨부한 항목" : ""}${srcOn() ? ", 필요한 소스 줄(.env·키 파일 제외)" : ""}이 이 계정으로 Anthropic 에 전송됩니다.</span></div>
       </div>
       ${C.confirmQ ? `<div class="aq">${ic("chat")}<span>${esc(C.confirmQ)}</span></div>` : ""}
       <div class="abtns"><button class="btn primary lg" data-c="acct-ok">${esc(a.label)} 계정으로 보내기</button>${ACCTS().filter((x) => x.id !== a.id).map((x) => `<button class="btn lg" data-acct="${esc(x.id)}">${dot(x)}${esc(x.label)} 계정으로 바꾸기</button>`).join("")}</div>
@@ -628,7 +641,7 @@
   function grow() { el.q.style.height = "30px"; el.q.style.height = `${Math.min(132, el.q.scrollHeight)}px`; }
 
   // ---------------------------------------------------------------- actions
-  async function send(text) {
+  async function send(text, attached = C.att) {
     text = (text ?? el.q.value).trim();
     if (!text || busy() || gate() || C.sending) return;
     const ca = curAcct();
@@ -639,12 +652,13 @@
     const ctx = context();
     const shown = { where: C.off ? "맥락 없음" : whereText(C.pinned || C.snap) };
     el.q.value = ""; closeAC(); renderComp();
-    const j = await post("/api/chat/send", { path: p.path, conv: C.conv || "", text, screen: ctx, shown });
+    const j = await post("/api/chat/send", { path: p.path, conv: C.conv || "", text, screen: ctx, shown, attached });
     C.sending = false;
     if (j.error) {
       if (j.need) { await load(); return; }
       toast(j.error, "alert"); el.q.value = text; renderComp(); return;
     }
+    C.att = C.att.filter((a) => !attached.includes(a));
     C.conv = j.conv; C.fresh = false;
     await load();
     poll();
@@ -689,7 +703,7 @@
   function retry(i) {
     const conv = curConv(); if (!conv) return;
     const u = [...conv.messages.slice(0, i)].reverse().find((m) => m.role === "user");
-    if (u) send(u.text);
+    if (u) send(u.text, u.attached || []);
   }
   function insertName(name) {
     const t = el.q, v = t.value, at = t.selectionStart ?? v.length;
@@ -746,6 +760,7 @@
       return setSettings({ model: d.model });
     }
     if (d.mode) return setMode(d.mode);
+    if (d.attRm) { C.att.splice(+d.attRm, 1); render(); return el.q.focus(); }
     if (d.rm) { C.removed.add(d.rm); return renderCtx(); }
     if (d.ask !== undefined) return send(d.ask);
     if (d.steps) { C.openSteps.has(d.steps) ? C.openSteps.delete(d.steps) : C.openSteps.add(d.steps); return renderBody(); }
@@ -844,6 +859,13 @@
     nextAccount: () => nextAcct(),
     busy: () => busy() || !!C.sending,  // an answer is streaming: the app does not swap the map under it
     esc: () => (C.open || map()?.hasAI() ? esc_() : false),
+    attach(it) {  // right-click › AI에게 질문하기: nothing is sent, the conversation goes on
+      if (!C.open) toggle(true);
+      if (C.att.some((a) => JSON.stringify(a) === JSON.stringify(it))) toast("이미 첨부한 항목입니다");
+      else if (C.att.length >= 10) toast("한 번에 10개까지 첨부합니다", "alert");
+      else C.att.push(it);
+      render(); el.q.focus();
+    },
     askAbout(name) { if (!C.open) toggle(true); C.pinned = null; C.removed.clear(); C.off = false; insertName(name); },
     dragOver(x, y) {
       const r = el.cin.getBoundingClientRect();
