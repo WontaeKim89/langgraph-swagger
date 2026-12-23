@@ -437,7 +437,17 @@ Limits: no re-running with changed values; no line-by-line inside a node; values
 
 **What is run.** The routes the map found (see [API request](#api-request)) and the graph itself (**그래프 직접 실행**). A route runs through your real FastAPI app, lifespan included, without a server: middleware, dependencies and token checks all apply. The graph entry skips the API, so what the API fills in (a signed-in user, for example) is missing. **요청 값** is the form made from the request, with the same [tags](#value-tags): defaults filled in, the values you used last kept on this machine. Values the API never reads are folded under **API 가 읽지 않는 값**. Type tokens and headers there or name an environment variable that holds them; typed ones are never stored. WebSocket and file-upload routes are not supported.
 
-**연결 (connections).** The addresses found in the project's `.env` and environment, by variable name, with whether this machine reaches them and why not. Values are never shown. Each address needs your approval once. Its **확인 후 / 실제 호출** choice decides whether write calls to it are asked for.
+**환경변수 (environment variables, since v1.48.0).** The variables your code reads, with the [tags](#value-tags) of the map. Required ones come first, grouped as LLM, DB, outside API, tracing and other; the ones that can be left out are folded. The button shows how many required values are filled (**환경변수 5/6**). A variable whose name the code makes up while running cannot be filled ahead; it is listed apart with its code line.
+
+![The 환경변수 tab: files found in other folders of the same repo](assets/app-run-env.png)
+
+- *Link a `.env`.* The app looks in the folders it already knows with the same git remote and in their worktrees, not over your disk, and lists each `.env` or `.env.*` with its branch, age and how many of the needed names it has. Examples, templates and backups are left out. **다른 파일** opens the system's file window for a file elsewhere. Only the path is remembered. The file is read again at every check and run, and is never copied or changed. Links, devices, files over 1 MB and files that are not text are refused. If the file is gone, the panel says so and offers the list again.
+- *Type a value.* Enter or leaving the box saves it; from then on you can change or delete it, not see it. **여러 줄 붙여넣기** takes `KEY=VALUE` lines, keeps the names this project uses and names the ones it skipped.
+- *Which value wins.* Typed, then the linked file, then the project's own `.env`, then this machine's environment. Each row shows the source. An empty value replaces nothing. A file does not replace `PATH`, `HOME`, `PYTHON*` and the like.
+- *Keeping typed values.* They are held in memory and are gone when the app closes. The checkbox at the bottom keeps them in the macOS Keychain, or on Windows and Linux in a file only your account can read, which is **not encrypted**. Unchecking deletes them; taking the project off the list, or switching the feature off, asks whether to delete them.
+- Starting with a required value empty gives a warning first; you can start anyway.
+
+**연결 (connections).** The addresses found in these values, by variable name, with whether this machine reaches them and why not. Values are never shown. Each address needs your approval once; another value with another address needs it again. Its **확인 후 / 실제 호출** choice decides whether write calls to it are asked for.
 
 What the app stops, and what it cannot:
 
@@ -459,7 +469,7 @@ This guards against an accident, not against code that tries to get around it. U
 
 **`interrupt()`.** The question and its choices show in the panel; the answer continues the run from there. If the graph has no checkpointer, the app lends it one for this run and says so, because your service could not continue there. After an answer the graph continues directly, not through the API code.
 
-**Records.** Runs stay in the app's folder on this machine for the Trace replay retention (30 days by default) and can be deleted one by one. Values that look like secrets, everything secret in the environment and the tokens you typed are masked before a record is written. Runs are not in the map, the copy functions, comments, issue drafts or the AI chat.
+**Records.** Runs stay in the app's folder on this machine for the Trace replay retention (30 days by default) and can be deleted one by one. Every value from a `.env` or typed under 환경변수, values that look like secrets, everything secret in the environment and the tokens you typed are masked before a record is written; [how](#values-a-run-uses). Runs are not in the map, the copy functions, comments, issue drafts or the AI chat.
 
 **Who can start one.** Only the app's own run screen: the requests need a key that page alone gets, and other origins and hosts are refused. An exported HTML, an old version's map and the MCP server have no way to start a run.
 
@@ -1029,7 +1039,7 @@ Measured on fixtures with planted answers and traps (rules and traps written sep
 - Building and showing a map calls no LLM and no data leaves your machine. The page makes no network request: Mermaid and the fonts (Pretendard, JetBrains Mono) ship in the package (`vendor/`, licences included) and load from next to the page.
 - The app's optional chat sends your question, a JSON summary of what is on screen and the map facts its tools return to the provider you picked, through your own Claude Code or Codex CLI login. Source lines go only when **소스 읽기 허용** is on for that repo (at most 200 lines per call, inside the repo, secret files refused and secret-looking values masked). To suggest a default, the app asks the GitHub API whether the repo's `origin` is public.
 - Map comments go only to the repo's own GitHub (Discussions or Issues) with your token, which stays in the macOS Keychain. Comments are cached on this Mac (`collab/` in the app folder) and dropped when you lose access to the repo. A map file opened outside the app never contains comments. A region image goes only to the same repo's `lgs-assets` branch, never to a gist or an outside image host. In a public repo the composer says so and asks once before the first comment. The AI chat never gets the token or any GitHub write tool: issues, replies and resolving happen only on your button press.
-- **실행** (run) is the one feature that runs your agent, with the project's `.env` and real services. It is off until you switch it on for a project; [what it stops and what it cannot](#run-a-question-app-only-off-by-default).
+- **실행** (run) is the one feature that runs your agent, with the project's `.env` or the one you link, the values you type, and real services. It is off until you switch it on for a project; [what it stops and what it cannot](#run-a-question-app-only-off-by-default).
 - `build` imports your project, so module-level code runs once, as it would in a test. It does not call your graph, outbound network is blocked while it runs, and missing SDK keys are filled with fake placeholders in that process only.
 - `serve` binds to `127.0.0.1` only, refuses to bind elsewhere, and rejects posts from other origins. `lgs app` does the same and also rejects requests whose `Host` is not its own address, or that a browser marks as coming from another site. Its code view serves only files inside the opened project.
 - Trace replay reads a trace you import (a file, or your own Langfuse via its public API with keys from the macOS Keychain). Traces stay in the app folder, are never written into a map, and reach the AI chat only when you turn that on for a trace.
@@ -1044,6 +1054,15 @@ Since v1.14.2 everything the map shows or hands to an AI goes through one filter
 - **Values masked** in files that are shown, in `model.json` / the HTML, in `show` / Copy for Claude and in every chat tool answer: well-known key formats (`sk-…`, `ghp_…`, `AKIA…`, `xox…-`, `AIza…`, `hf_…`, JWTs, private key blocks), passwords in URLs (`postgres://app:«redacted»@db`), `AccountKey=` / `SharedAccessKey=` / `sig=` in connection strings, `password = "…"` / `API_KEY=…` / `token: …` style assignments, and the values under `data:` / `stringData:` in `kind: Secret` manifests. Names, keys and line numbers stay, so the code still reads.
 
 It is a heuristic on purpose: a false positive only hides a value from view.
+
+### Values a run uses
+
+Since v1.48.0, for the values of a linked `.env`, the project's own `.env` and those typed under **환경변수**:
+
+- The page gets names, filled or not, and the source, never a value. A typed value goes once from the page to the app on this machine, and from there to the run over a pipe: it is in no command line, log, temporary file, map, Copy for Claude, MCP answer, comment or issue draft.
+- In what a run shows and records, values are masked whatever their name: as they are, URL-encoded, in base64 and as passwords inside addresses. Short and common ones (`1`, `true`, `30`, `info`, fewer than 4 characters, plain words up to 7 letters) are masked only beside their variable's name, because masking them everywhere would blank out ordinary text. Server names and ports stay readable: you approve them.
+- The chat's AI is given no tool that opens a `.env`: Codex and Claude Code start with the app's own map tools only, and those refuse secret files.
+- **Not covered:** your agent's code gets the values as they are. The app cannot control what that code sends, prints to a file or stores, and text it changes itself (split, reversed, encrypted) is not recognised. Drawing a map reads the project's own `.env` as before, and shows the model name an LLM client was given.
 
 ## Troubleshooting
 

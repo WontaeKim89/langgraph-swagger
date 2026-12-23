@@ -17,8 +17,8 @@ Three things stop and ask before they happen (``Guard``):
 Not covered, and the UI says so: writes that are not HTTP (databases, queues, mail, files) and native code this
 list does not know. While a person is being asked the clock that timeouts use stands still.
 
-Secrets (values of secret-looking environment variables, typed tokens and headers, passwords inside URLs) are
-masked here, before anything leaves this process.
+Secrets (every value of a ``.env`` or typed on the run screen, values of secret-looking environment variables, typed
+tokens and headers, passwords inside URLs) are masked here, before anything leaves this process: see ``add_value``.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ import time
 import traceback
 import uuid
 from typing import Any
-from urllib.parse import parse_qsl, quote, urlsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlsplit
 
 from langgraph_swagger import importguard, redact
 
@@ -139,17 +139,121 @@ def _windows_job() -> None:
 
 
 # ---------------------------------------------------------------------- secrets
-SECRETS: list[str] = []
+SECRETS: list[str] = []  # masked wherever they appear, also inside a longer word
+VALUES: list[str] = []  # the same for values whose name does not say "secret"; names the app itself needs are left alone
+WORDS: set[str] = set()  # masked only as a whole word
+NAMED: dict[str, set[str]] = {}  # VARIABLE -> values too common to look for alone: masked beside their own name only
+_FIND: list[re.Pattern | None] = [None, None]  # WORDS and NAMED, compiled when they are first needed
+
+
+class Shown(str):
+    """A text the app cannot work without (a node's name, the address to approve, a code line's place): only what is
+    certainly a secret is masked in it."""
+
+
+# fixed words of the messages to the app, never a value
+KEYS = frozenset("""ev t o id node kind type name metadata input output model parentObservationId startTime endTime level statusMessage trouble
+    finish usageDetails http_status stage entry question keep values env key scheme rows reach ok ms why detail proxy asks at by code
+    timeout types bases message root_message raw status url host fields msg llm_output module blocked max what attempt method lib body
+    value langgraph_node langgraph_step langgraph_checkpoint_ns langgraph_triggers langgraph_path http.url http.method content role""".split())  # noqa: SIM905
+
+
+def _forms(v: str) -> set[str]:
+    """``v`` as it may be written elsewhere: in a URL, in JSON, as a Python repr, in base64 (also in the middle of one)."""
+    raw = v.encode("utf-8", "surrogatepass")
+    out = {v, quote(v, safe="", errors="replace"), quote(v, errors="replace"), quote_plus(v, errors="replace"), repr(v)[1:-1], json.dumps(v)[1:-1], json.dumps(v, ensure_ascii=False)[1:-1]}
+    out |= {re.sub(r"%[0-9A-F]{2}", lambda m: m[0].lower(), x) for x in out if "%" in x}
+    b64 = {base64.b64encode(raw).decode().rstrip("=")}
+    for off in (0, 1, 2):  # "user:<v>" and the like: the part of the code that only depends on v
+        whole = base64.b64encode(b"\0" * off + raw).decode().rstrip("=")
+        b64.add(whole[(off * 8 + 5) // 6 : (off + len(raw)) * 8 // 6])
+    return out | {y for x in b64 if len(x) >= 8 for y in (x, x.replace("+", "-").replace("/", "_"))}
+
+
+def _add(to: list[str], found: set[str]) -> None:
+    to[:] = sorted({*to, *found}, key=len, reverse=True)
+
+
+def _common(v: str) -> bool:
+    return len(v) < 4 or v.lower() in ("true", "false", "none", "null") or v.isdigit() and len(v) < 6
 
 
 def add_secret(v: Any) -> None:
     v = str(v or "")
-    if len(v) < 4 or v.lower() in ("true", "false", "none", "null") or v.isdigit() and len(v) < 6:
+    if _common(v):
         return
     if os.path.isabs(v) and os.path.exists(v):  # the path of a key file, not the key
         return
-    found = {v, quote(v, safe=""), repr(v)[1:-1], json.dumps(v)[1:-1], base64.b64encode(v.encode()).decode().rstrip("=")}
-    SECRETS[:] = sorted({*SECRETS, *found}, key=len, reverse=True)
+    _add(SECRETS, _forms(v))
+
+
+def add_value(name: str, v: str, depth: int = 0) -> None:
+    """Register one value in use, whatever its name says.
+
+    A secret-looking name: masked everywhere. Any other name: 16 characters or more, or 8 with a digit or a sign in
+    them, everywhere; 4 or more as a whole word when it is no plain word, plain words from 8 letters. What is left (1,
+    true, 30, info) would blank out ordinary text, so it is masked beside its own name only (``TIMEOUT=30``).
+
+    An address is taken apart: server name and port stay readable, or nobody could approve them. Its user, password,
+    path and query are values like any other."""
+    v = v.strip()
+    if not v:
+        return
+    _FIND[:] = [None, None]
+    at = parse_address(v) if "://" in v else None
+    plain_host = re.search(r"(HOST|SERVER|ADDR|ADDRESS|ENDPOINT)(NAME)?$", name, re.I) and re.fullmatch(r"[A-Za-z0-9]([\w\-]*\.)*[\w\-]+(:\d+)?", v)
+    if plain_host and (":" in v or "." in v or v == "localhost"):
+        return
+    if at:
+        with contextlib.suppress(ValueError):
+            u = urlsplit(v)
+            for x in {u.password, unquote(u.password or "")}:
+                add_secret(x)
+            if u.username:
+                add_value("user", u.username, 1)
+                pair = f"{unquote(u.username)}:{unquote(u.password or '')}"
+                _add(SECRETS, {base64.b64encode(pair.encode()).decode().rstrip("=")})
+            for k, x in parse_qsl(u.query):
+                add_value(k, x, 1)
+            if len(u.path) > 8 and re.search(r"\d", u.path):
+                _add(VALUES, {u.path, quote(u.path, safe="")})
+            for x in u.path.split("/"):
+                if not re.fullmatch(r"v\d+\w{0,6}", x):  # /v1, /v1beta
+                    add_value("path", x, 1)
+            if u.username or u.password or u.query or u.fragment:
+                add_value("fragment", u.fragment, 1)
+                _add(SECRETS, _forms(v))
+            return
+    if depth < 3 and v[:1] in "{[":  # a key file pasted as JSON: its parts too
+        with contextlib.suppress(ValueError, RecursionError):
+            todo = [(name, json.loads(v))]
+            while todo and len(todo) < 500:
+                k, x = todo.pop()
+                if isinstance(x, dict):
+                    todo += x.items()
+                elif isinstance(x, list):
+                    todo += [(k, y) for y in x]
+                elif isinstance(x, str):
+                    add_value(str(k), x, depth + 1)
+    if depth < 3 and "\n" in v:
+        for x in v.splitlines():
+            if len(x.strip()) >= 16:
+                add_value(name, x, 3)
+    if depth < 3 and (parts := re.findall(r"(?:^|;)\s*([\w ]+?)\s*=\s*([^;]+)", v)) and ";" in v:  # a connection string
+        for k, x in parts:
+            if redact._secret_key(k.replace(" ", "_")) or re.search(r"key|password|pwd|uid|user", k, re.I):
+                add_secret(x)
+    if _common(v):
+        NAMED.setdefault(name.upper(), set()).add(v)
+    elif SECRETY.search(name) or redact._secret_key(name.replace("-", "_")):
+        _add(SECRETS, _forms(v))
+    elif len(v) >= 16 or len(v) >= 8 and not v.isalpha():
+        _add(VALUES, _forms(v))
+    elif len(v) >= 8 or not v.isalpha():
+        WORDS.add(v)
+        _add(VALUES, _forms(v) - {x for x in _forms(v) if len(x) < 8 or x == v})
+    else:
+        NAMED.setdefault(name.upper(), set()).add(v)
 
 
 def env_secrets() -> None:
@@ -165,20 +269,39 @@ def env_secrets() -> None:
                         add_secret(x)
 
 
+def _find() -> None:
+    word = "|".join(re.escape(x) for x in sorted(WORDS, key=len, reverse=True))
+    _FIND[0] = re.compile(rf"(?<![A-Za-z0-9_])(?:{word})(?![A-Za-z0-9_])" if word else r"(?!)")
+    beside = "|".join(rf"{re.escape(k)}[\"']?\s{{0,3}}[=:]\s{{0,3}}[\"']?(?:{'|'.join(re.escape(x) for x in sorted(v, key=len, reverse=True))})(?![A-Za-z0-9_])" for k, v in NAMED.items())
+    _FIND[1] = re.compile(rf"(?<![A-Za-z0-9])(?:{beside})" if beside else r"(?!)", re.I)
+
+
 def mask(s: str) -> str:
-    for x in SECRETS:
+    known = isinstance(s, Shown)
+    for x in SECRETS if known else (*SECRETS, *VALUES):
         if x in s:
             s = s.replace(x, redact.MASK)
+    if not known and (WORDS or NAMED):
+        if not _FIND[0]:
+            _find()
+        s = _FIND[0].sub(redact.MASK, s)  # type: ignore[union-attr]
+        s = _FIND[1].sub(lambda m: re.split(r"[=:]", m[0])[0] + "=" + redact.MASK, s)  # type: ignore[union-attr]
     # its regexes are slow on long runs of letters: skipped where no "key: value" or token can be
     return redact.text(s) if "=" in s or ":" in s or "BEGIN" in s else redact.TOKENS.sub(redact.MASK, s)
 
 
+def cut(s: str, n: int) -> str:
+    """The first ``n`` characters, masked first: no half of a secret is left at the end."""
+    return mask(s[: n + 20_000])[:n]
+
+
 def clean(v: Any) -> Any:
-    """Every string masked, and the whole value under a secret-looking key."""
+    """Every string masked, and the whole value under a secret-looking key or beside its variable's name."""
     if isinstance(v, str):
         return mask(v)
     if isinstance(v, dict):
-        return {mask(str(k)): redact.MASK if isinstance(x, (str, bytes)) and x and redact._secret_key(str(k)) else clean(x) for k, x in v.items()}
+        hide = lambda k, x: isinstance(x, (str, bytes)) and x and redact._secret_key(k) or NAMED and str(x) in NAMED.get(k.upper(), ())  # noqa: E731
+        return {str(k) if k in KEYS else mask(str(k)): redact.MASK if not isinstance(x, Shown) and hide(str(k), x) else clean(x) for k, x in v.items()}
     if isinstance(v, (list, tuple)):
         return [clean(x) for x in v]
     return v
@@ -252,10 +375,19 @@ _LOCK = threading.RLock()
 _WAIT: dict[str, tuple[threading.Event, list]] = {}
 
 
+def _known(d: dict, *keys: str) -> dict:
+    return {k: Shown(v) if isinstance(v, str) and (k in keys or k.startswith("langgraph_")) else v for k, v in d.items()}
+
+
 def emit(ev: str, **data: Any) -> None:
     if _OUT is None or os.getpid() != PID:  # a forked child has no line to the app
         return
-    line = json.dumps(clean({"ev": ev, "t": time.time(), **data}), ensure_ascii=False, default=lambda v: f"<{type(v).__name__}>")
+    data = _known(data, "id", "kind", "node", "stage", "entry", *(("key",) if data.get("kind") == "address" else ()))
+    if isinstance(o := data.get("o"), dict):
+        data["o"] = _known(o, "id", "parentObservationId", "type", "startTime", "endTime", "level")
+        if isinstance(meta := o.get("metadata"), dict):
+            data["o"]["metadata"] = _known(meta, "http.method")
+    line = json.dumps(clean({"ev": Shown(ev), "t": time.time(), **data}), ensure_ascii=False, default=lambda v: f"<{type(v).__name__}>")
     with _LOCK:
         try:
             _OUT.write(line + "\n")
@@ -823,7 +955,7 @@ def plain(v: Any, depth: int = 0, left: list[int] | None = None) -> Any:
         return v if v == v and abs(v) != float("inf") else str(v)
     if isinstance(v, str):
         n = min(TEXT_MAX, max(0, left[0]))
-        out = mask(v[: n + 4096])
+        out = mask(v[: n + max([4096, *(len(x[0]) for x in (SECRETS, VALUES) if x)])])
         if len(v) > n:
             out = f"{out[:n]}... [truncated {max(1, len(v) // 1024)}KB]"
         left[0] -= len(out)
@@ -842,9 +974,9 @@ def plain(v: Any, depth: int = 0, left: list[int] | None = None) -> Any:
         return out
     if name == "Command":
         goto = v.goto if isinstance(v.goto, str) else [x if isinstance(x, str) else getattr(x, "node", str(x)) for x in v.goto] if isinstance(v.goto, (list, tuple)) else getattr(v.goto, "node", None)
-        return {"update": go(v.update), "goto": goto, "resume": go(v.resume), "graph": v.graph if isinstance(v.graph, str) else None}
+        return {"update": go(v.update), "goto": Shown(goto) if isinstance(goto, str) else [Shown(x) for x in goto] if goto else goto, "resume": go(v.resume), "graph": v.graph if isinstance(v.graph, str) else None}
     if name == "Send":
-        return {"node": v.node, "arg": go(v.arg)}
+        return {"node": Shown(v.node), "arg": go(v.arg)}
     if name == "Interrupt":
         return {"value": go(v.value), "id": getattr(v, "id", None)}
     fields = getattr(type(v), "model_fields", None)
@@ -912,22 +1044,22 @@ def written_timeout(file: str, line: int) -> str | None:
 def trouble(e: BaseException) -> dict:
     """What happened, for runs.explain(): types, status, address, project lines. No text is written here."""
     links = chain(e)
-    out: dict = {"types": [f"{type(x).__module__}.{type(x).__qualname__}" for x in links],
-                 "bases": [c.__name__ for x in links for c in type(x).__mro__ if c not in (object, BaseException, Exception)],
-                 "message": str(e)[:2000], "root_message": str(links[-1])[:2000],
-                 "raw": "".join(traceback.format_exception_only(type(e), e))[:4000]}  # fmt: skip
+    out: dict = {"types": [Shown(f"{type(x).__module__}.{type(x).__qualname__}") for x in links],
+                 "bases": [Shown(c.__name__) for x in links for c in type(x).__mro__ if c not in (object, BaseException, Exception)],
+                 "message": cut(str(e), 2000), "root_message": cut(str(links[-1]), 2000),
+                 "raw": cut("".join(traceback.format_exception_only(type(e), e)), 4000)}  # fmt: skip
     for x in reversed(links):  # the project line closest to the cause
         lines = [(f, n) for f, n in traceback.walk_tb(x.__traceback__) if in_project(f.f_code.co_filename)]
         if lines and "at" not in out:
             f, n = lines[-1]
-            out["at"] = [rel(f.f_code.co_filename), n, f.f_code.co_name]
-            out["code"] = linecache.getline(f.f_code.co_filename, n).strip()[:300]
+            out["at"] = [Shown(rel(f.f_code.co_filename)), n, Shown(f.f_code.co_name)]
+            out["code"] = cut(linecache.getline(f.f_code.co_filename, n).strip(), 300)
             out["timeout"] = written_timeout(f.f_code.co_filename, n)
             up = next(((g, m) for g, m in reversed(lines) if g.f_code is not f.f_code), None)
             if up:
-                out["by"] = [rel(up[0].f_code.co_filename), up[1], up[0].f_code.co_name]
+                out["by"] = [Shown(rel(up[0].f_code.co_filename)), up[1], Shown(up[0].f_code.co_name)]
         if isinstance(x, SyntaxError) and x.filename and in_project(x.filename):  # the broken line, not the import of it
-            out["at"], out["by"] = [rel(x.filename), x.lineno or 1, ""], out.get("at")
+            out["at"], out["by"] = [Shown(rel(x.filename)), x.lineno or 1, ""], out.get("at")
         resp = getattr(x, "response", None)
         for v in (getattr(x, "status_code", None), getattr(resp, "status_code", None), getattr(x, "status", None), getattr(x, "code", None)):
             if isinstance(v, int) and 100 <= v < 600 and "status" not in out:
@@ -940,22 +1072,24 @@ def trouble(e: BaseException) -> dict:
         errs = getattr(x, "errors", None)
         if callable(errs) and "ValidationError" in type(x).__name__:
             with contextlib.suppress(Exception):
-                out["fields"] = [{"name": ".".join(map(str, d.get("loc") or [])), "msg": str(d.get("msg"))[:200], "type": d.get("type")} for d in errs()[:12]]
+                out["fields"] = [{"name": ".".join(map(str, d.get("loc") or [])), "msg": cut(str(d.get("msg")), 200), "type": Shown(d.get("type"))} for d in errs()[:12]]
         if getattr(x, "llm_output", None):
-            out["llm_output"] = str(x.llm_output)[:4000]
+            out["llm_output"] = cut(str(x.llm_output), 4000)
         if isinstance(x, KeyError) and x.args:
-            out["key"] = str(x.args[0])[:120]
+            out["key"] = cut(str(x.args[0]), 120)
         if isinstance(x, ImportError) and getattr(x, "name", None):
-            out["module"] = x.name
+            out["module"] = Shown(x.name)
     # by its words: libraries raise their own error with the text of the one they caught (httpcore keeps no cause)
     said = next((m.group(1) for x in reversed(links) if (m := re.search(r"LangGraph Swagger: ([^\n]+)", str(x)))), None)
     out["blocked"] = bool(said)
     if said:
-        out["root_message"] = said[:2000]
+        out["root_message"] = cut(said, 2000)
     if "host" not in out and RECORDER:
         rec = RECORDER.last.get(RECORDER.ns_now())
         if rec and rec.get("failed"):
             out["url"], out["host"] = clean_url(rec["url"]), host_port(urlsplit(rec["url"]).netloc.rpartition("@")[2], 443 if rec["url"].startswith("https") else 80)
+    if out.get("host"):
+        out["host"] = Shown(out["host"])
     out["env"] = env_of(out.get("host"))
     return out
 
@@ -964,7 +1098,7 @@ ENV_AT: dict[str, list[str]] = {}  # "host:port" -> names of the environment var
 
 
 def env_of(host: str | None) -> list[str]:
-    return sorted(ENV_AT.get(host or "", []))
+    return [Shown(n) for n in sorted(ENV_AT.get(host or "", []))]
 
 
 # ---------------------------------------------------------------------- the recorder
@@ -1040,7 +1174,7 @@ def make_recorder(spec: dict) -> Any:
                 data["output"] = plain(output)
             else:
                 names = [c.__name__ for c in type(err).__mro__]
-                data["statusMessage"] = f"{type(err).__name__}: {err}"[:2000] if "GraphInterrupt" not in names else "GraphInterrupt()"
+                data["statusMessage"] = cut(f"{type(err).__name__}: {err}", 2000) if "GraphInterrupt" not in names else "GraphInterrupt()"
                 if "GraphBubbleUp" in names:  # an interrupt, or a jump to the parent graph: not a failure
                     if "GraphInterrupt" in names:
                         data["output"] = {"__interrupt__": plain(err.args[0] if err.args else [])}
@@ -1142,7 +1276,7 @@ def make_recorder(spec: dict) -> Any:
                 return
             o: dict = {"id": rec["id"], "endTime": _iso(), "output": plain(text) if text is not None else None, "http_status": status}
             if err is not None:
-                o |= {"level": "ERROR", "statusMessage": f"{type(err).__name__}: {err}"[:500]}
+                o |= {"level": "ERROR", "statusMessage": cut(f"{type(err).__name__}: {err}", 500)}
             emit("end", o=o)
 
     return Recorder()
@@ -1444,8 +1578,8 @@ def addresses(spec: dict, names: set[str]) -> list[dict]:
             port = p or next((os.environ[x] for x in (re.sub(r"(HOST|SERVER|ADDR|ENDPOINT)(NAME)?$", "PORT", name, flags=re.I),) if os.environ.get(x, "").isdigit()), None)
             got = (hostname(h), int(port or PORTS.get(kind, 443)), kind or "tcp")
         if got:
-            row = found.setdefault(f"{got[0]}:{got[1]}", {"key": f"{got[0]}:{got[1]}", "scheme": got[2], "env": []})
-            row["env"].append(name)
+            row = found.setdefault(f"{got[0]}:{got[1]}", {"key": Shown(f"{got[0]}:{got[1]}"), "scheme": Shown(got[2]), "env": []})
+            row["env"].append(Shown(name))
     return list(found.values())
 
 
@@ -1475,9 +1609,39 @@ def check(spec: dict, names: set[str]) -> None:
     with ThreadPoolExecutor(16) as pool:
         for r, got in zip(todo, pool.map(lambda r: reach(r["key"]), todo)):
             r["reach"] = got
-    emit("connections", rows=rows, dotenv=os.path.isfile(os.path.join(spec["dotenv"], ".env")),
-         empty=sorted(n for n in spec.get("needed") or [] if not os.environ.get(n)),
-         proxy=sorted(k for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") if os.environ.get(k) or os.environ.get(k.lower())))  # fmt: skip
+    emit("connections", rows=rows, proxy=sorted(k for k in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") if os.environ.get(k) or os.environ.get(k.lower())))  # fmt: skip
+
+
+class LinkedEnvFile(Exception):
+    """The .env the person linked cannot be read now."""
+
+
+# about the machine, not the project: a .env does not replace them (what is typed does)
+MACHINE = re.compile(r"(PATH|HOME|USER|LOGNAME|SHELL|PWD|LANG|TMPDIR|TEMP|TMP|SYSTEMROOT|COMSPEC|USERPROFILE|APPDATA|LOCALAPPDATA)$|PYTHON|LD_|DYLD_|LGS_", re.I)
+
+
+def environment(spec: dict) -> set[str]:
+    """Put the values this run uses into the environment: typed over the linked .env over the project's own .env over
+    what this machine has. An empty value replaces nothing. Returns the names, with every value registered for masking."""
+    settings, names = {n.upper() for n in spec.get("settings") or []}, set()
+
+    def put(got: dict[str, str], file: bool) -> None:
+        for k, v in got.items():
+            add_value(k, v)
+            if k in os.environ and (not v or file and MACHINE.match(k)):
+                continue
+            if k.upper() in settings:  # pydantic settings ignore case: another spelling must not win
+                for x in [x for x in os.environ if x != k and x.upper() == k.upper()]:
+                    del os.environ[x]
+            os.environ[k] = v
+            names.add(k)
+
+    linked = importguard.read_env_file(spec["envfile"]) if spec.get("envfile") else ""
+    with contextlib.suppress(importguard.EnvFileError):
+        put(importguard.parse_dotenv(importguard.read_env_file(os.path.join(spec["dotenv"], ".env"), follow=True), over=True), True)
+    put(importguard.parse_dotenv(linked, over=True), True)
+    put(spec.get("typed_env") or {}, False)
+    return names
 
 
 def main() -> None:
@@ -1500,13 +1664,21 @@ def main() -> None:
     src = os.path.join(ROOT, "src")  # a src/ layout, by the rule the map is made with (model.load_target)
     if os.path.isdir(src) and not {f.removesuffix(".py") for f in os.listdir(src)} & (sys.stdlib_module_names | {"__init__"}):
         sys.path.insert(1, src)
-    dotenv = importguard.load_dotenv(spec["dotenv"])
+    try:
+        given = environment(spec)
+        problem = None
+    except importguard.EnvFileError as e:  # the app looked a moment ago: it went away since
+        given, problem = set(), e
     env_secrets()
     for v in spec.get("secrets") or []:
         add_secret(v)
     if spec.get("typed"):  # for the record and the form: without what turned out to be a secret
         emit("typed", **spec["typed"])
-    names = {*dotenv, *(n for n in spec.get("env") or [])}
+    if problem:
+        emit("fail", trouble={**trouble(LinkedEnvFile("연결한 .env 파일을 읽지 못했습니다")), "key": problem.args[0]})
+        emit("done", ok=False)
+        os._exit(0)
+    names = {*given, *(n for n in spec.get("env") or [])}
     if spec["mode"] == "check":
         check(spec, names)
         emit("done", ok=True)
@@ -1515,7 +1687,7 @@ def main() -> None:
         ENV_AT.setdefault(a["key"], []).extend(a["env"])
     if not spec.get("tracing"):
         os.environ.update(TRACING_OFF)
-    if not os.path.isfile(os.path.join(spec["dotenv"], ".env")):
+    if not given:
         emit("signal", kind="no_dotenv")
     GUARD = Guard(spec)
     install(GUARD)
@@ -1618,6 +1790,19 @@ def _demo() -> None:
         platform.processor()  # the standard library's own helpers are not the project's
     finally:
         GUARD.on = False
+    for k, x in (("MY_TOKEN", "tok1"), ("PLAIN_NAME", "zq-81/x+y=="), ("SHORT", "ab12"), ("WORD", "zebrafish"), ("LEVEL", "info"), ("DEBUG", "1"),
+                 ("API_BASE_URL", "http://user1:p%40ss@api.example:8080/hook/T00AA11BB?sig=qqq111"), ("DB_HOST", "db.example"), ("PLAIN_URL", "http://127.0.0.1:9/v1")):
+        add_value(k, x)
+    for text in ("xtok1x", "a zq-81/x+y== b", quote("zq-81/x+y==", safe=""), base64.b64encode(b"zq-81/x+y==").decode(), base64.b64encode(b"me:zq-81/x+y==").decode(),
+                 "(ab12)", "zebrafish은", "LEVEL=info", "'DEBUG': '1'", "p@ss", "T00AA11BB", "http://user1:p%40ss@api.example:8080/hook/T00AA11BB?sig=qqq111"):
+        assert redact.MASK in mask(text) and not any(x in mask(text) for x in ("tok1", "zq-81", "ab12", "zebrafish", "info", "'1'", "p%40ss", "T00AA", "qqq111")), (text, mask(text))
+    for text in ("cab123", "zebrafishes", "information, info", "1 of 10", "http://db.example:5432", "http://127.0.0.1:9/v1/chat", "api.example:8080"):
+        assert mask(text) == text, (text, mask(text))
+    assert mask(Shown("zebrafish")) == "zebrafish" and mask(Shown("tok1")) == redact.MASK
+    assert clean({"level": "info", "note": "info", "debug": 1}) == {"level": redact.MASK, "note": "info", "debug": redact.MASK}
+    assert cut("x" * 1995 + "zq-81/x+y==", 2000)[1995:] == redact.MASK[:5]
+    SECRETS.clear(), VALUES.clear(), WORDS.clear(), NAMED.clear()
+    _FIND[:] = [None, None]
     add_secret("s3cr3t-value")
     v = plain({"a": "x s3cr3t-value y", "api_token": "abcd", "big": "z" * (TEXT_MAX + 5000), "o": object(), "n": [1] * 300})
     assert "s3cr3t" not in json.dumps(v) and v["api_token"] == redact.MASK and "[truncated" in v["big"] and v["o"] == "<object>" and len(v["n"]) == ITEMS_MAX + 1

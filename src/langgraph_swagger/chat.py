@@ -247,6 +247,16 @@ def claude_project_dir(cwd: Path, cfg: str | None = None) -> Path:
     return base / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(cwd))
 
 
+def no_secret_files(text: str) -> str:
+    """Claude Code opens a file named ``@path`` in a question by itself, tools or not: never a .env or a key file."""
+
+    def one(m: re.Match) -> str:
+        name = m[1].strip("\"'`").split("#")[0].rstrip(".,:;!?)]}>\"'`")
+        return f"@ {m[1]}" if redact.denied(name) or redact.denied(name.rstrip("/")) else m[0]
+
+    return re.sub(r"""@("[^"\n]*"|\S+)""", one, text)
+
+
 # --------------------------------------------------------------------------- one engine
 class Engine:
     """One long-lived ``claude -p --input-format stream-json`` process for one conversation."""
@@ -290,7 +300,7 @@ class Engine:
         return self.proc.poll() is None
 
     def send(self, text: str) -> None:
-        msg = {"type": "user", "message": {"role": "user", "content": text}}
+        msg = {"type": "user", "message": {"role": "user", "content": no_secret_files(text)}}
         self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
         self.proc.stdin.flush()
 
@@ -1086,6 +1096,8 @@ if __name__ == "__main__":  # self-check (no CLI, no network)
         body = [f"x{i} = {i}" for i in range(1, 40)]
         body[9] = 'api_key = "abcd1234efgh5678"'
         Path(d, "a.py").write_text("\n".join(body), "utf-8")
+        for q, same in (("see @.env", 0), ('@"/a b/.env.local" x', 0), ("(@~/w/prod.env)", 0), ("@.env#L1-3, ok", 0), ("me@example.com @main.py", 1), ("@.env.example", 1), ("x@.ssh/id_rsa", 0)):
+            assert (no_secret_files(q) == q) == bool(same), (q, no_secret_files(q))  # fmt: skip
         Path(d, ".env").write_text("TOKEN=abcd1234efgh5678\n", "utf-8")
         got = attached(d, [{"at": "a.py:10", "end": 12, "text": 'password = "hunter2222"', "code": True, "selected": True},
                            {"at": ".env:1", "label": "x"}, {"at": "a.py:3", "version": "abc1234"}, "junk"], True)  # fmt: skip

@@ -38,7 +38,7 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner runs miniyaml envfail importguard; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner runenv runs miniyaml envfail importguard; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
@@ -67,7 +67,8 @@ jobs:
           mkdir -p "$W/infra" && cp -r examples/travel_infra/. "$W/infra/"
           uv run python .github/e2e/synth_big.py "$W/synth"
           uv run python .github/e2e/live_run.py make "$W/live"
-          for d in demo infra synth live; do
+          uv run python .github/e2e/env_input.py make "$W/envin"
+          for d in demo infra synth live envin; do
             uv venv --python 3.12 "$W/$d/.venv"
             uv pip install --python "$W/$d/.venv" langgraph langchain-core fastapi httpx sqlalchemy redis pyyaml pydantic $([ $d = live ] && echo requests aiohttp)
             (cd "$W/$d" && git init -q && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm init)
@@ -142,6 +143,9 @@ jobs:
           # run the agent from the app: confirm before send (httpx, requests, aiohttp, urllib), stop, limits
           py="$W/live/.venv/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$W/live/.venv/Scripts/python.exe"
           "$py" .github/e2e/live_run.py run "$W/live" 8771 -- lgs app
+          # a linked .env and typed values: they reach the agent, and are in no answer, file, log or command line
+          py="$W/envin/.venv/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$W/envin/.venv/Scripts/python.exe"
+          "$py" .github/e2e/env_input.py run "$W/envin" 8772 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
@@ -172,6 +176,22 @@ jobs:
           path: |
             ${{ env.W }}/shots
             ${{ env.W }}/app.log
+
+  # The same search for planted values on a Mac, with a scratch keychain file.
+  env-input-mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+      - name: Linked .env and typed values, planted-value search
+        run: |
+          W="$RUNNER_TEMP/w"; mkdir -p "$W"
+          uv tool install --python 3.12 .
+          uv run --python 3.12 python .github/e2e/env_input.py make "$W/envin"
+          uv venv --python 3.12 "$W/envin/.venv"
+          uv pip install --python "$W/envin/.venv" langgraph
+          "$W/envin/.venv/bin/python" .github/e2e/env_input.py run "$W/envin" 8772 -- "$(uv tool dir --bin)/lgs" app
 
   # A company TLS proxy whose CA (and forged leaf) has no Authority Key Identifier, put in the
   # OS trust store as IT does. On Python 3.13 v1.22.0's update check fails ("Missing Authority
