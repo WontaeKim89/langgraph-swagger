@@ -19,7 +19,7 @@ import shlex
 import subprocess
 import time
 
-from langgraph_swagger.cli import build_command
+from langgraph_swagger.cli import build_command, load_spec
 
 LOCK_FILES = (
     "uv.lock",
@@ -66,7 +66,7 @@ def check_once(
     force: bool = False,
 ) -> bool:
     """One poll. Returns True when the map was rebuilt."""
-    spec = _load(os.path.join(state_dir, "build.json"))
+    spec = load_spec(state_dir)
     if not spec:
         raise SystemExit(f"{state_dir}/build.json not found: run `langgraph-swagger build` first")
     root = _root_from_build(spec)
