@@ -1,6 +1,46 @@
 {
  "versions": [
   {
+   "version": "1.49.0",
+   "date": "2026-12-23",
+   "title": {
+    "ko": "공유 실행기를 거치는 tool 인자도 누가 채우는지 보여주기",
+    "en": "Who fills a tool argument, through shared executors too"
+   },
+   "ko": {
+    "new": [
+     "여러 agent 가 부모 클래스의 메서드나 공통 함수로 tool 을 실행하는 프로젝트에서도 인자마다 누가 채우는지 나옵니다. 전에는 대부분 비어 있었습니다. 같은 실행기를 써도 agent 마다 그 클래스의 설정으로 따로 따라갑니다.",
+     "끝까지 따라가지 못한 인자에는 확인 못 함이라고 적습니다. 전에는 아무 말 없이 비어 있었습니다.",
+     "코드가 바꾸는 인자의 이름이 실행할 때 정해지면 LLM 옆에 바뀔 수 있음과 그 코드 줄을 보여줍니다. 코드가 값을 주지 않고 실행하는 인자는 안 채움이라고 적습니다."
+    ],
+    "improved": [
+     "경우에 따라 다른 값이 들어가면 또는으로 함께 보여주고, 코드가 값을 빼는 경우는 비움이라고 적습니다.",
+     "tool 이름과 스키마로 갈리는 조건을 tool 마다 계산합니다. 그 tool 에 해당하지 않는 조건 때문에 조건부라고 적지 않습니다.",
+     "변수에 담았다가 넣는 값은 변수 이름 대신 그 변수에 담은 코드를 보여줍니다."
+    ],
+    "fixed": [
+     "add_node(\"search\", HotelSearch().execute) 처럼 객체의 메서드를 노드로 넣은 그래프에서 Never set 을 하나도 표시하지 않던 문제를 고쳤습니다.",
+     "Components 화면의 graph.py:53 같은 코드 줄 버튼을 눌러도 아무 일도 없던 문제를 고쳤습니다. 이제 그 줄이 열립니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Projects whose agents run tools through a method of a base class or a shared function now show who fills each argument. Most of these rows were empty before. Agents that share one executor are read separately, each with the settings of its own class.",
+     "An argument the map cannot follow to the end says 확인 못 함 (not known). It used to be an unexplained blank.",
+     "When the code changes an argument whose name is only known at run time, the row says LLM and 바뀔 수 있음 (may be changed) with that code line. An argument the code leaves out when it runs the tool says 안 채움 (not filled)."
+    ],
+    "improved": [
+     "Different values for different cases are listed with 또는 (or), and 비움 means the code takes the value out.",
+     "Conditions on the tool's name and schema are worked out per tool, so a condition that is not about this tool no longer makes a row 조건부 (conditional).",
+     "A value that goes through a variable is shown as the code that made it, not as the variable's name."
+    ],
+    "fixed": [
+     "Never set was not shown at all in a graph with a method of an object as a node, such as add_node(\"search\", HotelSearch().execute).",
+     "The code line buttons (graph.py:53) in Components did nothing when clicked. They now open that line."
+    ]
+   }
+  },
+  {
    "version": "1.48.0",
    "date": "2026-12-23",
    "title": {"ko": "실행에 필요한 환경변수를 화면에서 채우기", "en": "Fill the environment variables a run needs"},

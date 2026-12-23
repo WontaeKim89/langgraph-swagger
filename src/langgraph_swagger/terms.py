@@ -32,14 +32,23 @@ def need(v: dict, key: str = "required") -> str:
 
 def fill(f: dict) -> str:
     """Who fills a tool argument, as text."""
-    out = {"llm": "LLM", "code": "Code", "both": "LLM → Code"}[f["who"]]
-    if f.get("expr"):
-        out += f" `{f['expr']}`"
+    out = {"llm": "LLM", "code": "Code", "both": "LLM → Code", "maybe": "LLM; code that picks the argument's name when it runs may change it with", "none": "nothing (its default is used)"}[f["who"]]
+    ways = [f"`{x}`" for x in [f.get("expr"), *f.get("more", [])] if x] + ["nothing (the code takes it out)"] * bool(f.get("gone")) + ["another value"] * bool(f.get("etc"))
+    if ways:
+        out += " " + " or ".join(ways)
     if f.get("cond"):
         out += " (only when " + (f"`{f['cond']}`" if isinstance(f["cond"], str) else "a condition holds") + ")"
     if f.get("site"):
         out += f" at {f['site'][0]}:{f['site'][1]}"
+    if f.get("tidy"):
+        out += f" (every argument is tidied the same way at {f['tidy'][0]}:{f['tidy'][1]})"
     return out
+
+
+def unknown(t: dict, v: dict) -> list[str]:
+    """The graphs that use the tool and for which it is not known who fills this argument."""
+    told = {b.split(" › ")[0] for f in v.get("fill") or [] for b in f["by"]}
+    return [] if v.get("injected") else [g for g in t.get("fill_users") or [] if g not in told]
 
 
 def legend(*keys: str) -> str:
@@ -60,6 +69,8 @@ def _demo() -> None:
     assert need({"required": True, "default": None}) == "Required" and need({"required": False, "empty": True}) == "Optional"
     assert need({"required": None}) == "required or not is not in the code"
     assert fill({"who": "both", "expr": "state.x", "cond": "state.x", "site": ["a.py", 3]}) == "LLM → Code `state.x` (only when `state.x`) at a.py:3"
+    assert fill({"who": "both", "expr": "a", "more": ["b"], "gone": True}) == "LLM → Code `a` or `b` or nothing (the code takes it out)"
+    assert fill({"who": "llm", "tidy": ["a.py", 3]}) == "LLM (every argument is tidied the same way at a.py:3)"
     for t in TERMS.values():
         assert t["tag"] and t["en"] and all(len(x) == 2 for x in t["say"].values())
     md = Path(__file__).parents[2] / "GUIDE.md"
