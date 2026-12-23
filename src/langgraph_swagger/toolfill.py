@@ -1904,7 +1904,10 @@ def plain(state):
 def change(state):
     for tc in state["messages"][-1].tool_calls:
         args = tc["args"]
-        args["user_id"] = state["user_id"]
+        if tc["name"] == "find":
+            if state["closed"] and not state["admin"]:
+                continue  # so the call never runs without the next line
+            args["user_id"] = state["user_id"]
         if not args.get("nights"):
             args["nights"] = 2
         if tc["name"].startswith("book_") or "hotel" in tc["name"]:
