@@ -985,17 +985,17 @@ class Base:
 
 class Settings(Base):
     def __init__(self):
-        self.required_keys = ["HOTEL_URL", "HOTEL_KEY"]
-        self.optional_keys = ["HOTEL_LANG"]
+        self.must_have = ["HOTEL_URL", "HOTEL_KEY"]
+        self.nice_to_have = ["HOTEL_LANG"]
 
     def load(self):
         out = {}
-        for key in self.required_keys:
+        for key in self.must_have:
             value = os.getenv(key)
             if not value:
                 logging.warning("no value")
             out[key] = value
-        for key in self.optional_keys + list(self.common):
+        for key in self.nice_to_have + list(self.common):
             out[key] = os.getenv(key)
         missing = [k for k in ("STOP_A", "STOP_B") if not os.getenv(k)]
         if missing:
