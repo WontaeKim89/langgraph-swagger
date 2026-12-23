@@ -5,6 +5,7 @@
 const EV = { find: null, finding: false, paste: false, edit: "", open: {}, note: "", err: "", want: false, off: false, more: false, busy: Promise.resolve(), later: 0 };
 const evRows = () => RUN.st?.env?.rows || [];
 const evNeed = () => evRows().filter(r => r.required === true);
+const evUnsure = () => evRows().filter(r => r.required == null && !r.from);  // empty, and the code does not say whether that is fine
 const evLeft = () => evNeed().filter(r => !r.from);
 const EV_GROUP = { llm: ["LLM", "llm"], db: ["DB", "schema"], api: ["외부 API", "plug"], trace: ["추적", "clock"], etc: ["기타", "field"] };
 const EV_MAC = /Mac/.test(navigator.platform);
@@ -26,7 +27,7 @@ async function evFind() {
   runDraw();
 }
 function evSave(input, next) {
-  const name = input.dataset.rxval, value = input.value, r = evRows().find(x => x.name === name);
+  const name = input.dataset.rxval, value = input.value, r = [...evRows(), ...RUN.st.env.extra].find(x => x.name === name);
   if (!r || !value.trim()) return;
   input.value = ""; EV.edit = ""; EV.note = "";
   r.from = "typed";  // shown at once; the app's answer replaces it
@@ -39,14 +40,16 @@ function evSave(input, next) {
 const evFrom = { typed: () => ["직접 입력", "이 화면에서 넣은 값"], file: () => [RUN.st.env.file?.label.split("/").pop() || ".env", `연결한 파일 ${RUN.st.env.file?.label || ""}`], own: () => ["프로젝트 .env", "프로젝트 폴더의 .env"], env: () => ["이 PC", "PC 에 설정된 환경변수"] };
 function evRow(r, first) {
   const done = r.from && EV.edit !== r.name, n = esc(r.name), [src, tip] = r.from ? evFrom[r.from]() : [];
-  const words = `${needTags(r, "env")}${defOf(r, 40)}`;
+  const words = r.extra ? "" : `${needTags(r, "env")}${defOf(r, 40)}`;
   return `<div class="ev ${r.from ? "f" : r.required ? "e" : ""}"><span class="st">${icon(r.from ? "check" : r.required ? "warn" : "field")}</span><div class="nm" data-terms><b>${n}</b> ${first ? one(words) : words}</div>${done
     ? `<span class="ebox done"><span class="dots" role="img" aria-label="채워짐">••••••••</span><span class="fro" title="${esc(tip)}">${esc(src)}</span><button type="button" class="icon-btn sm" data-ev="edit" data-name="${n}" title="바꾸기" aria-label="${n} 바꾸기">${icon("pen")}</button>${r.from === "typed" ? `<button type="button" class="icon-btn sm" data-ev="drop" data-name="${n}" title="지우기" aria-label="${n} 지우기">${icon("trash")}</button>` : ""}</span>`
     : `<span class="ebox"><input type="password" data-rxval="${n}" autocomplete="new-password" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" aria-label="${n} 값" placeholder="${r.from ? "새 값" : "값 입력"}">${r.from ? `<button type="button" class="icon-btn sm" data-ev="cancel" title="취소" aria-label="바꾸기 취소">${icon("x")}</button>` : ""}</span>`}</div>`;
 }
 function evTop() {
-  const need = evNeed(), left = evLeft().length, n = need.length, ok = n - left, say = !n ? "꼭 필요한 값이 없습니다" : left ? `꼭 필요한 값 ${n}개 중 ${ok}개를 채웠습니다` : "실행에 필요한 값을 모두 채웠습니다";
-  return `<div class="ehd"><div class="r"><b>${say}</b>${left ? `<span class="chip warn">${left}개 남음</span>` : `<span class="chip ok">${icon("check")}준비됨</span>`}</div>${n ? `<div class="ebar ${left ? "" : "ok"}" role="progressbar" aria-label="채운 값" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${ok}"><i style="width:${ok / n * 100}%"></i></div>` : ""}</div>`;
+  const need = evNeed(), left = evLeft().length, n = need.length, ok = n - left, rows = evRows(), open = evUnsure().length + RUN.st.env.made.length;
+  const say = !n ? "꼭 필요하다고 확인된 값은 없습니다" : left ? `꼭 필요한 값 ${n}개 중 ${ok}개를 채웠습니다` : `꼭 필요한 값 ${n}개를 모두 채웠습니다`;
+  const chip = left ? `<span class="chip warn">${left}개 남음</span>` : n && !open ? `<span class="chip ok">${icon("check")}준비됨</span>` : rows.length ? `<span class="chip">코드가 읽는 이름 ${rows.length}개 중 ${rows.filter(r => r.from).length}개 채워짐</span>` : "";
+  return `<div class="ehd"><div class="r"><b>${say}</b>${chip}</div>${n ? `<div class="ebar ${left ? "" : "ok"}" role="progressbar" aria-label="채운 값" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${ok}"><i style="width:${ok / n * 100}%"></i></div>` : ""}</div>`;
 }
 function evTold() {
   const left = evLeft(), out = [], un = RUN.conn && !RUN.want ? runUnseen().length : 0;
@@ -60,14 +63,14 @@ function evTold() {
 const evBlocked = (xs) => `<div class="fr note"><span class="rx-warn">${icon("warn")}</span><small><b class="mono">${xs.map(esc).join(", ")}</b> 폴더를 읽지 못했습니다. ${EV_MAC ? "macOS 가 폴더 접근을 묻고 있으면 허용한 뒤 다시 찾으세요. 거절했다면 시스템 설정 › 개인정보 보호 및 보안 › 파일 및 폴더에서 LangGraph Swagger 를 켜세요." : "폴더 권한을 확인한 뒤 다시 찾으세요."}</small></div>`;
 function evSrc() {
   const e = RUN.st.env, f = e.file, s = EV.find;
-  if (EV.paste) return `<div class="epst"><textarea id="evPaste" aria-label="환경변수 여러 줄" placeholder="NAME=값&#10;OTHER_NAME=값" spellcheck="false" autocomplete="off"></textarea><div class="r"><button type="button" class="btn btn-primary sm" data-ev="paste-ok">이름에 맞춰 채우기</button><button type="button" class="btn sm" data-ev="paste">취소</button><span class="muted">이 프로젝트가 쓰는 이름만 가져옵니다</span></div></div>`;
+  if (EV.paste) return `<div class="epst"><textarea id="evPaste" aria-label="환경변수 여러 줄" placeholder="NAME=값&#10;OTHER_NAME=값" spellcheck="false" autocomplete="off"></textarea><div class="r"><button type="button" class="btn btn-primary sm" data-ev="paste-ok">이름에 맞춰 채우기</button><button type="button" class="btn sm" data-ev="paste">취소</button><span class="muted">목록에 없는 이름도 실행에 넘깁니다</span></div></div>`;
   if (f && !f.why) return `<div class="esrc"><div class="fr on"><span class="acc">${icon("link")}</span><span class="t"><b title="${esc(f.folder)}">${esc(f.label)}</b><small>실행할 때마다 이 파일에서 읽습니다. 고치지 않습니다</small></span><button type="button" class="btn sm" data-ev="unlink">연결 끊기</button></div></div>`;
   const lost = f ? `<div class="fr bad" id="rxLost" role="alert" tabindex="-1"><span class="rx-bad">${icon("warn")}</span><span class="t"><b title="${esc(f.folder)}">${esc(f.label)}</b><small>연결한 파일을 읽지 못했습니다. ${esc(f.why)}.${f.denied && EV_MAC ? " macOS 가 폴더 접근을 묻고 있으면 허용하세요." : ""}</small></span><button type="button" class="btn sm" data-ev="unlink">연결 끊기</button></div>` : "";
   const own = e.own && !f ? `<div class="fr on"><span class="acc">${icon("file")}</span><span class="t"><b>프로젝트 폴더의 .env</b><small>실행할 때마다 이 파일에서 읽습니다. 고치지 않습니다</small></span>${EV.more ? "" : `<button type="button" class="btn sm" data-ev="more">다른 .env 연결</button>`}</div>` : "";
   if (own && !EV.more) return `<div class="esrc">${own}</div>`;
   const list = s?.files || [], title = EV.finding ? "같은 레포의 .env 를 찾는 중입니다" : !s ? "" : list.length ? `같은 레포의 .env ${list.length}개를 찾았습니다` : "같은 레포의 폴더에서 .env 를 찾지 못했습니다";
   return `<div class="esrc">${lost}${own}<div class="t0">${icon("search")}<b>${title}</b><button type="button" class="icon-btn sm" data-ev="find" title="다시 찾기" aria-label="다시 찾기" ${EV.finding ? "disabled" : ""}>${icon("redo")}</button></div>
-    ${list.map((x, i) => `<div class="fr"><span class="muted">${icon("file")}</span><span class="t"><b title="${esc(x.folder)}">${esc(x.label)}</b><small>${[x.branch && esc(x.branch), x.at && `${esc(relTime(new Date(x.at * 1000).toISOString()))} 수정`, x.why ? esc(x.why) : s.need && `필요한 ${s.need}개 중 <b>${x.has}개</b> 있음`].filter(Boolean).join(" · ")}</small></span>${x.why ? "" : `<button type="button" class="btn sm${i || f ? "" : " btn-primary"}" data-ev="link" data-id="${esc(x.id)}" aria-label="${esc(x.label)} 연결">연결</button>`}</div>`).join("")}
+    ${list.map((x, i) => `<div class="fr"><span class="muted">${icon("file")}</span><span class="t"><b title="${esc(x.folder)}">${esc(x.label)}</b><small>${[x.branch && esc(x.branch), x.at && `${esc(relTime(new Date(x.at * 1000).toISOString()))} 수정`, x.why ? esc(x.why) : s.need ? `필요한 ${s.need}개 중 <b>${x.has}개</b> 있음` : s.reads && `코드가 읽는 이름 ${s.reads}개 중 <b>${x.reads}개</b> 있음`].filter(Boolean).join(" · ")}</small></span>${x.why ? "" : `<button type="button" class="btn sm${i || f ? "" : " btn-primary"}" data-ev="link" data-id="${esc(x.id)}" aria-label="${esc(x.label)} 연결">연결</button>`}</div>`).join("")}
     ${s && (s.slow.length || s.refused.length) ? evBlocked([...s.slow, ...s.refused]) : ""}
     <div class="fr"><span></span><small>${s && !s.repo && !EV.finding ? "이 프로젝트 폴더는 git 레포가 아니라 후보를 찾을 수 없습니다. " : ""}목록에 없으면 직접 고를 수 있습니다</small><button type="button" class="btn sm" data-ev="pick">다른 파일</button></div></div>`;
 }
@@ -89,8 +92,9 @@ function evParts() {
   }
   for (const [key, title, xs] of [["unsure", "꼭 필요한지 코드만으로 알 수 없는 값", rows.filter(r => r.required == null)], ["opt", "비워도 되는 값", rows.filter(r => r.required === false)]]) {
     if (!xs.length) continue;
-    out.push(["g:" + key, evFold(key, title, xs.length)]); if (EV.open[key]) add(xs);
+    out.push(["g:" + key, evFold(key, title, `${xs.filter(r => r.from).length}/${xs.length}`)]); if (EV.open[key]) add(xs);
   }
+  if (e.extra.length) { out.push(["g:extra", `<div class="eg">${icon("field")}목록에 없는 이름 <span class="muted num">${e.extra.length}</span></div><p class="muted enone">코드에서 찾지 못한 이름입니다. 붙여넣은 값은 실행에 함께 넘깁니다.</p>`]); add(e.extra); }
   if (e.made.length) out.push(["made", `<div class="eg">${icon("code")}이름을 코드에서 정하는 변수 <span class="muted num">${e.made.length}</span></div><div class="emade"><p class="muted">실행해 봐야 이름을 알 수 있어 미리 채울 수 없습니다.</p>${e.made.map(m => `<div><code>${esc(m.code || "")}</code> ${runLoc([m.file, m.line])}</div>`).join("")}</div>`]);
   if (!rows.length && !e.made.length) out.push(["none", `<p class="muted enone">이 프로젝트의 코드에서 읽는 환경변수를 찾지 못했습니다.</p>`]);
   out.push(["safe", `<div class="esafe"><p class="muted">값은 내 에이전트 코드에 그대로 전달됩니다. 그 코드가 값을 어디에 쓰는지는 앱이 막을 수 없습니다.</p>${EV_SAFE}</div>`], ["foot", evFoot()]);
@@ -144,7 +148,7 @@ $("#app").addEventListener("click", async (ev) => {
     const t = $("#evPaste"), text = t.value; if (!text.trim()) { t.focus(); return; }
     t.value = ""; EV.paste = false;
     const j = await evDo("envpaste", { text });
-    if (j.taken != null) { const more = [j.skipped.length && `이 프로젝트가 쓰지 않는 이름 ${j.skipped.length}개는 넘겼습니다: <span class="mono">${j.skipped.map(esc).join(", ")}</span>`, j.unread && `알아볼 수 없는 줄 ${j.unread}개를 넘겼습니다`].filter(Boolean).join(". "); EV.note = `${j.taken ? `${j.taken}개를 채웠습니다` : "채운 값이 없습니다"}${more ? `. ${more}` : ""}`; if (j.taken) EV.want = false; }
+    if (j.taken != null) { const more = [j.extra.length && `목록에 없는 이름 ${j.extra.length}개도 실행에 함께 넘깁니다`, j.guarded.length && `이 PC 의 설정은 바꾸지 않습니다: <span class="mono">${j.guarded.map(esc).join(", ")}</span>`, j.unread && `알아볼 수 없는 줄 ${j.unread}개는 넣지 않았습니다`].filter(Boolean).join(". "); EV.note = `${j.taken ? `목록의 값 ${j.taken}개를 채웠습니다` : "목록에서 채운 값은 없습니다"}${more ? `. ${more}` : ""}`; if (j.taken) EV.want = false; }
     runDraw(); $("#evMany")?.focus();
   }
   else if (a === "fill") { EV.want = false; runDraw(); $(".ev.e input[data-rxval]")?.focus(); }

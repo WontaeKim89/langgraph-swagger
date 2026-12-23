@@ -236,7 +236,10 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
         importguard.stub_config(False)  # analysis reads the real environment
         builder = Builder(root, graph, args.target, how, max_depth=args.max_depth)
         builder.exclude = args.exclude
+        ran = [str(getattr(m, "__file__", None) or "") for m in list(sys.modules.values())]  # what starting the graph really runs
         model = builder.build()
+        top = os.path.realpath(root) + os.sep
+        model["meta"]["ran"] = sorted({f[len(top) :].replace(os.sep, "/") for f in map(os.path.realpath, filter(None, ran)) if f.startswith(top) and f.endswith(".py") and "site-packages" not in f})
         if importguard.stubbed:
             model["meta"]["config_stub"] = list(importguard.stubbed)
             print(
@@ -268,7 +271,7 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     try:  # the Infra view: repo files + node links; never breaks the map
         from langgraph_swagger import infra
 
-        model["infra"] = infra.scan(root)
+        model["infra"] = infra.scan(root, model, tuple(args.exclude), tuple(args.imports))
         infra.link(model)
     except Exception as exc:
         print(f"lgs: infra scan skipped ({type(exc).__name__}: {exc})", file=sys.stderr)

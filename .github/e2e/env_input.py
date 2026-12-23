@@ -23,9 +23,9 @@ from pathlib import Path
 from urllib.parse import quote, quote_plus
 
 SHOP = 9178
-LINKED, SPACED, PASSWORD, TYPED, PLAIN, OWN, UNUSED = (
-    "mk-linked-5a1c93", "mk spaced/7+d2=", "mk-pass@71:e", "mk-typed-e04b7f", "mk-plainword-28", "mk-own-c11d", "mk-unused-90ab")  # fmt: skip
-MARKS = {x for v in (LINKED, SPACED, PASSWORD, TYPED, PLAIN, OWN, UNUSED)
+LINKED, SPACED, PASSWORD, TYPED, PLAIN, OWN, UNUSED, LATE = (
+    "mk-linked-5a1c93", "mk spaced/7+d2=", "mk-pass@71:e", "mk-typed-e04b7f", "mk-plainword-28", "mk-own-c11d", "mk-unused-90ab", "mk-late-7731fe")  # fmt: skip
+MARKS = {x for v in (LINKED, SPACED, PASSWORD, TYPED, PLAIN, OWN, UNUSED, LATE)
          for x in (v, quote(v, safe=""), quote_plus(v), base64.b64encode(v.encode()).decode().rstrip("="), base64.urlsafe_b64encode(v.encode()).decode().rstrip("="))}  # fmt: skip
 APP = '''"""A travel shop: every way an agent may show a value it was given."""
 import base64, logging, os, sys, time, urllib.request
@@ -41,6 +41,16 @@ class State(TypedDict, total=False):
     answer: str
 
 
+NAMES = {"coupon": ["SHOP_COUPON", "OLD_SHOP_COUPON"]}
+
+
+def first(names: list) -> str:
+    for name in names:
+        if value := os.getenv(name):
+            return value
+    return "none"
+
+
 def read() -> dict:
     return {
         "linked": os.environ["agent-shop-key"],
@@ -50,6 +60,8 @@ def read() -> dict:
         "own": os.environ["OWN_VALUE"],
         "url": os.environ["SHOP_URL"],
         "color": os.getenv("SHOP_COLOR", "blue"),
+        "coupon": first(NAMES["coupon"]),
+        "late": os.getenv("YEK_ETAL_POHS"[::-1]) or "none",  # a name nobody can read off the code
     }
 
 
@@ -59,7 +71,7 @@ def work(state: State) -> dict:
     raw = "|".join(v.values())
     forms = [raw, quote(v["spaced"], safe=""), *(base64.b64encode(x.encode()).decode() for x in v.values())]
     if state["question"] == "say":
-        return {"seen": {**v, "forms": forms}, "answer": "place is " + v["place"]}
+        return {"seen": {**v, "forms": forms}, "answer": f"place is {v['place']}, late has {len(v['late'])}"}
     print(*forms, flush=True)
     print(*forms, file=sys.stderr, flush=True)
     logging.warning("values %s", forms)
@@ -88,6 +100,9 @@ def git(d: Path, *a: str) -> None:
 def make(d: Path) -> None:
     d.mkdir(parents=True, exist_ok=True)
     (d / "main.py").write_text(APP, encoding="utf-8")
+    (d / "tests").mkdir(exist_ok=True)
+    (d / "tests" / "test_shop.py").write_text("import os\n\nos.environ['ONLY_IN_TESTS']\nos.environ['SHOP_COLOR']\n", encoding="utf-8")
+    (d / "load.py").write_text("import os\n\nos.environ['ONLY_IN_A_SCRIPT']\n", encoding="utf-8")
     (d / "requirements.txt").write_text("langgraph\n", encoding="utf-8")
     (d / ".gitignore").write_text(".venv\n.env*\nenvs/\n.langgraph-swagger\n", encoding="utf-8")
 
@@ -216,6 +231,10 @@ def main() -> int:
         post("on", on=True)
         step("no token: refused", call("POST", "/api/run/envset", {"path": str(d), "name": "SHOP_TOKEN", "value": "x"})[0] == 403)
         step("another origin: refused", call("POST", "/api/run/envset", {"path": str(d), "name": "SHOP_TOKEN", "value": "x"}, X_LGS_Run=token, Origin="http://evil.example")[0] == 403)
+        need = {r["name"]: r["required"] for r in get("env")["rows"]}
+        step("a list of names is followed; a test and a script the graph never uses ask for nothing",
+             need.get("SHOP_COUPON") is need.get("OLD_SHOP_COUPON") is need.get("SHOP_COLOR") is False and sum(x is True for x in need.values()) == 6
+             and not set(need) & {"ONLY_IN_TESTS", "ONLY_IN_A_SCRIPT"} and len(get("env")["made"]) == 1, need)  # fmt: skip
         found = post("envfind")
         labels = {f["label"]: f for f in found["files"]}
         mine = labels.get(f"{twin.name}/.env")
@@ -226,15 +245,17 @@ def main() -> int:
         step("a big file is not linked", post("envlink", id=labels[f"{twin.name}/.env.big"]["id"]).get("error"))
         post("envlink", id=mine["id"])
         post("envset", name="SHOP_TOKEN", value=TYPED)
-        got = post("envpaste", text=f"SHOP_PLACE={PLAIN}\nSOMETHING_ELSE={UNUSED}\n")
-        step("pasted lines: only names in use", got.get("taken") == 1 and got.get("skipped") == ["SOMETHING_ELSE"], got)
+        got = post("envpaste", text=f"SHOP_PLACE={PLAIN}\nSHOP_LATE_KEY={LATE}\nSOMETHING_ELSE={UNUSED}\nPATH=/nowhere\nPYTHONPATH=/nowhere\nLGS_X=1\n{TYPED}==\n")
+        step("pasted lines: names not in the list are taken too, those about the machine are not",
+             (got.get("taken"), got.get("extra"), got.get("guarded"), got.get("unread")) == (1, ["SHOP_LATE_KEY", "SOMETHING_ELSE"], ["PATH", "PYTHONPATH", "LGS_X"], 1)
+             and [x["name"] for x in got["env"]["extra"]] == ["SHOP_LATE_KEY", "SOMETHING_ELSE"], got)  # fmt: skip
         s = sources()
         step("typed, then linked, then the project's own", (s["SHOP_TOKEN"], s["SHOP_PLACE"], s["agent-shop-key"], s["OWN_VALUE"], s["SHOP_COLOR"]) == ("typed", "typed", "file", "file", None), s)
         linked.write_text(text.replace(f"OWN_VALUE={UNUSED}x\n", ""), encoding="utf-8")
         step("an edited file is read again", sources()["OWN_VALUE"] == "own", sources())
         post("check")
         x = go("say")
-        step("every value reached the agent, none came back", x["status"] == "done" and "place is" in x["answer"], x)
+        step("every value reached the agent, none came back", x["status"] == "done" and "place is" in x["answer"] and f"late has {len(LATE)}" in x["answer"], x)
         step("print, log, answer", go("print")["status"] == "done")
         step("an error that names them", go("fail")["status"] == "failed")
         post("allow", kind="address", keys=[f"127.0.0.1:{SHOP}", f"localhost:{SHOP}"], on=True)
@@ -254,12 +275,12 @@ def main() -> int:
         app.kill()
         app.wait()
         app = start_app()
-        step("kept over a restart", sources()["SHOP_TOKEN"] == "typed", sources())
+        step("kept over a restart", sources()["SHOP_TOKEN"] == "typed" and len(get("env")["extra"]) == 2, sources())
         store = home / "secrets.json"
         if sys.platform == "darwin":
             step("in the keychain, not in a file", "LGS run (ci)" in subprocess.run(["security", "dump-keychain", str(chain)], capture_output=True, text=True).stdout and not store.exists())
         else:
-            step("in the user-only file", TYPED in store.read_text("utf-8") and (os.name == "nt" or store.stat().st_mode & 0o77 == 0))
+            step("in the user-only file", TYPED in store.read_text("utf-8") and LATE in store.read_text("utf-8") and (os.name == "nt" or store.stat().st_mode & 0o77 == 0))
         post("envkeep", on=False)
         linked.unlink()
         r = post("start", entry="graph", values={"question": "say"}, headers=[])
