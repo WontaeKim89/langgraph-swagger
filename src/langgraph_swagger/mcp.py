@@ -8,7 +8,7 @@ Query tools read the map (``.langgraph-swagger/model.json``) and, when the repo 
 a few lines of source (secrets filtered). Standalone (no ``--app``), the map is built or
 refreshed on demand the way the app builds it: the project's own Python with outbound network
 blocked and placeholder credentials, or static analysis when there is no working environment.
-The graph is never run and no LLM is called; the build writes only inside ``.langgraph-swagger/``.
+The graph is never run from here and no LLM is called; the build writes only inside ``.langgraph-swagger/``.
 Screen tools (highlight, focus, open_view, show_code) exist only when the app is attached:
 they check their arguments against the map and hand them to the running app.
 

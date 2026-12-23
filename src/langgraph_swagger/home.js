@@ -81,7 +81,7 @@ function introHTML() {
   const tile = (f, i) => `<article class="z-t z-${f.k}" tabindex="0" aria-label="${f.t}. 기존: ${f.pain}. 지금: ${f.gain}."><div class="z-art">${iso3(f.k, "z" + i)}</div>
     <header aria-hidden="true"><span class="z-meta">${f.meta ?? MOD + "K"}</span><h4>${f.t}</h4><p><s>${f.pain}</s><span class="z-arr">→</span><b>${f.gain}</b></p></header></article>`;
   return `<div class="z-wrap"><div class="z-head"><div><h3>LangGraph 에이전트의 구조 · 변경 · 실행 경로를 한 화면에서</h3>
-    <p>코드를 실행하지 않고 읽기만 합니다. 아래 그림은 데모 레포 <span class="mono">travel-agent</span> 예시입니다.</p></div>
+    <p>지도는 코드를 읽어서 그리고 그래프를 실행하지 않습니다. 아래 그림은 데모 레포 <span class="mono">travel-agent</span> 예시입니다.</p></div>
     <ol class="z-steps" aria-label="시작 순서"><li><i>1</i>폴더 열기</li><li><i>2</i>지도 생성</li><li><i>3</i>변경 시 자동 갱신</li></ol></div>
     <section class="z-intro" aria-label="기능 소개">${F3.map(tile).join("")}</section></div>`;
 }

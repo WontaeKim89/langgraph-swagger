@@ -1,6 +1,6 @@
 """Trace replay: read one recorded run (a Langfuse trace) and lay it over the map, step by step.
 
-Nothing is executed. A step is one node run (a span with ``langgraph_node`` metadata); LLM,
+Nothing is executed here. A step is one node run (a span with ``langgraph_node`` metadata); LLM,
 tool and HTTP calls are listed inside it; a sub-graph's node runs are child steps. The state
 at each step is rebuilt from the graph input plus every node's returned update, with the
 reducers the map read from the State class.
@@ -409,6 +409,7 @@ def build(tr: dict, model: dict) -> dict:
             "output": None if intr else out,
             "paused": bool(paused) or intr,
             "still_paused": intr,
+            "running": not last.get("endTime"),  # a live run (runner.py); an imported trace has every end
             "asked": asked,
             "error": next(
                 (r.get("statusMessage") for r in runs if r.get("level") == "ERROR"), None
@@ -508,6 +509,7 @@ def build(tr: dict, model: dict) -> dict:
                 "calls": calls,
                 "paused": info["paused"],
                 "still_paused": info["still_paused"],
+                "running": info["running"],
                 "asked": mark(info["asked"]),
                 "error": info["error"],
                 "parallel": parallel,
@@ -600,7 +602,7 @@ def why(
     went = (
         cmd.get("goto")
         if cmd and isinstance(cmd.get("goto"), str)
-        else nxt or ("__end__" if last and not info["still_paused"] else None)
+        else nxt or ("__end__" if last and not info["still_paused"] and not info["running"] else None)
     )
     cond = [e for e in out if e.get("kind") == "conditional"]
     if route and route.get("value") is not None and cond and not nxt:

@@ -1599,7 +1599,7 @@ $("#navList").addEventListener("click", (e) => {
 const VIEW_TITLE = Object.fromEntries(VIEWS.map(([id, l]) => [id, l]));
 function renderTopTitle() {
   const g = G[S.graph] || M.graphs[0];
-  $("#topTitle").innerHTML = `<span class="pj" title="${esc(PROJECT)}">${esc(PROJECT)}</span><span class="sep">/</span><b>${esc(VIEW_TITLE[S.tab] || S.tab)}</b>${S.tab === "map" ? `<span class="sep">›</span><span class="mono">${esc(displayName(g))}</span>${RP ? `<span class="sep">›</span><b>Trace replay</b>` : ""}` : ""}`;
+  $("#topTitle").innerHTML = `<span class="pj" title="${esc(PROJECT)}">${esc(PROJECT)}</span><span class="sep">/</span><b>${esc(VIEW_TITLE[S.tab] || S.tab)}</b>${S.tab === "map" ? `<span class="sep">›</span><span class="mono">${esc(displayName(g))}</span>${RP ? `<span class="sep">›</span><b>${TR.run ? "실행" : "Trace replay"}</b>` : ""}` : ""}`;
 }
 $("#metaPill").innerHTML = `${icon("file")}<span class="mono">${esc((M.meta.git || "no git").replace("+dirty", "*"))}</span><span class="num">${esc((M.meta.generated_at || "").slice(5, 16).replace("T", " "))}</span>`;
 if (M.meta.static && !NOTIFY) {  // import failed: this map was read from source text only (in the app: the bell, mapNotices)
@@ -3921,6 +3921,7 @@ const API_OFF = !!TR || !!new URLSearchParams(location.search).get("embed");  //
 const apiKey = (e) => `${e.file}:${e.function}`;
 const API_BY = new Map(M.entrypoints.filter(e => e.request).map(e => [apiKey(e), e]));
 const apisOf = (g) => API_OFF ? [] : [...API_BY.values()].filter(e => (e.graphs || []).includes(g.id));
+const RUNNABLE = IN_APP && !!parent.lgsRun && ![...new URLSearchParams(location.search).keys()].some(k => !["path", "v"].includes(k));  // the app's current map only: not an exported file, an old version or a comparison
 const SCHEME = { bearer: "Bearer 토큰", basic: "Basic 인증", digest: "Digest 인증", apikey: "API 키", oauth2: "OAuth2 토큰", openid: "OpenID 토큰" };
 const topVals = (q) => q.values.filter(v => !v.name.includes(".") || !q.values.some(p => v.name.replace("[]", "").startsWith(p.name + ".")));
 const apiSum = (e, n = 1) => { const q = e.request, v = topVals(q).length;
@@ -3956,7 +3957,7 @@ const WHERE_IN = { query: "쿼리", path: "경로", cookie: "쿠키", form: "폼
 const BY = { middleware: "미들웨어", dependency: "의존성 함수", handler: "코드" };
 function renderApi(head, body) {
   const ep = API_BY.get(S.api), q = ep.request, all = apisOf(G[S.graph]), main = topVals(q), kinds = new Set(q.values.map(v => v.in));
-  head.innerHTML = `${backBtn()}${icon("entry")}<h2>API 요청</h2><div class="act"><button class="icon-btn" data-act="close-api" title="닫기 (Esc)" aria-label="닫기">${icon("x")}</button></div>`;
+  head.innerHTML = `${backBtn()}${icon("entry")}<h2>API 요청</h2><div class="act">${RUNNABLE ? `<button class="btn sm" data-run="${esc(S.api)}" title="질문을 넣고 이 API 로 에이전트를 실제로 실행">${icon("play")}실행</button>` : ""}<button class="icon-btn" data-act="close-api" title="닫기 (Esc)" aria-label="닫기">${icon("x")}</button></div>`;
   const stateCell = (v) => {
     if (!v.state.length) return `<span class="muted" title="state 필드로 이어지는 곳을 코드에서 확실히 찾지 못했습니다">${v.read ? "API 코드에서 읽음" : "—"}</span>`;
     const n = nodesOf(valueSites(ep, v.name), "rb"), names = [...new Map(v.state.map(x => [x.field, x])).values()];
@@ -3985,6 +3986,7 @@ function renderApi(head, body) {
   $("#apiPick") && ($("#apiPick").onchange = (e) => { showApi(e.target.value); $("#apiPick")?.focus(); });
 }
 document.addEventListener("click", (e) => {
+  const go = e.target.closest("[data-run]"); if (go) { parent.postMessage({ lgs: "run-open", api: go.dataset.run }, location.origin); return; }
   const c = e.target.closest("[data-curl]"), v = e.target.closest("[data-apiv]"), r = e.target.closest("[data-api]");
   if (c) { navigator.clipboard?.writeText(API_BY.get(S.api).request.curl).then(() => toast("요청 예시를 복사했습니다"), () => toast("복사하지 못했습니다")); return; }
   if (v && !e.target.closest("[data-sites], [data-find]")) { pickValue(v.dataset.apiv); return; }
@@ -5025,6 +5027,8 @@ window.lgsNotifyAct = (a) => {
   else if (k === "insdb") { go({ tab: "refactor" }); setTimeout(() => $("[data-insdb]")?.click(), 50); }
 };
 window.lgsNotifyRefresh = mapNotices;  // the inspection DB header arrives later (inspection_view.js)
+
+/*__RUN_JS__*/
 
 /* ---------- boot ---------- */
 const hp = new URLSearchParams(location.hash.slice(1));

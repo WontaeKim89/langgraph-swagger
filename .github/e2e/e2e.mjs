@@ -96,6 +96,13 @@ for (const [i, proj] of projects.entries()) {
   step(`${name}: no static banner in the app`, !banner);
   const chat = await p.evaluate(() => { if (!window.lgsChat) return null; lgsChat.toggle(); return true; });
   if (chat) { await sleep(1500); await shot(`${i + 1}-${name}-chat`); const t = await p.evaluate(() => document.querySelector("#chat")?.innerText || ""); step(`${name}: chat opens`, t.length > 10, t.replace(/\s+/g, " ").slice(0, 120)); await p.evaluate(() => lgsChat.toggle()); }
+  if (i === 0) {  // the run screen: off by default, says what it does before it is switched on, and starts nothing
+    await p.click("#b-run"); let fr = null;
+    for (let k = 0; k < 60 && !fr; k++) { await sleep(500); fr = p.frames().find((f) => /\/map\?.*run=1/.test(f.url())); }
+    const on = fr && await fr.waitForSelector("#rxOn", { timeout: 20000 }).catch(() => null); await sleep(800); await shot("run-off");
+    const t = on ? await fr.locator("#detail").innerText() : ""; step("run screen: off until switched on", /비용/.test(t) && /데이터가 바뀔/.test(t) && await fr.locator("#rxGo").isDisabled(), t.slice(0, 80));
+    if (on) { await fr.click("[data-rx=close]"); await sleep(2500); }
+  }
   if (i === 0) {  // trace replay from a file
     const tf = path.resolve(process.env.LGS_E2E_TRACE || "examples/traces/refund-two-bookings.json");
     const r = await post("api/trace/import", { path: proj, file: tf });

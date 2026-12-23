@@ -298,15 +298,33 @@ class Source:
     def paths(self, o: dict, seen: tuple = ()) -> list[dict]:
         """Every way ``o`` is reached from an app: prefix, whether it is known, dependencies and middleware on the way."""
         text, known = o["prefix"]
-        here = {"prefix": text, "known": known, "deps": o["deps"], "mw": o["mw"], "app": o["app"]}
+        here = {"prefix": text, "known": known, "deps": o["deps"], "mw": o["mw"], "app": o["app"], "root": o}
         if not o["up"] or id(o) in seen:
             return [here]
         out = []
         for up, (pre, ok), deps in o["up"]:
             for w in self.paths(up, (*seen, id(o))):
-                out.append({"prefix": w["prefix"] + pre + text, "known": w["known"] and ok and known, "app": w["app"], "mw": w["mw"] + o["mw"],
+                out.append({"prefix": w["prefix"] + pre + text, "known": w["known"] and ok and known, "app": w["app"], "root": w["root"], "mw": w["mw"] + o["mw"],
                             "deps": o["deps"] if deps is None else w["deps"] + deps + o["deps"]})  # fmt: skip
         return out
+
+    def served(self, rs: list[dict]) -> dict | None:
+        """Where the app that serves these routes is: a module-level name, or a function without required arguments
+        that makes it (a run from the app loads it). None: no app found, or one only code with arguments can make."""
+        for r in rs:
+            for o in [w["root"] for w in self.paths(r["o"]) if w["app"]]:
+                fn = o["scope"]
+                if fn is None:
+                    return {"module": o["mod"], "name": o["var"], "factory": False}
+                a = fn.args
+                if self.scope.get(id(fn)) is None and len(a.posonlyargs + a.args) == len(a.defaults) and all(a.kw_defaults) and any(
+                        isinstance(x, ast.Return) and _name(x.value) == o["var"] for x in ast.walk(fn)):  # fmt: skip
+                    # app = create_app() at module level: the project's own instance, made once
+                    for t in self.p.trees[o["mod"]].body:
+                        if isinstance(t, ast.Assign) and isinstance(t.value, ast.Call) and _name(t.value.func) == fn.name and isinstance(t.targets[0], ast.Name):
+                            return {"module": o["mod"], "name": t.targets[0].id, "factory": False}
+                    return {"module": o["mod"], "name": fn.name, "factory": True}
+        return None
 
     # ---- models
     def fields(self, mod: str, cls: ast.ClassDef, depth: int = 0) -> list[dict]:
@@ -1347,6 +1365,7 @@ def build(root: str, exclude: tuple[str, ...], graphs: list[dict], schemas: dict
         if op:
             overlay(req, op)
         req["path_known"] = named[0][2]
+        req["app"] = s.served(rs)
         req["curl"] = curl(named[0][0], named[0][1], req)
         ep = next((e for e in out if e["file"] == rel and e["function"] == fn.name and e["line"] == fn.lineno), None)
         if ep is None:
@@ -1506,6 +1525,7 @@ def _demo() -> None:
             e, q = eps["ask"], eps["ask"]["request"]
             assert e["routes"] == ["POST /api/v1/bot/ask"] and q["path_known"] and e["graphs"] == ["main"], e["routes"]
             assert q["source"] == ("openapi" if mods else "code")
+            assert q["app"] == {"module": "lgs_api_app", "name": "app", "factory": False}, q["app"]
             assert [(a["scheme"], a["name"], a["required"]) for a in q["auth"]] == [("apikey", "X-Service-Key", True), ("bearer", "Authorization", False)], q["auth"]
             h = {x["name"]: (x["required"], x["via"], x["where"]) for x in q["headers"]}
             assert h == {"X-Client-Id": (True, "declared", "handler"), "X-User": (True, "read", "dependency"), "X-Region": (None, "read", "dependency"),

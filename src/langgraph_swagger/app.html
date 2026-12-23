@@ -536,6 +536,7 @@ body.dragging.in-project .dropmask { display: grid; }
   .src-seg button { padding: 0 7px; }
   .brand { font-size: 0; gap: 0; }
   .chip-br .tag { display: none; }
+  .bar .actions { gap: 4px; }
 }
 @media (max-width: 760px) {
   body { overflow: auto; }
@@ -546,7 +547,7 @@ body.dragging.in-project .dropmask { display: grid; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 /* ---------- trace import window ---------- */
-#b-trace[aria-pressed="true"] { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); color: var(--accent-2); }
+#b-run[aria-pressed="true"], #b-trace[aria-pressed="true"] { background: var(--tint); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); color: var(--accent-2); }
 .modal.trace { width: min(900px, calc(100vw - 48px)); top: 7vh; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; }
 .modal.trace .badge { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--tint); color: var(--accent); }
 .modal.trace .tr-h { display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line); }
@@ -749,6 +750,7 @@ body.dragging.in-project .dropmask { display: grid; }
       <button class="btn" id="b-opts" title="그래프·Python 설정"><svg class="i"><use href="#i-sliders"/></svg><span class="lbl lbl2">설정</span></button>
       <button class="btn" id="b-rebuild" title="다시 빌드 (⌘R)"><svg class="i"><use href="#i-refresh"/></svg><span class="lbl" id="b-rebuild-lbl">다시 빌드</span></button>
     </div>
+    <button class="btn" id="b-run" aria-pressed="false" title="질문을 넣고 이 프로젝트의 에이전트를 실제로 실행"><svg class="i"><use href="#i-play"/></svg><span class="lbl">실행</span></button>
     <button class="btn" id="b-trace" aria-pressed="false" title="실행 기록(trace) 한 건을 지도 위에서 단계별로 다시 보기"><svg class="i"><use href="#i-play"/></svg><span class="lbl">Trace 재생</span></button>
     <button class="icon-btn nbell" id="nBell" aria-haspopup="dialog" aria-expanded="false" title="알림"></button>
     <button class="icon-btn" id="b-quit" title="종료 (서버를 끄고 창을 닫습니다)"><svg class="i"><use href="#i-power"/></svg></button>
@@ -1634,12 +1636,13 @@ function renderProject() {
     openedCached = null;
     whenDrawn($("#map"), () => { const o = $("#opening"); if (o) { o.classList.add("out"); setTimeout(() => o.remove(), 220); } });
     if (TRC && TRC.path !== p.path) endReplay();
+    if (RUNC && RUNC.path !== p.path) endRun();
     $("#map").src = mapSrc(p);
     shownPath = p.path; shownVersion = p.map_version;
     trLoad();  // the retention setting and the trace list, for the map's Settings
-  } else if (shownVersion !== p.map_version && TRC) {
+  } else if (shownVersion !== p.map_version && (TRC || RUNC)) {
     shownVersion = p.map_version;  // a replay keeps its map: the new one shows when the replay ends
-    toast("코드 변경으로 지도를 다시 그렸습니다. 재생을 끝내면 새 지도가 보입니다", "refresh");
+    toast(`코드 변경으로 지도를 다시 그렸습니다. ${RUNC ? "실행 화면을 닫으면" : "재생을 끝내면"} 새 지도가 보입니다`, "refresh");
   } else if (shownVersion !== p.map_version) {
     shownVersion = p.map_version;
     swapMap(p);
@@ -2099,9 +2102,27 @@ async function trDropped(file, path) {
   if (file.size > 32 * 1024 * 1024) { TRM.err = "파일이 너무 큽니다 (32MB 까지)."; return renderTrace(); }
   trImport({ content: await file.text() });
 }
-function mapSrc(p) { return `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${TRC && TRC.path === p.path ? `&trace=${encodeURIComponent(TRC.id)}&t=${TRC.t}` : ""}`; }
+function mapSrc(p) { return `/map?path=${encodeURIComponent(p.path)}&v=${p.map_version}${TRC && TRC.path === p.path ? `&trace=${encodeURIComponent(TRC.id)}&t=${TRC.t}` : RUNC && RUNC.path === p.path ? `&run=1&t=${RUNC.t}${RUNC.api ? `&api=${encodeURIComponent(RUNC.api)}` : ""}` : ""}`; }
+// ---- run: the same map as a page that can ask the real agent (run_view.js)
+let RUNC = null;  // the run screen: { path, api, t }
+function openRun(api) {
+  const p = S.current; if (!p || !p.map) return toast("먼저 지도를 만드세요", "alert");
+  if (document.body.classList.contains("locked")) return toast("지도를 다시 그린 뒤에 실행할 수 있습니다", "alert");
+  if (TRC) endReplay();
+  RUNC = { path: p.path, api: api || "", t: Date.now() };
+  $("#b-run").setAttribute("aria-pressed", "true");
+  if ($("#map")) { $("#map").src = mapSrc(p); $("#map").focus(); }
+}
+function endRun() {
+  if (!RUNC) return;
+  RUNC = null; $("#b-run").setAttribute("aria-pressed", "false");
+  const p = S.current; if (p && $("#map")) $("#map").src = mapSrc(p);
+}
+window.lgsRun = true;  // the map's API panel may offer 실행
+$("#b-run").onclick = () => { if (!RUNC) openRun(); };
 function startReplay(id) {
   const p = S.current; if (!p) return;
+  if (RUNC) endRun();
   const t = TRM.list.find((x) => x.id === id);
   TRC = { path: p.path, id, t: Date.now(), short: t && t.version && t.version.short, current: !t || !t.version || t.version.map === "current" };
   closeModal();
@@ -2117,6 +2138,8 @@ $("#b-trace").onclick = () => openTrace();
 addEventListener("message", (ev) => {
   if (ev.origin !== location.origin || !ev.data) return;
   if (ev.data.lgs === "trace-end") endReplay();
+  else if (ev.data.lgs === "run-open") openRun(String(ev.data.api || ""));
+  else if (ev.data.lgs === "run-end") endRun();
   else if (ev.data.lgs === "trace-open") openTrace();
   else if (ev.data.lgs === "trace-commit") openTrace("commits", ev.data.id);
 });
