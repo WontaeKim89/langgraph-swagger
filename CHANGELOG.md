@@ -4,6 +4,25 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.50.0 · 2026-12-23
+
+**The list of environment variables follows the code a run uses**
+
+### New
+
+- Variable names kept in a list or dict and read in a loop are found: class attributes, merged dicts and lists given as an argument too. Only names the code proves are shown; the rest stays under 이름을 코드에서 정하는 변수 (names the code makes up).
+- Pasted lines whose name is not in the list are taken for the run too, shown apart under 목록에 없는 이름 (names not in the list), and hidden, kept and deleted like any typed value. PATH, HOME, PYTHON* and the like are not taken.
+
+### Improved
+
+- Required is decided only by code a run can reach. Names read only in tests, scripts or left-out folders are no longer asked for.
+- A value read in one branch only, or one of several names where any will do, is not called Required.
+- When no value is proven to be required, the screen says so and shows how many of the names the code reads are filled. The .env files found are ordered by that count.
+
+### Fixed
+
+- The count stayed at 0/6 with the right .env linked, and every run began with a warning: names read by test code were counted.
+
 ## v1.49.0 · 2026-12-23
 
 **Who fills a tool argument, through shared executors too**

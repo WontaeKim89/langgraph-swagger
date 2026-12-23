@@ -654,7 +654,8 @@ def infra_md(model: dict, key: str = "") -> str:
     if e:
         out = [f"# env `{e['name']}` ({e['kind']}; value never read)"]
         out += [f"- {terms.need(e)}" + (" (the readers differ; this is the strictest)" if e.get("differ") else "")] if "required" in e else []
-        out += [f"- read at {_loc(r['file'], r['line'])}" + (f": {terms.need(r)}" if "required" in r else " (has a default)" if r.get("default") else "") for r in e["read_by"]]
+        out += [f"- read at {_loc(r['file'], r['line'])}" + (f": {terms.need(r)}" if "required" in r else " (has a default)" if r.get("default") else "")
+                + (f" (the name is written at {_loc(*r['named'])})" if r.get("named") else "") + (" (a test or a left-out folder: does not count)" if r.get("side") else " (a file no run gets to)" if r.get("off") else "") for r in e["read_by"]]
         out += [f"- set by {d['source']} {_loc(d['file'], d['line'])}{' -> ' + d['ref'] if d.get('ref') else ''}" for d in e["defined_in"]]
         if e["flags"]:
             out.append("- flags: " + ", ".join(e["flags"]))
