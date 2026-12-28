@@ -176,7 +176,7 @@
     const cm = window.lgsVersions?.count(r.sha), base = X.base === r.sha;
     return `<div class="cg${on ? " on" : ""}${nz ? " nz" : ""}${base ? " base" : ""}${X.pick && !on ? " pickable" : ""}">
       <button class="cg-h" data-csel="${E(r.sha)}" aria-expanded="${!nz || open}"${X.pick && !on ? ` title="이 머지를 비교 기준으로"` : ""}>
-        <span class="cg-t">${r.pr ? `<b class="pr">#${r.pr}</b>` : `<span class="mono">${E(r.short)}</span>`}<span class="ttl">${E(r.title)}</span>${cm?.n ? `<span class="cg-cm" title="이 버전에서 남긴 의견 ${cm.n}개 (열림 ${cm.open})">${I("cm", "i sm")}${cm.n}</span>` : ""}</span>
+        <span class="cg-t">${r.pr ? `<b class="pr">#${r.pr}</b>` : `<span class="mono">${E(r.short)}</span>`}<span class="ttl">${E(r.title)}</span>${cm?.n ? `<span class="cg-cm" title="이 버전에서 남긴 의견 ${cm.n}개 (열림 ${cm.open})">${I("cm", "i sm")}${cm.n}</span>` : ""}${window.lgsExplain?.mark(r) || ""}</span>
         <span class="cg-m">${av(r.who.authors[0] || "?")}<span class="nm">${E(r.who.authors.join(", "))}${r.who.co.length ? ` <span class="muted">+ ${E(r.who.co.join(", "))}</span>` : ""}</span>${r.current ? `<span class="cst open">지도 기준</span>` : ""}${base ? `<span class="cst me">비교 기준</span>` : ""}<span class="muted">${ago(r.date)}</span></span>
         ${nz ? `<span class="cg-nz">${I("cfold", "i sm")}접힘 · ${NOISE[nz]}</span>` : r.chips.length || r.by_file ? `<span class="cg-c">${r.by_file ? `<span class="cst done" title="이 머지의 지도가 아직 없어 노드가 든 파일을 바꿨는지로 찾았습니다">파일 기준</span>` : ""}${r.chips.map((c) => `<span class="cst ${/−/.test(c) && !/\+/.test(c) ? "gone" : /^노드 \+|^경로 \+|^tool/.test(c) ? "ok" : "chg"}">${E(c)}</span>`).join("")}</span>` : ""}
       </button>${!nz || open ? `<div class="cg-l">${lines}</div>` : ""}</div>`;
@@ -192,7 +192,7 @@
       </div>
       <div class="cf-note" id="cNote" hidden></div>
       <div class="scroll" id="cRows"></div>
-      <div class="chfoot muted">AI 없이 코드 비교로 만든 문장</div>`;
+      <div class="chfoot muted" id="cFoot">AI 없이 코드 비교로 만든 문장</div>`;
   }
   function listPaint() {
     const L = X.list, f = X.f, on = active(), sv = (sel, v) => { const el = $(sel); if (el && document.activeElement !== el && el.value !== v) el.value = v; };
@@ -201,6 +201,7 @@
     $("#cRange").hidden = f.p !== "custom";
     $$("#cFilt [data-cc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.cc === (f.c || ""))));
     // people: the whole period's when filtered (from the server), else the loaded 20
+    if (window.lgsExplain) { const h = lgsExplain.foot(), el = $("#cFoot"); if (el._h !== h) { el.classList.add("xd"); el.innerHTML = h; el._h = h; } }
     const names = on && L.authors ? L.authors : [...new Set(L.rows.flatMap(people))].sort();
     if (f.who && !names.includes(f.who)) names.unshift(f.who);
     const wh = `<option value="">모든 작성자${on && L.authors ? ` (${L.authors.length})` : ""}</option>${names.map((n) => `<option${n === f.who ? " selected" : ""}>${E(n)}</option>`).join("")}`;
@@ -232,7 +233,7 @@
     const cmp = `<div class="cp-cmp"><span class="muted">비교</span><b>${P.ra ? E(lbl(P.ra)) : P.a ? `<span class="mono">${E(P.a.slice(0, 7))}</span>` : "—"}</b><span class="muted">→</span><b>${E(lbl(r))}</b>${P.custom ? `<span class="cst me">직접 고른 기준</span><button class="lnk" data-cbase="">바로 앞 머지로</button>` : ""}
         <button class="lnk" data-cpick="${X.pick ? 0 : 1}">${X.pick ? "기준 고르기 취소" : "기준 바꾸기"}</button></div>`;
     return `<div class="cp-h"><div class="cp-t"><h2>${E(r.title)}</h2>${r.pr ? `<span class="cp-n">#${r.pr}</span>` : `<span class="mono muted">${E(r.short)}</span>`}</div>
-        <button class="btn sm" data-cvopen="${E(r.sha)}" title="${r.current ? "지금 지도가 이 시점입니다" : "이 머지 직후의 지도를 엽니다 (읽기 전용, 자동 반영 멈춤)"}">${I("eyec")}${r.current ? "지도 보기" : "이 시점 지도 열기"}</button>
+        ${window.lgsExplain?.button(r, P.a) || ""}<button class="btn sm" data-cvopen="${E(r.sha)}" title="${r.current ? "지금 지도가 이 시점입니다" : "이 머지 직후의 지도를 엽니다 (읽기 전용, 자동 반영 멈춤)"}">${I("eyec")}${r.current ? "지도 보기" : "이 시점 지도 열기"}</button>
         ${r.url ? `<a class="btn sm" href="${E(r.url)}" target="_blank" rel="noopener">${I("gh")}GitHub</a>` : ""}</div>${cmp}
       <div class="cp-m">${av(w.authors[0] || "?")}<b>${E(w.authors.join(", ") || "?")}</b>${r.gh_author && !w.authors.includes(r.gh_author) ? `<span class="muted">@${E(r.gh_author)}</span>` : ""}
         ${w.co.length ? `<span class="muted">공동 ${E(w.co.join(", "))}</span>` : ""}<span class="csep">·</span><span>머지 ${by ? `<b>${E(by)}</b>` : `<span class="muted" title="squash 머지는 git 에 누가 눌렀는지 남지 않습니다. GitHub 에 연결하면 보입니다">알 수 없음</span>`}</span>
@@ -410,6 +411,7 @@
     const cm = r && window.lgsVersions?.count(r.sha); $("#cNC").textContent = cm?.n || "";
     $$("#cWork [data-ctab]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.ctab === X.tab)));
     bodyEl();
+    window.lgsExplain?.win();  // its window lies over this view, which was just drawn (again)
   }
   const vtHash = () => { const h = new URLSearchParams(location.hash.slice(1)); if (h.get("tab") !== VIEW) return; if (X.tab === "files") h.delete("vt"); else h.set("vt", X.tab); history.replaceState(null, "", "#" + h); };
   function select(sha, focus) {

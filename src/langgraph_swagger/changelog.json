@@ -1,6 +1,36 @@
 {
  "versions": [
   {
+   "version": "1.51.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "Versions 에서 AI 로 변경 설명 문서 만들기",
+    "en": "A document that explains a merge, written by your AI"
+   },
+   "ko": {
+    "new": [
+     "Versions 의 PR 설명에 상세설명 버튼을 넣었습니다. 누르면 연결된 Claude 나 ChatGPT 가 그 머지의 현상, 원인, 수정사항, 케이스별 동작 경로, 영향, 용어를 한 장짜리 문서로 씁니다.",
+     "문서는 이 컴퓨터에 저장되고 다시 열 때는 AI 를 쓰지 않습니다. 머지 이력 아래의 만든 상세설명에서 열기, 다시 만들기, 삭제, 모두 삭제를 할 수 있습니다. 캐시를 비워도 남고, 프로젝트를 최근 목록에서 지우면 함께 삭제됩니다.",
+     "AI 가 연결돼 있지 않으면 채팅의 연결 화면이 열리고, 연결하면 문서를 바로 만들기 시작합니다."
+    ],
+    "improved": [
+     "바뀐 코드까지 보낼지는 레포마다 한 번 묻고, 채팅의 소스 읽기 설정과 같이 씁니다. .env 와 키 파일, 비밀 값, 설정 파일의 환경변수 값은 보내지 않습니다. 팀 옵션에서 AI 를 끈 레포에서는 만들 수 없습니다."
+    ],
+    "fixed": []
+   },
+   "en": {
+    "new": [
+     "The PR description in Versions has a 상세설명 (explain) button. The connected Claude or ChatGPT writes one page about that merge: what went wrong, why, what was changed, the steps each case takes, effects and terms.",
+     "Documents stay on this computer and open again without AI. 만든 상세설명 under the merge list opens, makes again and deletes one or all of them. Clearing the cache keeps them; removing the project from the recent list deletes them.",
+     "Without a connected AI the chat's connection screen opens, and the document starts by itself once connected."
+    ],
+    "improved": [
+     "Whether changed code may be sent is asked once per repo and shared with the chat's source setting. .env and key files, secret values and the values of environment variables in configuration files are never sent. Not available where the team options turn AI off."
+    ],
+    "fixed": []
+   }
+  },
+  {
    "version": "1.50.0",
    "date": "2026-12-23",
    "title": {

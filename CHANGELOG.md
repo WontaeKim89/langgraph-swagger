@@ -4,6 +4,20 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.51.0 · 2026-12-29
+
+**A document that explains a merge, written by your AI**
+
+### New
+
+- The PR description in Versions has a 상세설명 (explain) button. The connected Claude or ChatGPT writes one page about that merge: what went wrong, why, what was changed, the steps each case takes, effects and terms.
+- Documents stay on this computer and open again without AI. 만든 상세설명 under the merge list opens, makes again and deletes one or all of them. Clearing the cache keeps them; removing the project from the recent list deletes them.
+- Without a connected AI the chat's connection screen opens, and the document starts by itself once connected.
+
+### Improved
+
+- Whether changed code may be sent is asked once per repo and shared with the chat's source setting. .env and key files, secret values and the values of environment variables in configuration files are never sent. Not available where the team options turn AI off.
+
 ## v1.50.0 · 2026-12-23
 
 **The list of environment variables follows the code a run uses**
