@@ -363,6 +363,12 @@ def main() -> int:
         call = calls()[-1]
         step("ChatGPT makes it too, with every tool off", s["docs"][0]["model"] == "GPT Demo" and call["provider"] == "codex" and call["around"] == [] and {"shell_tool", "unified_exec", "view_image", "image_generation"} <= set(call["argv"])
              and call["argv"][call["argv"].index("-s") + 1] == "read-only" and 'web_search="disabled"' in call["argv"] and {"--ephemeral", "--ignore-user-config", "--ignore-rules"} <= set(call["argv"]), (s, call["argv"]))  # fmt: skip
+        exe, n = Path(env["LGS_CODEX"]), len(calls())
+        exe.rename(exe.with_suffix(".gone"))
+        chat("chat/auth")
+        r = post("start", a=a, b=b)
+        step("the CLI is not installed: says so, nothing sent", r.get("need") == "install" and len(calls()) == n, r)
+        exe.with_suffix(".gone").rename(exe)
         chat("chat/connect", provider="claude")
 
         # code stays here
