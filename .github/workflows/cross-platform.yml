@@ -38,7 +38,7 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
@@ -146,6 +146,8 @@ jobs:
           # a linked .env and typed values: they reach the agent, and are in no answer, file, log or command line
           py="$W/envin/.venv/bin/python"; [ "$RUNNER_OS" = Windows ] && py="$W/envin/.venv/Scripts/python.exe"
           "$py" .github/e2e/env_input.py run "$W/envin" 8772 -- lgs app
+          # Versions, 상세설명: every state and guard, with stand-ins for the two AI CLIs
+          "$py" .github/e2e/explain_ai.py "$W/explain" 8773 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
@@ -177,7 +179,7 @@ jobs:
             ${{ env.W }}/shots
             ${{ env.W }}/app.log
 
-  # The same search for planted values on a Mac, with a scratch keychain file.
+  # The same search for planted values, and 상세설명 with stand-in CLIs, on a Mac (scratch keychain file).
   env-input-mac:
     runs-on: macos-latest
     timeout-minutes: 15
@@ -192,6 +194,7 @@ jobs:
           uv venv --python 3.12 "$W/envin/.venv"
           uv pip install --python "$W/envin/.venv" langgraph
           "$W/envin/.venv/bin/python" .github/e2e/env_input.py run "$W/envin" 8772 -- "$(uv tool dir --bin)/lgs" app
+          "$W/envin/.venv/bin/python" .github/e2e/explain_ai.py "$W/explain" 8773 -- "$(uv tool dir --bin)/lgs" app
 
   # A company TLS proxy whose CA (and forged leaf) has no Authority Key Identifier, put in the
   # OS trust store as IT does. On Python 3.13 v1.22.0's update check fails ("Missing Authority

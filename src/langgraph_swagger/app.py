@@ -25,6 +25,7 @@ import json
 import os
 import plistlib
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -55,6 +56,8 @@ from langgraph_swagger import (
     secretstore,
     update,
 )
+from langgraph_swagger import explain as explainmod
+from langgraph_swagger import explain_page
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
 from langgraph_swagger import runs as runsmod
@@ -653,6 +656,8 @@ class App:
         self.collab = collab.Collab(home, gitsync.gh_path)
         self.remotes: dict[str, codehost.Remote | None] = {}  # code root -> its code host repo
         self.updater = update.Updater(self, version())
+        self.explain = explainmod.Explain(self)  # Versions › 상세설명: made on a click only
+        self.explain_token = secrets.token_urlsafe(24)  # in the map page only; every /api/explain/* request needs it
         self.runs = runsmod.Runs(self)  # the agent run from the app: off until switched on for a project
         self._whatsnew_mark()
         # left over if the app quit while forget() was deleting in the background
@@ -1216,6 +1221,7 @@ class App:
             for d in (self.info, self.cands, self.checks):
                 d.pop(path, None)
             self.save()
+            self.explain.forget(path)  # its 상세설명 documents, and one being made
             self.chat.forget(path)  # its chat history and Claude Code sessions go with it
             # renamed away at once (same volume): a reopen right after must not find them
             own_clone = Path(path).parent == self.home / "repos"  # opened by URL
@@ -2240,11 +2246,13 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         return
 
-    def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+    def _send(self, code: int, body: bytes, ctype: str = "application/json", extra: dict | None = None) -> None:
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "SAMEORIGIN")  # no other site may put the app in a frame
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -2261,6 +2269,10 @@ class _Handler(BaseHTTPRequestHandler):
             return False  # a page on another site, even a no-cors GET
         origin = self.headers.get("Origin")
         return origin is None or urlparse(origin).netloc in ok
+
+    def _explain_ok(self, given: str = "") -> bool:
+        given = self.headers.get("X-LGS-Explain") or given
+        return secrets.compare_digest(given.encode("utf-8", "replace"), self.app.explain_token.encode())
 
     def _known(self, path: str) -> bool:
         return any(e["path"] == path for e in self.app.recent)
@@ -2299,6 +2311,19 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200 if page else 404, page or "아직 지도가 없습니다".encode(), "text/html; charset=utf-8")
         elif url.path.startswith("/api/run/") and self._known(q.get("path", "")):
             self._json(*self.app.runs.route(url.path[9:], q["path"], self.headers.get("X-LGS-Run") or "", q, False))
+        elif url.path.startswith("/api/explain/") and self._known(q.get("path", "")):
+            # the document's frame cannot send a header: its address carries the token
+            if not self._explain_ok(q.get("t", "") if url.path == "/api/explain/doc" else ""):
+                self._json({"error": "이 앱의 지도 화면에서만 쓸 수 있습니다."}, 403)
+            elif url.path == "/api/explain/state":
+                self._json(self.app.explain.state(q["path"]))
+            else:
+                key = q.get("key", "")
+                rec = self.app.explain.read(q["path"], key) if url.path == "/api/explain/doc" and explainmod.KEY.fullmatch(key) else None
+                if rec:
+                    self._send(200, explain_page.page(rec["doc"], q.get("theme", "")), "text/html; charset=utf-8", {"Content-Security-Policy": explain_page.CSP})
+                else:
+                    self._send(404, "문서가 없습니다".encode(), "text/plain; charset=utf-8")
         elif url.path == "/map" and q.get("trace") and self._known(q.get("path", "")):
             page = self.app.trace_page(q["path"], q["trace"])
             if page:
@@ -2348,6 +2373,9 @@ class _Handler(BaseHTTPRequestHandler):
                 tags += b"<script src='/diffview.js'></script>"
                 tags += b"<link rel='stylesheet' href='/changes.css'>"
                 tags += b"<script src='/changes.js'></script>"
+                tags += f"<script>window.LGS_EXPLAIN = '{self.app.explain_token}'</script>".encode()
+                tags += b"<link rel='stylesheet' href='/explain.css'>"  # Versions › 상세설명
+                tags += b"<script src='/explain.js'></script>"
                 tags += b"<link rel='stylesheet' href='/code_view.css'>"  # the Code view (⌘8)
                 tags += b"<script src='/code_view.js'></script>"
                 body = body.replace(b"</body>", tags + b"</body>", 1)
@@ -2387,7 +2415,8 @@ class _Handler(BaseHTTPRequestHandler):
                           "/collab.js", "/collab.css", "/changes.js", "/changes.css",
                           "/diffview.js", "/diffview.css", "/loading.js",
                           "/home.js", "/home.css", "/notify.js", "/notify.css",
-                          "/code_view.js", "/code_view.css"):  # fmt: skip
+                          "/code_view.js", "/code_view.css",
+                          "/explain.js", "/explain.css", "/explain_page.css"):  # fmt: skip
             body = resources.files("langgraph_swagger").joinpath(url.path[1:]).read_bytes()
             ctype = "text/javascript" if url.path.endswith(".js") else "text/css"
             self._send(200, body, ctype + "; charset=utf-8")
@@ -2444,6 +2473,13 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(*app.runs.route(route[9:], path, self.headers.get("X-LGS-Run") or "", body, True))
             else:
                 self._json({"error": "모르는 프로젝트입니다."}, 404)
+        elif route.startswith("/api/explain/"):  # sends a merge to the user's AI: the map page only (its token), known projects only
+            if not self._explain_ok():
+                self._json({"error": "이 앱의 지도 화면에서만 쓸 수 있습니다."}, 403)
+            elif self._known(path):
+                self._json(*explainmod.route(app, route[13:], path, body))
+            else:
+                self._json({"error": "모르는 프로젝트입니다."}, 404)
         elif route == "/api/pick":
             prompt = str(body.get("prompt") or "LangGraph 프로젝트 폴더를 선택하세요")[:200]
             applog("picker (server): open")
@@ -2472,6 +2508,8 @@ class _Handler(BaseHTTPRequestHandler):
                                          bool(body.get("sso")), str(body.get("email") or "")))  # fmt: skip
             elif body.get("edit"):
                 self._json(c.edit_account(aid, str(body.get("label") or ""), str(body.get("color") or "")))
+            elif body.get("remove") and app.explain.uses(aid):
+                self._json({"error": "이 계정으로 상세설명을 만드는 중입니다. 끝난 뒤에 제거할 수 있습니다."})
             elif body.get("remove"):
                 self._json(c.remove_account(aid))
             elif body.get("confirm"):
@@ -3203,6 +3241,7 @@ def main(argv: list[str]) -> int:
     if app.job and app.job.running:
         app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
     app.runs.close()  # nor a run of the agent
+    app.explain.close()  # nor an AI call for a 상세설명
     for r in list(app.chat.repos.values()):  # chat engines (their sessions resume next time)
         if r.engine:
             r.engine.stop()

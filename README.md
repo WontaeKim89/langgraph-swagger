@@ -168,6 +168,10 @@ Pick a merge to see its PR description, a GitHub-style **Files changed** tab (th
 
 ![Versions: the PR description with 이 시점 지도 열기, the graph after the merge, the merge list with its filter bar](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-versions.webp)
 
+**상세설명** (explain) next to it has the Claude or ChatGPT account of the chat write one page about the merge: what went wrong, why, what was changed, the steps each case takes and what to check. Only on a click; the document stays on your computer. The app asks once per repo whether code may be sent, and never sends `.env` files, secrets or environment values. The AI runs nothing and can be wrong, so compare it with the diff.
+
+![The document of a merge: summary, test status, the steps each case takes](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-explain.webp)
+
 ![Files changed, opened at the hunk of the clicked sentence](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-versions-files.webp)
 
 ### Inspection (self-check)
