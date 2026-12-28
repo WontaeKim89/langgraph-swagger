@@ -87,7 +87,7 @@
     if (want && !frame()) return;
     C.open = want;
     if (want) { C.pop = null; load(true); requestAnimationFrame(() => el.q.focus()); }
-    else { closeAC(); document.body.classList.remove("chat-focus"); }
+    else { dropWant(); closeAC(); document.body.classList.remove("chat-focus"); }
     place(); render();
   }
   function bounds() {  // the map area: below the top bar, above the footer
@@ -322,10 +322,13 @@
   const gate = () => {
     if (!C.st) return null;
     const a = C.st.auth || {};
+    if (C.want) return "provider";  // Versions › 상세설명 waits for a connection
     if (C.switching || !C.st.provider || !a.installed || (!a.logged_in && !curConv())) return "provider";
     if (C.st.settings.source === undefined) return "source";
     return null;
   };
+  const wantReady = () => !C.want?.ask || typeof C.want.src === "boolean";
+  function dropWant(tell = true) { const w = C.want; C.want = null; if (w) { C.pick = null; if (tell) w.cancel?.(); } }
   // first run (and after 연결 해제 / 다른 모델로 바꾸기): pick a provider, then connect it explicitly
   function providerHTML() {
     const ps = C.st.providers || {}, L = C.st.login || {};
@@ -345,8 +348,18 @@
         <span class="pmark">${provIc(p)}</span><div class="pbody"><div class="pname"><b>${esc(PROV[p].full)}</b>${cur ? `<span class="tag">연결됨</span>` : ""}<span class="radio"></span></div>
         <ul class="pst">${rows}</ul>${inst}</div></div>`;
     };
-    const can = C.pick && ready(C.pick);
-    const why = !C.pick ? "답할 AI 를 선택하세요" : !ps[C.pick]?.logged_in ? `${PROV[C.pick].name} 로그인을 먼저 마치세요` : "";
+    const w = C.want, can = C.pick && ready(C.pick) && (!w || wantReady());
+    const why = !C.pick ? "답할 AI 를 선택하세요" : !ps[C.pick]?.logged_in ? `${PROV[C.pick].name} 로그인을 먼저 마치세요` : w && !wantReady() ? "보낼 내용을 선택하세요" : "";
+    if (w) return `<div class="cgate pgate"><span class="badge">${ic("spark")}</span><h3>상세설명을 만들 AI 를 연결하세요</h3>
+      <p>연결하면 <b>${esc(w.label)}</b> 문서를 바로 만들기 시작합니다.</p>
+      <div class="pcards" role="radiogroup" aria-label="AI 선택">${card("claude")}${card("codex")}</div>
+      ${w.ask ? `<div class="srcq" role="radiogroup" aria-label="보낼 내용">
+        <label><input type="radio" name="wsrc" value="on" ${w.src === true ? "checked" : ""}><span><b>바뀐 코드까지 보내기</b><small>원인과 동작 경로를 코드로 확인해서 씁니다. .env·키 파일과 비밀 값, 환경변수 값은 빼고 보냅니다.</small></span></label>
+        <label><input type="radio" name="wsrc" value="off" ${w.src === false ? "checked" : ""}><span><b>PR 설명과 지도만 보내기</b><small>코드는 나가지 않습니다. 확인 필요 항목이 많아집니다.</small></span></label></div>` : ""}
+      <button class="btn primary lg" data-c="connect" ${can ? "" : "disabled"}>${ic("link")}${C.pick ? `${PROV[C.pick].name} 연결하고 만들기` : "연결하고 만들기"}</button>
+      ${why ? `<span class="fine">${why}</span>` : ""}
+      <span class="fine">이 계정의 구독 사용량에서 차감됩니다. ${w.ask ? "보낼 내용은 채팅의 소스 읽기 설정과 같이 씁니다. " : ""}앱은 CLI 의 토큰을 읽거나 저장하지 않습니다.
+        <a href="#" data-c="want-cancel">취소</a> · <a href="#" data-c="recheck">다시 확인</a></span></div>`;
     return `<div class="cgate pgate"><span class="badge">${ic("spark")}</span><h3>어떤 AI 로 답할까요?</h3>
       <p>이 컴퓨터에 로그인된 구독 계정을 그대로 씁니다. API 키는 필요 없습니다.</p>
       <div class="pcards" role="radiogroup" aria-label="AI 선택">${card("claude")}${card("codex")}</div>
@@ -405,7 +418,7 @@
     else if (!conv || !conv.messages.length) morph(el.body, emptyHTML());
     else morph(el.body, conv.messages.map((m, i) => (m.role === "user" ? userHTML(m) : answerHTML(m, conv.id + ":" + i, i))).join(""));
     if (C.adding || C.confirmQ != null) el.body.scrollTop = 0;
-    else if (stick || busy()) el.body.scrollTop = el.body.scrollHeight;
+    else if ((stick && !C.want) || busy()) el.body.scrollTop = el.body.scrollHeight;
   }
   const userHTML = (m) => `<div class="mu"><div class="bub">${esc(m.text)}</div>${(m.attached || []).map((a) => `<span class="seen" title="${esc(a.label)}">${ic("spark")}${esc(a.label)}</span>`).join("")}${m.shown?.where ? `<span class="seen">${ic("eye")}${esc(m.shown.where)}</span>` : ""}</div>`;
   const argText = (inp) => Object.values(inp || {}).map((v) => (Array.isArray(v) ? v.join(", ") : v)).filter((v) => v !== "" && v != null).join(" · ");
@@ -677,7 +690,8 @@
     for (let n = 0; n < 150 && C.path; n++) {
       await new Promise((r) => setTimeout(r, 2000));
       const a = await post("/api/chat/auth", {});
-      if (a[p]?.logged_in) { toast(`${PROV[p].name} 에 로그인했습니다${C.st?.provider === p ? "" : ". 연결을 눌러 시작하세요"}`); break; }
+      if (a[p]?.logged_in && C.want && C.pick === p && wantReady()) { await load(); await connect(p); break; }  // 상세설명 was waiting for this
+      if (a[p]?.logged_in) { toast(`${PROV[p].name} 에 로그인했습니다${C.want ? (wantReady() ? "" : ". 보낼 내용을 선택하세요") : C.st?.provider === p ? "" : ". 연결을 눌러 시작하세요"}`); break; }
       await load();
       if (!C.st?.login?.[p]?.running) break;
     }
@@ -691,6 +705,8 @@
     C.switching = false; C.pick = null; C.pop = null;
     if (!same) { C.conv = null; C.fresh = true; C.applied = {}; if (C.aiMsg) clearAI(); }
     toast(`${PROV[p].name} 에 연결했습니다`);
+    const w = C.want;
+    if (w) { C.want = null; toggle(false); return w.ready(w.ask ? w.src : null); }  // the document starts by itself
     await load(); el.q.focus();
   }
   async function disconnect() {
@@ -791,6 +807,7 @@
     if (c === "recheck") { e.preventDefault(); await post("/api/chat/auth", {}); return load(); }
     if (c === "connect") return connect(C.pick);
     if (c === "switch") { C.switching = true; C.pick = C.st?.provider === "claude" ? "codex" : "claude"; return render(); }
+    if (c === "want-cancel") { e.preventDefault(); return toggle(false); }
     if (c === "switch-cancel") { e.preventDefault(); C.switching = false; C.pick = null; return render(); }
     if (c === "disconnect") return disconnect();
     if (c === "acct-add") { C.adding = { label: "개인", color: "#e8833a" }; return render(); }
@@ -820,6 +837,7 @@
     if (c === "rebuild") return rebuildOrRefresh();
     if (c === "clear-ai") return clearAI();
   });
+  el.chat.addEventListener("change", (e) => { if (e.target.name === "wsrc" && C.want) { C.want.src = e.target.value === "on"; render(); } });
   el.chat.addEventListener("keydown", (e) => {
     const r = e.target.closest("[data-conv], [data-pick]");
     if (r && r === e.target && (e.key === "Enter" || (e.key === " " && r.dataset.pick))) { e.preventDefault(); r.click(); }
@@ -889,6 +907,14 @@
       if (C.st?.provider !== p) await connect(p);
       return true;
     },
+    // Versions › 상세설명 without a usable AI: this screen, held for that document. null: it was closed there
+    connectFor(w) {
+      if (!w) { if (C.want) { dropWant(false); toggle(false); } return; }
+      C.want = { ...w, src: C.st?.public ? true : null }; C.adding = null; C.confirmQ = null; C.pick = null;
+      if (C.mode === "mini") C.mode = "float";
+      toggle(true); el.body.scrollTop = 0;
+    },
+    isPublic: () => C.st?.public === true,
     attachThread(t) { if (!C.open) toggle(true); C.thread = t; C.off = false; renderCtx(); el.q.focus(); },
     rerender: () => renderBody(),
     sourceSetting: () => (C.st ? C.st.settings?.source ?? null : null),
