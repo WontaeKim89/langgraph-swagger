@@ -629,12 +629,38 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
   - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights = 1)`; an argument that can be left out is lighter), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, default, [tag](#value-tags) and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section), and under it [who fills it](#who-fills-a-tool-argument), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
   ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
   - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
-- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and a click on a row opens [the request panel](#api-request). Model calls the API code makes itself (a startup check, not a node) are listed under it.
+- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and a click on a row opens [the request panel](#api-request). A route that streams also has [its SSE events per situation](#sse-response). Model calls the API code makes itself (a startup check, not a node) are listed under it.
 - **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
 
 Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 8).
 
 **Many sub-agents.** Rows of things that come from your code (sub-agent chips, State schema tabs, the Tools agent filter) look the same as before while they fit; past that they keep what fits and fold the rest into **+N ▾**. In every such list `↑` `↓` move, `Enter` opens, `Esc` closes and returns to the button, and `/` goes back to the search box. A trace replay with more steps than fit in the timeline gets a search button next to 다음 that jumps to a step by node name. The Flow draws up to 500,000 characters of Mermaid source (about 600 sub-agents in the shape of a dispatcher that calls each one from a node; 120 draw in under a second); past that the canvas says so and points to the sub-agent list and Copy Mermaid instead of going blank. Long descriptions expand on click. Older links such as `#tab=tools` still open the matching tab; `#tab=health` and `#tab=audit` (the removed Health view) open the Map.
+
+<a id="sse-response"></a>
+### SSE response
+
+![SSE response: the situations, the events of the normal end and the fields of the picked event](assets/readme-sse.webp)
+
+Since v1.52.0. For a FastAPI route that streams Server-Sent Events, Entry points has an **응답** (response) column with **SSE 상황 N**. The same button is in the API request panel. It opens the events the route sends, one situation at a time. A situation is one way the response can end, not one path through the graph: 끝까지 진행 (normal end), 사용자 응답 대기 (waits for the user), 중간에 종료 (early stop), 오류 (error).
+
+- **원문** is the text as it goes out. Plain text is in the code. A dotted value is an example made from its type (`uuid4().hex`, a model's words). **코드로 확인 못함** means the code of this repo does not show it.
+- **필드별** shows the same by field, **상황 비교** puts all situations in one table and lists the fields whose value differs.
+- **반복**: sent several times. **있을 때만**: sent only when its condition holds (rest the pointer on it). Events of nodes that run at the same time are in one frame, their order can change. Before an error, the events that may already have gone out are in one frame too.
+- **이벤트가 더 있을 수 있음** lists what was found without a place in the order, and lines whose content is not known.
+- The right side has every field of the picked event: type, 항상 (always) or 있을 때만, the fixed values, the situations that send it and the code lines.
+- **이 상황 복사** copies one situation. The arrow next to it has the options: messenger or Markdown, field list, branch and commit (on), conditions and file locations (off, they contain internal names).
+- The **×** on a situation hides it, on this computer only. 숨긴 상황 (hidden) at the end of the list brings it back.
+
+How it is read: the source text only. It follows `StreamingResponse`, `EventSourceResponse` and `ServerSentEvent`, your own formatting functions, generators and queues, `get_stream_writer()` in the nodes of the graph, `interrupt()`, early returns, `raise` and `except`. Nothing is run, nothing is sent, no AI is used. If the import failed, it still works from the source.
+
+What it cannot show: bytes passed on from another server, content made inside a library, WebSocket messages, and frameworks other than FastAPI. A repo deployed with `langgraph.json` alone gets a note, because LangGraph Server decides the format; `custom` events your nodes write are listed there.
+
+**AI로 예시 채우기** (fill in the examples, in the app only). The AI the chat is connected to writes the dotted values, the content of events marked unknown, and one sentence about the situation. Only on a click.
+
+- The app checks the answer itself: the same events in the same order with the same names, the same fields, the declared types, no change to a value the code fixes, nothing that looks like a secret or a real person's data. If it does not fit, the AI may correct it once. After that the code view stays and the reason is shown.
+- Everything the AI wrote is marked **AI 추정** (AI guess), on the screen and in the copied text. **코드 기반 / AI 예시** switches between the two, and the copied text says which one it is.
+- What is sent: the events of this situation and, if you allow code for this repo (the same setting as the chat), only the functions that send them. `.env` and key files, secrets and environment values are left out. The AI has no tools. `ai_chat: deny` in the team options turns it off.
+- A result stays on this computer (`sse/` in the app's folder) and opens again without AI. When the events of that situation change in the code, it is no longer shown. 다시 만들기 replaces it, 삭제 removes it, and removing the project from the recent list deletes all of them.
 
 ### API request
 
@@ -1202,6 +1228,9 @@ src/langgraph_swagger/
   inspection_view.js   Inspection view: tabs, selection, exclude, bulk issues, export (+ inspection_view.css)
   suggest.py       the suggested change per Refactoring item (AST line spans -> unified diff)
   refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
+  sse.py           what a route streams over SSE, per situation (source AST)
+  sse_view.js      the SSE response screen, comparison, copied text (+ sse_view.css)
+  sse_fill.py      AI로 예시 채우기: open values, the code that goes along, the check of the answer
   explain.py       상세설명 (Versions): facts of a merge, the AI call, checks, saved documents
   explain_page.py  the document as a fixed page, everything escaped, no script (+ explain_page.css)
   explain.js       the button, window, progress and list of documents (+ explain.css)

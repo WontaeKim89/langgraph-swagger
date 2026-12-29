@@ -72,6 +72,8 @@ def render_html(
         .replace("/*__INFRA_JS__*/", infra_js)
         .replace("/*__REFACTOR_CSS__*/", both("diffview.css", "refactor_view.css", "inspection_view.css"))
         .replace("/*__REFACTOR_JS__*/", both("diffview.js", "refactor_view.js", "inspection_view.js"))
+        .replace("/*__SSE_CSS__*/", both("sse_view.css"))
+        .replace("/*__SSE_JS__*/", both("sse_view.js"))
         .replace("/*__TERMS__*/{}", json.dumps(TERMS, ensure_ascii=False))
         .replace("/*__LGS_DATA__*/null", data)
         .replace("<!--__MERMAID__-->", script)

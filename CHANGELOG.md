@@ -4,6 +4,21 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.52.0 · 2026-12-29
+
+**What a streaming API sends over SSE, per situation**
+
+### New
+
+- Entry points: the SSE 상황 (situations) button of a streaming route shows the events a client receives at the normal end, when it waits for the user, at an early stop and at each error. It is read from the code; the server is not run.
+- Values in the code and example values look different, and what the code does not show is said to be unknown. A comparison table shows which events and values differ.
+- 이 상황 복사 (copy this situation) gives text for a messenger or a document. Branch and commit are in it, file names and conditions are not; the options change that. A situation can be hidden on this computer only.
+- AI로 예시 채우기 (fill in the examples): the connected Claude or ChatGPT writes example values and a sentence about the situation. The app refuses an answer that changes events, fields or values fixed in the code. What the AI wrote is marked AI 추정 (AI guess).
+
+### Improved
+
+- The streaming tag in the API request panel leads to the SSE response of that API.
+
 ## v1.51.1 · 2026-12-29
 
 **상세설명 (explain) no longer runs for 15 minutes before it fails**
