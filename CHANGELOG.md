@@ -4,6 +4,30 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.53.0 · 2026-12-29
+
+**Entry points and the SSE response, redesigned**
+
+### New
+
+- SSE response: the centre of the screen is the raw text the server sends, one line per data. What you select or copy is the same text. In an error situation the events that may have gone out before the error start folded.
+- Each event shows who sends it, by colour and name: a node, the API code before or after the graph runs, error handling, a model the API calls itself, or an API that answers without the graph. What the code does not show is said to be unknown.
+- A strip above the text sums up the order of the events; a click goes to that event. Filters: sender, event type, only what is always sent.
+
+### Improved
+
+- The API list has one line per API, so more of them fit on a screen. A click opens token, headers and request values in place; the map opens by its button.
+- The situations are grouped by whether the graph runs and how the response ends, and are named after what happens on the client's screen.
+- SSE response: the comparison tab was removed. Picking an event lists the situations that send its type.
+- The copy options can add node names. They are left out unless you tick them.
+- In a narrow window the fields of the picked event are right under it.
+
+### Fixed
+
+- When an API handles errors inside its loop, the events that report the error were shown as sent before it.
+- 상세설명 (explain): in a narrow window the close button of the document was cut off.
+- 상세설명 (explain): before you choose what to send, the button that starts it now looks disabled.
+
 ## v1.52.2 · 2026-12-29
 
 **Tooltips no longer stay after the mouse has left**

@@ -156,13 +156,13 @@ What a caller has to send, read from your FastAPI code without sending a request
 
 ![The API card above start and its panel: the request values in groups with their tags and defaults, the card that explains Unused, and the nodes that read the message marked](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-api-request.webp)
 
-The Entry points table lists every route side by side.
+The Entry points list has one line per route. A click opens its token, headers and request values in place.
 
-![Entry points: each route with its token, headers, request values and the state fields it sets](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-entry-points.webp)
+![Entry points: one line per route, one opened with its token, headers and request values](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-entry-points.webp)
 
-A route that streams has an **SSE 상황 N** (situations) button. It shows the events the client receives in each way the request can end: the normal end, waiting for the user, an early stop, each error. All of it is read from the code, nothing is run. Text the code fixes is shown as it goes out, a value that is only known at run time is a marked example, and what the code does not show is said to be unknown. Compare the situations in one table, or copy one as text for a frontend developer. File names and conditions stay out of the copied text unless you tick them.
+A route that streams has an **SSE 응답 · 상황 N** (situations) button. It shows the text the server sends, line by line, in each way the request can end: the normal end, waiting for the user, an early stop, each error. Every event says who sends it, a node or the API code. All of it is read from the code, nothing is run. Text the code fixes is shown as it goes out, a value that is only known at run time is a marked example, and what the code does not show is said to be unknown. Copy a situation as text for a frontend developer. Node names, file names and conditions stay out of the copied text unless you tick them.
 
-![SSE response: the situations, the events of the normal end and the fields of the picked event](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-sse.webp)
+![SSE response: the situations, the raw text of the normal end by sender and the fields of the picked event](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-sse.webp)
 
 **AI로 예시 채우기** (fill in the examples) asks the Claude or ChatGPT account of the chat for more realistic values, only on a click. The AI cannot change events, fields or fixed values: the app checks the answer and refuses one that does. Its values are marked **AI 추정** (AI guess), in the copied text too.
 

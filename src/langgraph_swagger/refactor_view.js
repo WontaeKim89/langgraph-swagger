@@ -157,14 +157,6 @@ if (IN_APP && RF_PATH && RFD) fetch(`/api/refactor/ignore?path=${encodeURICompon
 }).catch(() => {});
 document.addEventListener("change", (e) => { if (e.target.id === "rfIgn") { RF.showIgnored = e.target.checked; renderRefactor(); } });
 
-/* ---------- Entry points: model calls made by API code itself (not by a node) ---------- */
-function apiCallsSec() {
-  const xs = GPD?.api_calls || [];
-  if (!xs.length) return "";
-  return `<div class="panel"><div class="panel-h">${icon("llm")}<h2>API 코드가 직접 하는 Call</h2><span class="chip">${xs.length}</span><span class="muted hint-sm">노드가 아니라 API 쪽 코드(시작 점검 등)가 호출합니다</span></div>
-    <div class="scroll"><table><thead><tr><th>Call</th><th>In function</th><th>Site</th></tr></thead><tbody>${xs.map(c => `<tr><td class="mono">${esc(c.call)}</td><td class="mono muted">${esc(c.function)}</td><td>${loc(c.file, c.line, true)}</td></tr>`).join("")}</tbody></table></div></div>`;
-}
-
 /* ---------- 판단 기준: what each rule finds, why it is certain, what it leaves out, what to do ---------- */
 const rhN = (x, y, w, t, c = "") => `<g class="n ${c}"><rect x="${x}" y="${y}" width="${w}" height="24" rx="7"/><text x="${x + w / 2}" y="${y + 15.5}">${t}</text></g>`;
 const rhE = (d, c = "") => `<path class="e ${c}" d="${d}" marker-end="url(#rfhA${c.includes("x") ? "x" : c.includes("ok") ? "o" : ""})"/>`;
