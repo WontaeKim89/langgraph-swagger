@@ -194,6 +194,7 @@
     K.rendered = d && !d.loading ? f : null;
     $$("#cdTree [data-cfile]").forEach((b) => b.classList.toggle("on", b.dataset.cfile === f && !b.classList.contains("hit")));
     if (K.find) wireFind();
+    window.lgsLogic?.lens(f);  // 판단 N on the def lines, and the switch above the file
   }
   function paintCrumbs() {
     const f = K.active, d = f && K.cache[f];
@@ -203,6 +204,7 @@
       ${nodes.length ? `<span class="cd-nodes" title="이 파일에 함수가 있는 노드">${nodes.slice(0, 6).map((x) => nodeBtn(x)).join("")}${nodes.length > 6 ? `<span class="cmore">+${nodes.length - 6}</span>` : ""}</span>` : ""}
       ${d && d.abs ? `<a class="btn sm" href="vscode://file${encodeURI(d.abs)}${K.line ? ":" + K.line : ""}" title="${esc(d.abs)}">${icon("ext")}VS Code</a><button class="btn sm" data-creveal title="Finder에서 보기">${icon("ext")}Finder</button>` : ""}${docked() ? `<button class="btn sm" data-cbig title="Code 화면에서 열기 (파일 트리와 함께)">${icon("code")}Code 화면</button><button class="icon-btn" data-cundock title="코드 닫고 그래프 보기 (Esc)" aria-label="코드 닫기">${icon("x")}</button>` : ""}` : "";
     $("#cdCrumbs").hidden = !f;
+    window.lgsLogic?.crumbs(f);
   }
 
   // ---------------------------------------------------------------- ⌘F (CSS Custom Highlight API, no DOM rewrites)
@@ -255,7 +257,7 @@
     if (t.dataset.cfd !== undefined) return t.dataset.cfd === "x" ? closeFind() : stepFind(+t.dataset.cfd);
     if (t.matches(".n")) { K.line = +t.textContent; $$("#cdRows .r.hl").forEach((r) => r.classList.remove("hl")); t.parentElement.classList.add("hl"); setHash(); paintCrumbLine(); }
   });
-  function paintCrumbLine() { const p = $("#cdCrumbs .path"); if (!p) return; p.querySelector(".ln")?.remove(); if (K.line) p.insertAdjacentHTML("beforeend", `<span class="ln">:${K.line}</span>`); }
+  function paintCrumbLine() { const p = $("#cdCrumbs .path"); if (!p) return; p.querySelector(".ln")?.remove(); if (K.line) p.insertAdjacentHTML("beforeend", `<span class="ln">:${K.line}</span>`); window.lgsLogic?.crumbs(K.active); }
   // capture: runs before the map's own Esc (previous screen) and digit keys
   document.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;

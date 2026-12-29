@@ -136,6 +136,12 @@ The project's source, read only, as a sidebar view of the app (`⌘8`). A file t
 
 ![Code: graph.py with a node chip on each node's function line](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-code.webp)
 
+### Order of decisions
+
+**판단 순서 N** in the node panel, in a node's right-click menu and on a function's first line in Code lists what the function decides, in the order it runs: conditions, regular expressions, decision models and LLM calls, each with where every outcome leads. A pattern is explained piece by piece, a threshold shows its number and its name, and a click on a result keeps only the decisions on the way to it. It is read from the code, without AI and without running anything. A call the code does not explain is listed as unknown at the top, and conditions left out of the steps are listed at the end.
+
+![The decisions of the refund_topic node: an empty question, a pattern explained in pieces, then the decision model with its choices and threshold](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-logic.webp)
+
 ### State
 
 Every field of each state class with its type, default and reducer, the nodes that read it and the nodes that write it. Tags say which fields must be there at the start, which are only read, only written or not used, and which are **Never set**: read by nodes, filled by nothing, so always the default.
@@ -173,6 +179,10 @@ Every merge on the branch, newest first, each with who wrote it (commit authors 
 Pick a merge to see its PR description, a GitHub-style **Files changed** tab (the one it opens on), the graph right after it with changed nodes marked (drawn in the background while you read the diff, so **Graph** opens at once), and the comments judged against that version. **이 시점 지도 열기** opens the whole map as it was then; **기준 바꾸기** compares any two merges. Clicking a sentence jumps to the matching hunk. (Until v1.28 this was two screens, Versions and Changes.)
 
 ![Versions: the PR description with 이 시점 지도 열기, the graph after the merge, the merge list with its filter bar](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-versions.webp)
+
+**판단 비교** (compare decisions) puts the decisions of each changed function before and after the merge side by side: a condition added or removed, a threshold from 5 to 3, a new pattern, other choices or results. What stayed the same is folded.
+
+![Compare decisions: the pattern before and after, a removed condition and a new decision model](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-logic-diff.webp)
 
 **상세설명** (explain) next to it has the Claude or ChatGPT account of the chat write one page about the merge: what went wrong, why, what was changed, the steps each case takes and what to check. Only on a click; the document stays on your computer. The app asks once per repo whether code may be sent, and never sends `.env` files, secrets or environment values. The AI runs nothing and can be wrong, so compare it with the diff.
 
