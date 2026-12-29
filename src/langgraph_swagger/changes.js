@@ -72,7 +72,7 @@
   const VIEW = "versions";
   // base: the merge the selected one is compared with (null = the one right before it); pick: choosing it in the list
   const X = { list: null, err: null, sel: null, tab: "files", diffs: {}, open: new Set(), shut: new Set(), focus: null, body: false, poll: 0, frames: new Map(), loading: null, shown: null,
-    f: { p: "", since: "", until: "", who: "", q: "", c: "" }, n: 20, req: 0, busy: false, restored: false, base: null, pick: false, cmp: {}, vm: {} };
+    f: { p: "", since: "", until: "", who: "", q: "", c: "" }, n: 20, req: 0, busy: false, restored: false, base: null, pick: false, cmp: {}, vm: {}, logic: {}, lsame: {}, lfocus: null };
   // ---- the filter: period (a preset or from–to), person, text. Empty = the fast default (the latest 20).
   const PER = [["", "최근 20개"], ["7", "최근 7일"], ["30", "최근 30일"], ["90", "최근 90일"], ["all", "전체 기간"], ["custom", "기간 지정"]];
   const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -172,7 +172,7 @@
     const q = X.f.q.toLowerCase(), hit = (x) => q && !/^#?\d+$/.test(q) && [x.node, ...(x.also || [])].some((n) => n && String(n).toLowerCase().includes(q));
     const lines = src.lines === null ? `<div class="cl-wait">${P && P.custom ? `${E(lbl(P.ra))} → ${E(lbl(r))} 비교 · 지도 준비 중` : `${E(r.files)}개 파일 · 문장 준비 중`}</div>`
       : (P && P.custom ? `<div class="cl-cmp muted">${E(lbl(P.ra))} → ${E(lbl(r))} 비교</div>` : "")
-      + src.lines.map((x, i) => `<button class="cl${X.focus?.sha === r.sha && X.focus.i === i ? " on" : ""}${hit(x) ? " qhit" : ""}" data-cline="${i}" data-sha="${E(r.sha)}"><i class="ctg ctg-${TAG[x.tag]?.[1] || "c"}" title="${E(TAG[x.tag]?.[0] || "")}"></i><span>${E(x.text)}</span></button>`).join("");
+      + src.lines.map((x, i) => `<button class="cl${X.focus?.sha === r.sha && X.focus.i === i ? " on" : ""}${hit(x) ? " qhit" : ""}" data-cline="${i}" data-sha="${E(r.sha)}"><i class="ctg ctg-${TAG[x.tag]?.[1] || "c"}" title="${E(TAG[x.tag]?.[0] || "")}"></i><span>${E(x.text)}${x.sub ? `<span class="lv-sub">${E(x.sub)}</span>` : ""}</span></button>`).join("");
     const cm = window.lgsVersions?.count(r.sha), base = X.base === r.sha;
     return `<div class="cg${on ? " on" : ""}${nz ? " nz" : ""}${base ? " base" : ""}${X.pick && !on ? " pickable" : ""}">
       <button class="cg-h" data-csel="${E(r.sha)}" aria-expanded="${!nz || open}"${X.pick && !on ? ` title="이 머지를 비교 기준으로"` : ""}>
@@ -346,10 +346,33 @@
     graphShow(null);
     if (box.querySelector(".cgload")) box.innerHTML = "";
     if (X.tab === "notes") { notesEl(box, r, P); idle(pump); return; }
+    if (X.tab === "logic" && window.lgsLogic) { logicEl(box, r, P); idle(pump); return; }
     const key = `${P.a}..${r.sha}`, d = X.diffs[key];
     if (!d) { box.innerHTML = window.lgsLoading ? lgsLoading("diff 읽는 중", { rows: 4 }) : `<div class="cwait"><span class="spin"></span><b>diff 읽는 중</b></div>`; fetch(`/api/changes/diff?path=${encodeURIComponent(PATH)}&a=${P.a}&b=${r.sha}`).then((x) => x.json()).then((j) => { X.diffs[key] = j.files || []; if (row() === r && X.tab === "files") { bodyEl(); jump(); } }); return; }
     box.innerHTML = filesHtml(d, r);
     idle(pump);  // the diff is on screen: now draw the graph hidden
+  }
+  // 판단 비교: every function whose decisions changed (logic.py compares the two commits, logic_view.js draws it)
+  function logicOf(r, P) {  // the answer, null while asked; undefined: the two maps are not here yet
+    if (!r || !P.a || !(P.custom ? P.lines : r.lines)) return undefined;
+    const key = `${P.a}..${r.sha}`;
+    if (!(key in X.logic)) {
+      X.logic[key] = null;
+      fetch(`/api/logic/compare?path=${encodeURIComponent(PATH)}&a=${P.a}&b=${r.sha}`).then((x) => x.json()).catch(() => ({ error: "앱 서버에 연결하지 못했습니다" })).then((j) => { X.logic[key] = j; if (row() === r) { logicN(r); if (X.tab === "logic") bodyEl(); } });
+    }
+    return X.logic[key];
+  }
+  function logicN(r) { const el = $("#cNL"), d = el && logicOf(r, pair()); if (el) el.textContent = d?.fns ? lgsLogic.changedN(d.fns) || "" : ""; }
+  function logicEl(box, r, P) {
+    const d = logicOf(r, P), key = `${P.a}..${r.sha}`;
+    if (X.lsame.key !== key) X.lsame = { key, same: new Set() };
+    if (P.err || d?.error || d?.need) { box.innerHTML = `<div class="cwait"><b>비교하지 못했습니다</b><span class="muted">${E(P.err || d.error || "두 시점의 지도가 아직 없습니다")}</span></div>`; return; }
+    if (d === undefined) { box.innerHTML = P.custom ? `<div class="cwait"><span class="spin"></span><b>두 시점의 지도를 준비하는 중입니다</b><span class="muted">Files changed 는 지금 볼 수 있습니다</span></div>` : waitHtml(r); return; }
+    if (d === null) { box.innerHTML = window.lgsLoading ? lgsLoading("판단을 비교하는 중", { rows: 4 }) : `<div class="cwait"><b>판단을 비교하는 중</b></div>`; return; }
+    const top = box.querySelector(".lv-cmp")?.dataset.key === key ? box.querySelector(".lv-cmp").scrollTop : 0;
+    box.innerHTML = lgsLogic.compare(d.fns, X.lsame);
+    const c = box.querySelector(".lv-cmp"); c.dataset.key = key; c.scrollTop = top;
+    if (X.lfocus) { const s = [...c.querySelectorAll(".lv-fnc")].find((x) => x.dataset.fn === X.lfocus); X.lfocus = null; if (s) { const o = s.closest("details"); if (o) o.open = true; s.classList.add("at"); c.scrollTop += s.getBoundingClientRect().top - c.getBoundingClientRect().top - 8; } }
   }
   // 의견: collab.js draws the threads, judged against this merge's own map (fetched once per merge)
   function notesEl(box, r, P) {
@@ -398,7 +421,7 @@
     if (!$("#cGrid")) {
       v.innerHTML = `<div class="head chead"><h1 class="gtitle">Versions</h1><span class="muted hint-sm" id="cHint"></span></div>
         <div class="cgrid" id="cGrid"><div class="cmain"><section class="panel cpr" id="cPR"></section>
-          <section class="panel cwork" id="cWork"><div class="panel-h"><div class="seg" role="tablist"><button data-ctab="files" role="tab">${I("file")}Files changed <span class="num" id="cNF"></span></button><button data-ctab="graph" role="tab">${I("graph")}Graph</button><button data-ctab="notes" role="tab">${I("cm")}의견 <span class="num" id="cNC"></span></button></div><div class="clegend" id="cLegend"></div>
+          <section class="panel cwork" id="cWork"><div class="panel-h"><div class="seg" role="tablist"><button data-ctab="files" role="tab">${I("file")}Files changed <span class="num" id="cNF"></span></button>${window.lgsLogic ? `<button data-ctab="logic" role="tab" title="함수마다 판단하는 순서를 머지 전과 후로 비교합니다">${I("route")}판단 비교 <span class="num" id="cNL"></span></button>` : ""}<button data-ctab="graph" role="tab">${I("graph")}Graph</button><button data-ctab="notes" role="tab">${I("cm")}의견 <span class="num" id="cNC"></span></button></div><div class="clegend" id="cLegend"></div>
             <span class="muted hint-sm chint">노드·경로이나 오른쪽 문장을 누르면 그 코드로 갑니다</span></div><div class="cstage"><div class="cbody" id="cBody"></div><div class="cgraph" id="cGraph"></div></div></section></div>
           <section class="panel clist" id="cList"></section></div>`;
       if (X.waited) { X.waited = false; window.lgsFadeIn?.(v); }  // after the loading state: fade the screen in
@@ -408,7 +431,7 @@
     listPaint();
     $("#cPR").innerHTML = prHtml(r);
     $("#cNF").textContent = r ? r.files : "";
-    const cm = r && window.lgsVersions?.count(r.sha); $("#cNC").textContent = cm?.n || "";
+    const cm = r && window.lgsVersions?.count(r.sha); $("#cNC").textContent = cm?.n || ""; if (window.lgsLogic) logicN(r);
     $$("#cWork [data-ctab]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.ctab === X.tab)));
     bodyEl();
     window.lgsExplain?.win();  // its window lies over this view, which was just drawn (again)
@@ -422,8 +445,9 @@
       if (need.length) build(need).then(() => load()).then(paint);  // to the front of the queue
     }
     X.focus = focus || null;
-    if (focus) { X.tab = "files"; vtHash(); }
+    if (focus) { X.tab = focus.cmp && window.lgsLogic ? "logic" : "files"; X.lfocus = focus.cmp || null; vtHash(); }
     paint();
+    if (focus && getComputedStyle($("#cGrid")).display === "flex") $("#cWork").scrollIntoView({ block: "start" });  // narrow: it stands below the list
     if (X.tab === "files") jump();
   }
   // entering the view: Files changed, unless a link asks for another tab (#tab=versions&vt=graph, or #tab=graph)
@@ -445,7 +469,9 @@
     const vo = t.closest("[data-cvopen]"); if (vo) { const r = X.list.rows.find((x) => x.sha === vo.dataset.cvopen); if (r?.current) go({ tab: "map" }); else window.lgsVersions?.openVersion(vo.dataset.cvopen, X.base && X.base !== r?.prev ? X.base : null); return; }
     const tab = t.closest("[data-ctab]"); if (tab) { X.tab = tab.dataset.ctab; vtHash(); paint(); if (X.tab === "files") jump(); return; }
     const ln = t.closest("[data-cline]");
-    if (ln) { const r = X.list.rows.find((x) => x.sha === ln.dataset.sha), x = (r.sha === X.sel ? pair().lines : r.lines)[+ln.dataset.cline]; select(r.sha, { sha: r.sha, i: +ln.dataset.cline, code: x.code, span: x.span, node: x.node, edge: x.edge }); return; }
+    if (ln) { const r = X.list.rows.find((x) => x.sha === ln.dataset.sha), x = (r.sha === X.sel ? pair().lines : r.lines)[+ln.dataset.cline]; select(r.sha, { sha: r.sha, i: +ln.dataset.cline, code: x.code, span: x.span, node: x.node, edge: x.edge, cmp: x.cmp }); return; }
+    const lg = t.closest("[data-lvdiff]"); if (lg) { const k = lg.dataset.lvdiff, l = +k.slice(k.lastIndexOf(":") + 1); select(X.sel, { sha: X.sel, code: k, span: [l, l + 40] }); return; }
+    const ls = t.closest("[data-lvsame]"); if (ls) { const s = X.lsame.same, k = ls.dataset.lvsame; s.has(k) ? s.delete(k) : s.add(k); bodyEl(); return; }
     const g = t.closest("[data-csel]");
     if (g && X.pick && g.dataset.csel !== X.sel) { X.pick = false; X.base = g.dataset.csel; prune(); paint(); return; }
     if (g) { const r = X.list.rows.find((x) => x.sha === g.dataset.csel); if (r.noise && r.sha === X.sel) { X.open.has(r.sha) ? X.open.delete(r.sha) : X.open.add(r.sha); } else if (r.noise) X.open.add(r.sha); select(r.sha); return; }
@@ -532,6 +558,6 @@
     <symbol id="i-cfold" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol></defs></svg>`);
   const want = new URLSearchParams(location.hash.slice(1)).get("tab");
   const vt = want === "graph" ? "graph" : new URLSearchParams(location.hash.slice(1)).get("vt");
-  if (["graph", "notes"].includes(vt)) X.want = vt;  // #tab=graph or #tab=versions&vt=graph|notes: that tab
+  if (["graph", "notes", "logic"].includes(vt)) X.want = vt;  // #tab=graph or #tab=versions&vt=graph|notes: that tab
   if (want === "changes" || want === VIEW || want === "graph") go({ tab: VIEW }); else renderNavList();
 })();

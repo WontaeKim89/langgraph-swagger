@@ -17,6 +17,7 @@ The same map is available as markdown from the command line, so a coding agent (
   - [Local mode: is my folder behind?](#local-mode-is-my-folder-behind)
   - [Which merge is this map from?](#which-merge-is-this-map-from)
   - [Read the code](#read-the-code)
+  - [Order of decisions (판단 순서, app only)](#order-of-decisions-판단-순서-app-only)
   - [Ask about the screen (AI chat, app only)](#ask-about-the-screen-ai-chat-app-only)
   - [Trace replay (app only)](#trace-replay-app-only)
   - [Run a question (app only, off by default)](#run-a-question-app-only-off-by-default)
@@ -284,6 +285,23 @@ Each node whose function lives in the open file gets a chip on that function's f
 
 Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
 
+### Order of decisions (판단 순서, app only)
+
+![The decisions of the refund_topic node](assets/readme-logic.webp)
+
+Since v1.55.0. A function that decides something has a **판단 순서 N** button: next to its `file:line` in the node panel, in the node's right-click menu, and as **판단 N** on its `def` line in **Code**, also when it is no node. N is the number of decisions. It opens where the code opens, and **판단 순서 / 코드** switches between the two; `Esc` closes it. A function without a decision has no button.
+
+- **What is a step**: a place where the result or the next step splits. Conditions, regular expressions, `match` cases, decision models, LLM calls, sub-graph calls, project functions that call a model inside, error handling with its own result, and loops that hold one of these. Steps inside a branch are numbered 1.1, 1.2.
+- **What a step says**: the condition by its operators only (`score >= MIN_SCORE` reads "score 0.8 이상" with the constant's name next to it), the comment right above it as written, and for every outcome the value it returns, the state it sets, or the number of the step that follows. Names are never used to guess a meaning. A condition that cannot be put this way is shown as code.
+- **Opened**: a pattern in pieces with what each piece matches, a decision model's choices and threshold, an LLM's input and output class, where a value comes from, and the code lines. A pattern built at run time says **코드로 확인 못함**.
+- **결과** at the top lists the results the code writes out. Click one to dim every decision that is not on a way to it.
+- With more than 10 steps the inner ones start folded.
+- **What it does not know is said there.** Awaited calls on objects made elsewhere are listed at the top as unknown, a decorator of the project's own is named, and conditions left out of the steps (logging, reading a value safely, filtering a list) are listed at the end with their lines.
+- Decision models and LLMs are recognised by the library they come from, by what the map found, and by your [`[tool.langgraph-swagger]` rules](#decision-models-and-other-custom-model-calls), not by variable names.
+- Right-click a step for **의견 남기기** and **AI에게 질문하기**.
+
+The source is read as text (Python `ast`), nothing of the project runs and no AI is called. Limits: how often a loop runs, the order in which calls started together finish, and which of several subclasses runs are not known; an error raised to the caller is not followed further. The check for the reading itself, `.github/e2e/logic_walk.py`, runs random functions for real and checks that each run is a path the screen shows.
+
 ### Ask about the screen (AI chat, app only)
 
 **화면에 묻기** (bottom right, or `⌘K`) opens a small chat next to the map. It knows what you are looking at: the view, the graph, filters, the items on screen and the selected or hovered node. So "where does this go after it?" works without naming the node. Answers are checked against the map with read-only tools, cite `file:line`, and mark anything unconfirmed as a guess. The AI can paint a path on the map (one click or `Esc` clears it), move to a node, and offer a view or a line of code as a button. Node names in an answer glow on the map when you hover them and open when you click them.
@@ -386,11 +404,12 @@ The same page works without the app, in a browser, on any OS: `lgs app` opens th
   - **Keeping and deleting**: documents stay on this computer (`explain/` in the app's folder, readable by your account only) and open again without AI. **만든 상세설명 N개** under the merge list opens, makes again and deletes one or all. Clearing the cache keeps them; removing the project from the recent list deletes them.
 - **이 시점 지도 열기**: the whole map as it was right after the merge (read only). It is drawn in the hidden checkout the first time and cached per app version (a new app version draws them again, so two maps of one diff always come from the same analyzer): the last 30 versions within 1 GB, plus any version a comment points at. While it is open, a banner and the header say so, and new merges are not applied; **최신 지도로** returns.
 - **Files changed** (the tab Versions opens on): the merge's diff like GitHub's tab: the file list with `+`/`−` counts, then each file with line numbers, hunk headers, green and red lines. Tests and docs start folded; click a file header to fold or open it. Clicking a sentence, a marked node or a marked route opens this tab at the matching hunk (the node's function, or the line that names the node or route). `.env` and key files show counts only, and secret-looking values are masked as in the code view.
+- **판단 비교** (compare decisions, since v1.55.0): each function whose [decisions](#order-of-decisions-판단-순서-app-only) changed, before and after side by side: added, removed, changed and moved steps, with what changed in a step (the condition, threshold, pattern, choices, output class, input, the code a value comes from, the result). Unchanged steps are folded. A constant changed on another line or in another file counts, a new or removed function a node calls is shown whole, and functions not tied to a node come last. A function that changed while its decisions did not is named at the end; a condition that is not a step is still listed when it was added or removed. A renamed variable alone is no change. A sentence such as **change_booking 판단 변경** in the list opens this tab at that function; a line number goes to Files changed.
 - **Graph**: the map of that merge (drawn in the hidden checkout, a few seconds each, in the background), with the same Flow, direction toggle and 크게 보기. Added nodes are outlined green, changed ones orange, new routes green; removed nodes are listed in the header. Picking a merge never locks the screen: the merge you picked last goes to the front of the build queue, and after the current map is ready the app draws the newest 10 merges in the background (`LGS_PREFETCH=<n>`, `0` turns it off). A past build records every file it opened and every folder it listed; when the commits between two merges touch none of them, the later map is copied instead of built (**<sha> 지도 재사용**). Past builds read the project's own `.env` (the hidden checkout has none). While you read Files changed, the screen already draws the selected merge's graph out of sight, then the next merge down the list (one at a time, the last three kept), so clicking **Graph** shows it at once; if it is still drawing, the loading state shows only for the time left.
 - **의견**: every thread judged against that merge's map (**동일**, **변경** with what changed, **삭제됨**); threads on the nodes this merge changed come first. Filters (open / resolved, mentions me, node, author) stay when you leave. A gone thread offers **<sha> 지도로 열기** (the version it was written on) and **위치 옮기기** (the author or triage+; the old place stays in the anchor's history); a node with a new name but the same function is offered as **<new> 로 옮기기**; nothing moves by itself.
 - **From the map**: the merge badge's popover (최근 머지) has a **Versions** button on each merge, and a node's panel starts with **이 노드를 바꾼 머지** and **Versions 에서 보기** (the list searched by that node's name).
 
-How the sentences are made: the two maps are compared (nodes, routes, calls, state reads and writes), then the code at both commits is read with Python's `ast`: prompt wording, tools (new, gone, inputs, API), the LLM model and the tools bound to it, a node function's body (changed, moved, or back to an earlier merge's version), helpers a node calls (two hops within a file), state field renames and module-level settings such as `temperature`. A change the engine cannot tie to a node says so (`… 가 바뀌었지만 어느 노드에 닿는지 찾지 못했다`) instead of claiming nothing changed. Results are cached per pair of commits next to the past maps. Limits: the meaning of a logic change (why) is not explained, a helper three or more calls away is not traced, and a prompt built from many string pieces is reported as text added to the LLM call.
+How the sentences are made: the two maps are compared (nodes, routes, calls, state reads and writes), then the code at both commits is read with Python's `ast`: prompt wording, tools (new, gone, inputs, API), the LLM model and the tools bound to it, a node function's body (what changed in its decisions, moved, or back to an earlier merge's version), helpers a node calls (two hops within a file), state field renames and module-level settings such as `temperature`. A change the engine cannot tie to a node says so (`… 가 바뀌었지만 어느 노드에 닿는지 찾지 못했다`) instead of claiming nothing changed. Results are cached per pair of commits next to the past maps. Limits: the meaning of a logic change (why) is not explained, a helper three or more calls away is not traced, and a prompt built from many string pieces is reported as text added to the LLM call.
 
 ### Trace replay (app only)
 
@@ -1237,6 +1256,8 @@ src/langgraph_swagger/
   refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
   sse.py           what a route streams over SSE, per situation (source AST)
   entry_view.js    the Entry points list, details in place (+ entry_view.css)
+  logic.py         the order of decisions in a function, two versions compared (regex_read.py: a pattern in words)
+  logic_view.js    판단 순서 and 판단 비교 on the screen (+ logic_view.css)
   sse_view.js      the SSE response screen, copied text (+ sse_view.css)
   sse_fill.py      AI로 예시 채우기: open values, the code that goes along, the check of the answer
   explain.py       상세설명 (Versions): facts of a merge, the AI call, checks, saved documents

@@ -4,6 +4,22 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.55.0 · 2026-12-29
+
+**The order of decisions in a function, before and after a merge**
+
+### New
+
+- Order of decisions: the conditions, patterns, decision models and LLM calls of a function, numbered in the order they run, each with where every outcome leads. Open it from the node panel, a node's right-click menu or a function's def line in Code. It works for functions that are not nodes too.
+- A pattern is explained piece by piece, and a threshold shows its number and its name. Click a result to keep only the decisions on the way to it. A line number opens the code in the same place.
+- 판단 비교 (compare decisions) in Versions: the decisions before and after a merge side by side. Only what changed is open: conditions added or removed, thresholds, patterns, choices, results. Functions a node calls are included.
+
+### Improved
+
+- The merge list says what changed in a function instead of only that its logic changed, for example one condition added, two changed (threshold 5 to 3). When the function changed but its decisions did not, it says that.
+- Calls the code does not explain, and conditions not shown as a step, are listed on the same screen with their lines.
+- In a narrow window Versions and Code stack from top to bottom.
+
 ## v1.54.0 · 2026-12-29
 
 **Infra: the DB schema tab is now Data**

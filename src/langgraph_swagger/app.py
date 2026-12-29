@@ -47,6 +47,7 @@ from langgraph_swagger import (
     chat,
     codehost,
     codeview,
+    logic,
     collab,
     envfail,
     gitsync,
@@ -2360,9 +2361,13 @@ class _Handler(BaseHTTPRequestHandler):
             if a and b:  # the Changes engine, plus the "unchanged" line Versions shows last
                 d = changesmod.cached(self.app, q["path"], q.get("a", ""), q.get("b", ""))
             if d:
-                d = {**d, "lines": d["lines"] + [{"kind": "keep", "text": d["keep"], "code": None}]}
+                d = {**d, "judge": None, "lines": d["lines"] + [{"kind": "keep", "text": d["keep"], "code": None}]}
             self._json(d or {"error": "두 버전의 지도가 아직 없습니다.", "need": "build"})
-        elif url.path.startswith("/api/changes") and self._known(q.get("path", "")):
+        elif url.path == "/api/logic" and self._known(q.get("path", "")):  # the order of decisions of a file's functions
+            root, f = code_root(self._entry(q["path"])), q.get("file", "")
+            fn = lambda: logic.answer(root, f, int(q["line"]) if q.get("line", "").isdigit() else None) if codeview.safe(root, f) else {"error": "프로젝트 밖의 파일입니다."}  # noqa: E731
+            self._json(_with_timeout(fn, 60, {"error": "코드를 읽는 데 너무 오래 걸립니다."}))
+        elif url.path.startswith(("/api/changes", "/api/logic/compare")) and self._known(q.get("path", "")):
             if url.path == "/api/changes" and not q.get("n"):  # the Versions list's first answer
                 keep = {t["anchor"]["sha"] for t in (self.app.collab.state(self.app.remote(self._entry(q["path"]))).get("threads") or []) if t.get("anchor") and t["anchor"].get("sha")}  # noqa: E501
                 self.app.sweep_maps(q["path"], keep)
@@ -2389,6 +2394,8 @@ class _Handler(BaseHTTPRequestHandler):
                 tags += b"<script src='/explain.js'></script>"
                 tags += b"<link rel='stylesheet' href='/code_view.css'>"  # the Code view (⌘8)
                 tags += b"<script src='/code_view.js'></script>"
+                tags += b"<link rel='stylesheet' href='/logic_view.css'>"  # the order of decisions in a function
+                tags += b"<script src='/logic_view.js'></script>"
                 body = body.replace(b"</body>", tags + b"</body>", 1)
                 self._send(200, body, "text/html; charset=utf-8")
             else:
@@ -2426,7 +2433,7 @@ class _Handler(BaseHTTPRequestHandler):
                           "/collab.js", "/collab.css", "/changes.js", "/changes.css",
                           "/diffview.js", "/diffview.css", "/loading.js",
                           "/home.js", "/home.css", "/notify.js", "/notify.css", "/tips.js",
-                          "/code_view.js", "/code_view.css",
+                          "/code_view.js", "/code_view.css", "/logic_view.js", "/logic_view.css",
                           "/explain.js", "/explain.css", "/explain_page.css"):  # fmt: skip
             body = resources.files("langgraph_swagger").joinpath(url.path[1:]).read_bytes()
             ctype = "text/javascript" if url.path.endswith(".js") else "text/css"

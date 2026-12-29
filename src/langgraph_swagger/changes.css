@@ -153,3 +153,6 @@
 .cnhist { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 7px 10px; border-radius: var(--r-md); background: var(--surface-2); font-size: 12px; }
 .cnhist .i { width: 13px; height: 13px; flex: none; }
 .cnhist .lnk { margin-left: auto; font-size: 12px; }
+@media (max-width: 700px) {  /* narrow: the list, the PR and the work area under each other; the view scrolls */
+  .cgrid { display: flex; flex-direction: column; overflow: auto; } .cp-h { flex-wrap: wrap; } .cp-h .cp-t { flex: 1 0 100%; } .clist { order: -1; flex: none; max-height: 46vh; } .cmain { flex: none; } .cwork { flex: none; height: 78vh; } .cwork > .panel-h { flex-wrap: wrap; height: auto; padding-block: 8px; } .cwork .seg { flex-wrap: wrap; height: auto; }
+}

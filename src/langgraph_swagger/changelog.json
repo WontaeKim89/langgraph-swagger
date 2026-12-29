@@ -1,6 +1,40 @@
 {
  "versions": [
   {
+   "version": "1.55.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "함수가 판단하는 순서와 머지 전후 비교",
+    "en": "The order of decisions in a function, before and after a merge"
+   },
+   "ko": {
+    "new": [
+     "판단 순서: 함수 안의 조건, 정규식, Decision, LLM 호출을 실행되는 순서대로 번호를 붙여 보여줍니다. 결과마다 어디로 이어지는지도 나옵니다. 노드 패널, 노드 우클릭 메뉴, Code 화면의 함수 정의 줄에서 엽니다. 노드가 아닌 함수도 됩니다.",
+     "정규식은 조각으로 나눠 풀이하고, 기준값은 숫자와 상수 이름을 같이 표시합니다. 결과를 누르면 그 결과까지 거치는 판단만 진하게 남습니다. 줄 번호를 누르면 같은 자리에서 코드가 열립니다.",
+     "Versions 의 판단 비교 탭: 머지 전과 후의 판단을 나란히 보여줍니다. 조건 추가와 삭제, 기준값, 정규식, 선택지, 결과가 바뀐 곳만 펼칩니다. 노드가 부르는 함수의 변경도 나옵니다."
+    ],
+    "improved": [
+     "머지 이력에 함수 내부 로직 변경 대신 무엇이 바뀌었는지 적습니다. 예: 조건 추가 1 · 변경 2 (기준 5 → 3). 함수만 바뀌고 판단이 그대로면 그렇게 적습니다.",
+     "코드로 확인하지 못한 호출, 단계로 표시하지 않은 조건은 그 화면에 개수와 줄 번호로 알려줍니다.",
+     "좁은 창에서 Versions 와 Code 화면이 위아래로 나옵니다."
+    ],
+    "fixed": []
+   },
+   "en": {
+    "new": [
+     "Order of decisions: the conditions, patterns, decision models and LLM calls of a function, numbered in the order they run, each with where every outcome leads. Open it from the node panel, a node's right-click menu or a function's def line in Code. It works for functions that are not nodes too.",
+     "A pattern is explained piece by piece, and a threshold shows its number and its name. Click a result to keep only the decisions on the way to it. A line number opens the code in the same place.",
+     "판단 비교 (compare decisions) in Versions: the decisions before and after a merge side by side. Only what changed is open: conditions added or removed, thresholds, patterns, choices, results. Functions a node calls are included."
+    ],
+    "improved": [
+     "The merge list says what changed in a function instead of only that its logic changed, for example one condition added, two changed (threshold 5 to 3). When the function changed but its decisions did not, it says that.",
+     "Calls the code does not explain, and conditions not shown as a step, are listed on the same screen with their lines.",
+     "In a narrow window Versions and Code stack from top to bottom."
+    ],
+    "fixed": []
+   }
+  },
+  {
    "version": "1.54.0",
    "date": "2026-12-29",
    "title": {
