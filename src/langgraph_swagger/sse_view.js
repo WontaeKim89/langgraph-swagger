@@ -263,7 +263,7 @@ const SSE = (() => {
     dialog("AI 에 보낼 내용을 확인해 주세요", `<div class="sx-p"><p>${who} 계정${n.account ? ` <b>${esc(n.account)}</b>` : ""} 의 구독 사용량에서 차감됩니다.${n.source == null ? " 보낼 내용은 이 레포에서 한 번만 묻고, 채팅의 소스 읽기 설정과 같이 씁니다." : ""}</p>${
       n.source == null ? `<fieldset class="xd-src" aria-label="보낼 내용">${rd("on", ...SRCQ[0])}${rd("off", ...SRCQ[1])}</fieldset>`
         : `<p>${n.source ? "이 이벤트를 보내는 함수까지 보냅니다. .env·키 파일과 비밀 값, 환경변수 값은 뺍니다." : "이벤트와 필드만 보냅니다. 코드는 나가지 않습니다."}</p>`}</div>`,
-      `<button class="btn" data-ai="nope">취소</button><button class="btn sx-pri" data-ai="askok" ${n.source == null && !D.src ? "disabled" : ""}>채우기</button>`, "ask");
+      `<button class="btn" data-ai="nope">취소</button><button class="btn sx-pri" data-ai="askok" ${n.source == null && !D.src ? "disabled" : ""}>채우기</button>`, "sx-ask");
   }
   const ACT = {
     start: () => start(), cancel: async () => { await call("cancel", {}); load(); },
@@ -275,7 +275,7 @@ const SSE = (() => {
     del: () => sure("AI 예시를 삭제할까요?", "코드에서 읽은 내용은 그대로 남습니다. 다시 만들면 AI 사용량이 한 번 더 듭니다.", "삭제", "delok"),
     delok: async () => { const d = docOf(cur()); shut(); V.ai = false; if (d) await call("delete", { key: d.key }); await load(); toast("AI 예시를 삭제했습니다"); },
   };
-  const sure = (h, p, ok, k) => dialog(h, `<div class="sx-p"><p>${p}</p></div>`, `<button class="btn" data-ai="nope">취소</button><button class="btn sx-pri" data-ai="${k}">${ok}</button>`, "ask");
+  const sure = (h, p, ok, k) => dialog(h, `<div class="sx-p"><p>${p}</p></div>`, `<button class="btn" data-ai="nope">취소</button><button class="btn sx-pri" data-ai="${k}">${ok}</button>`, "sx-ask");
 
   // ---- the copied text. File paths, functions and conditions stay out unless they are ticked
   function text(c) {
