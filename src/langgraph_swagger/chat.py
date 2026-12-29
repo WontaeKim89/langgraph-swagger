@@ -20,6 +20,7 @@ sessions are this repo's alone).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -32,7 +33,7 @@ import time
 import uuid
 from pathlib import Path
 
-from langgraph_swagger import codeview, redact
+from langgraph_swagger import codeview, redact, runner
 
 PROVIDERS = ("claude", "codex")
 MODELS = ("sonnet", "opus")  # Claude; Codex lists its own (codex app-server model/list)
@@ -94,23 +95,121 @@ assignable); leave them empty if none fit. Body sections in the user's language:
 editable preview; never claim the issue was created."""
 
 
-def claude_path() -> str | None:
-    env = os.environ.get("LGS_CLAUDE")
+# ---- which CLI: the newest one installed. An old copy left in one folder must not win over the one in daily use.
+CLI_CHECK = 8.0  # seconds a version check may take
+CLI_AGAIN = 600.0  # an answer is good for this long: a small wrapper stays the same file when what it starts is updated
+_CLI: dict[str, dict] = {}  # name -> {sig, path, at}: the last choice
+_VERSION: dict[tuple, tuple[float, tuple[int, ...] | None]] = {}  # (path, time, size) -> when asked, version
+_CLI_LOCK = {p: threading.Lock() for p in PROVIDERS}
+
+
+def _cli_dirs() -> list[Path]:
+    """PATH first, then where the installers and npm put a CLI (an app opened from the Dock has a short PATH)."""
+    home, env = Path.home(), os.environ
+    dirs = [Path(d) for d in env.get("PATH", "").split(os.pathsep) if d]
+    dirs += [home / ".local/bin", home / ".claude/local", home / ".npm-global/bin"]
+    prefix = env.get("NPM_CONFIG_PREFIX") or env.get("npm_config_prefix")
+    if not prefix:  # npm's own setting; only this line of the file is used
+        with contextlib.suppress(OSError):
+            m = re.search(r"(?m)^\s*prefix\s*=\s*[\"']?([^\"'\n]+)", (home / ".npmrc").read_text("utf-8", "replace"))
+            prefix = m and re.sub(r"^~(?=[/\\])|\$\{HOME\}", lambda _: str(home), m[1].strip())
+    if prefix:
+        dirs.append(Path(prefix) if os.name == "nt" else Path(prefix, "bin"))
+    if os.name == "nt":
+        dirs += [Path(env[k], sub) for k, sub in (("APPDATA", "npm"), ("LOCALAPPDATA", "pnpm"), ("LOCALAPPDATA", "Volta/bin"),
+                                                  ("LOCALAPPDATA", "Microsoft/WinGet/Links"), ("ProgramFiles", "nodejs")) if env.get(k)]  # fmt: skip
+    else:
+        dirs += [Path("/opt/homebrew/bin"), Path("/usr/local/bin"), Path("/home/linuxbrew/.linuxbrew/bin"), Path("/snap/bin")]
+        dirs += [home / "Library/pnpm", home / ".local/share/pnpm", home / ".yarn/bin"]
+        dirs += sorted((home / ".nvm/versions/node").glob("*/bin"), reverse=True)
+    return [*dirs, home / ".volta/bin", home / ".bun/bin"]
+
+
+def _installed(name: str) -> list[tuple[str, float, int]]:
+    """Every ``name`` in those folders once: (path, time, size), so an update or a new one is noticed."""
+    out: dict[str, tuple[str, float, int]] = {}
+    for d in dict.fromkeys(_cli_dirs()):
+        if exe := shutil.which(name, path=str(d)):
+            with contextlib.suppress(OSError):
+                st = os.stat(exe)
+                out.setdefault(os.path.realpath(exe), (exe, st.st_mtime, st.st_size))
+    return list(out.values())
+
+
+def cli_version(exe: str | None) -> tuple[int, ...] | None:
+    """``exe --version`` as numbers, asked again only for a changed file or after a while; None when it hangs, fails or says none."""
+    try:
+        st = os.stat(exe or "")
+    except OSError:
+        return None
+    key = (exe, st.st_mtime, st.st_size)
+    hit = _VERSION.get(key)
+    if not hit or time.monotonic() - hit[0] >= CLI_AGAIN:
+        got = _ask_version(exe)
+        hit = _VERSION[key] = (time.monotonic(), got)
+    return hit[1]
+
+
+def _ask_version(exe: str) -> tuple[int, ...] | None:
+    env = _env()
+    env["PATH"] = os.pathsep.join([env.get("PATH", ""), os.path.dirname(exe)])  # npm's wrapper looks for node beside it
+    kw: dict = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+    try:
+        p = subprocess.Popen([exe, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, **kw)
+    except OSError:
+        return None
+    try:
+        out = p.communicate(timeout=CLI_CHECK)[0].decode("utf-8", "replace")
+    except subprocess.TimeoutExpired:
+        runner.kill_tree(p.pid)
+        return None
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", out)
+    return tuple(int(x) for x in m.groups()) if m and p.returncode == 0 else None
+
+
+def _choose(name: str, sig: list[tuple[str, float, int]]) -> str:
+    got: dict[str, tuple[int, ...] | None] = {}
+    if len(sig) > 1:  # with one there is nothing to choose
+        ts = [threading.Thread(target=lambda e=x[0]: got.update({e: cli_version(e)}), daemon=True) for x in sig]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(CLI_CHECK + 12)  # ending a CLI that hangs takes a moment too
+    # none answered: the first one, as before; equal versions: the first folder wins
+    best = max((x[0] for x in sig), key=lambda e: got.get(e) or (0,))
+    _CLI[name] = {"sig": sig, "path": best, "at": time.monotonic()}
+    return best
+
+
+def _cli_path(name: str) -> str | None:
+    env = os.environ.get(f"LGS_{name.upper()}")
     if env:
         return env if os.path.exists(env) else None
-    home = Path.home()
-    cands = [home / ".local/bin/claude", home / ".claude/local/claude"]
-    cands += [Path("/opt/homebrew/bin/claude"), Path("/usr/local/bin/claude")]
-    return shutil.which("claude") or next((str(p) for p in cands if p.exists()), None)
+    sig, hit = _installed(name), _CLI.get(name)
+    if not sig:
+        _CLI.pop(name, None)
+        return None
+    if hit and any(x[0] == hit["path"] for x in sig):
+        old = hit["sig"] != sig or (len(sig) > 1 and time.monotonic() - hit["at"] >= CLI_AGAIN)
+        if old and not hit.get("busy"):  # look again, but no request waits for it
+            hit["busy"] = True
+            threading.Thread(target=_look, args=(name, sig, hit), daemon=True).start()
+        return hit["path"]
+    return _look(name, sig, hit)
+
+
+def _look(name: str, sig: list[tuple[str, float, int]], old: dict | None) -> str:
+    with _CLI_LOCK[name]:  # several requests at the start: one look
+        hit = _CLI.get(name)
+        return hit["path"] if hit and hit is not old else _choose(name, sig)
+
+
+def claude_path() -> str | None:
+    return _cli_path("claude")
 
 
 def codex_path() -> str | None:
-    env = os.environ.get("LGS_CODEX")
-    if env:
-        return env if os.path.exists(env) else None
-    cands = [Path.home() / ".local/bin/codex", Path("/opt/homebrew/bin/codex")]
-    cands += [Path("/usr/local/bin/codex")]
-    return shutil.which("codex") or next((str(p) for p in cands if p.exists()), None)
+    return _cli_path("codex")
 
 
 def _run(cmd: list[str], timeout: float = 15, cfg: str | None = None) -> subprocess.CompletedProcess:
@@ -215,6 +314,9 @@ def _env(cfg: str | None = None) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in drop}
     if cfg:
         env["CLAUDE_CONFIG_DIR"] = cfg
+    # npm's wrapper needs the node beside it, which a short PATH does not have
+    dirs = env.get("PATH", "").split(os.pathsep)
+    env["PATH"] = os.pathsep.join([*dirs, *dict.fromkeys(d for c in list(_CLI.values()) if (d := os.path.dirname(c["path"])) not in dirs)])
     return env
 
 
@@ -1080,6 +1182,63 @@ def _why(ev: dict) -> str:
     return text[:300]
 
 
+def _check_cli() -> None:
+    """Several copies installed: the newest that answers, asked once, never in the way of a request."""
+    import tempfile
+    from unittest import mock
+
+    global CLI_CHECK
+    win, CLI_CHECK = os.name == "nt", 2.0
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.dict(os.environ), mock.patch.object(Path, "home", lambda: Path(d)):
+        for k in ("LGS_CLAUDE", "LGS_CODEX", "NPM_CONFIG_PREFIX", "npm_config_prefix", "LOCALAPPDATA", "ProgramFiles"):
+            os.environ.pop(k, None)
+        os.environ.update(APPDATA=str(Path(d, "roaming")))
+        os.environ["PATH"] = os.pathsep.join([str(Path(d, "path")), *([r"C:\Windows\System32"] if win else ["/usr/bin", "/bin"])])
+
+        def cli(where: str, does: str, name: str = "claude") -> str:
+            f = Path(d, where, name + (".cmd" if win else ""))
+            f.parent.mkdir(parents=True, exist_ok=True)
+            does = {"hang": "ping -n 30 127.0.0.1 >nul" if win else "sleep 30", "fail": "exit 127"}.get(does, f"echo {does} (Claude Code)")
+            f.write_text(f'@echo x>>"{f}.asked"\r\n@{does}\r\n' if win else f'#!/bin/sh\necho x >> "{f}.asked"\n{does.replace("(", "").replace(")", "")}\n')
+            f.chmod(0o755)
+            return str(f)
+
+        def asked() -> int:
+            return sum(len(f.read_text().split()) for f in Path(d).rglob("*.asked"))
+
+        with mock.patch(f"{__name__}._cli_dirs", lambda real=_cli_dirs: [x for x in real() if str(x).startswith(d)]):  # not this computer's own
+            assert claude_path() is None
+            same = lambda a, b: os.path.normcase(a or "") == os.path.normcase(b)  # noqa: E731
+            old = cli(".claude/local", "2.1.75")
+            assert same(claude_path(), old) and asked() == 0  # the only one: nothing to ask
+            npm = cli("roaming/npm" if win else ".npm-global/bin", "2.1.348")
+            t = time.monotonic()
+            assert same(claude_path(), old) and time.monotonic() - t < 1  # a new one appears: this request does not wait
+            for _ in range(100):
+                if same(claude_path(), npm):
+                    break
+                time.sleep(0.1)
+            assert same(claude_path(), npm), claude_path()  # 348 > 75 as numbers, not as text
+            n = asked()
+            assert [claude_path() for _ in range(50)] and asked() == n == 2
+            assert os.path.dirname(npm) in _env()["PATH"].split(os.pathsep)
+            # one hangs and one breaks: the best of the others, within the limit, and not asked again at once
+            cli(".local/bin", "hang"), cli("path", "fail")
+            _CLI.clear()
+            t = time.monotonic()
+            assert same(claude_path(), npm) and time.monotonic() - t < 12, (claude_path(), time.monotonic() - t)
+            n = asked()
+            assert same(claude_path(), npm) and asked() == n
+            os.remove(npm)
+            assert same(claude_path(), old)  # the chosen one is gone
+            own = Path(d, "own npm")
+            Path(d, ".npmrc").write_text(f"//registry.example.com/:_authToken=x\nprefix={own}\n")
+            new = cli("own npm" if win else "own npm/bin", "0.180.0", "codex")
+            cli(".local/bin", "0.99.0", "codex")
+            assert same(codex_path(), new), codex_path()  # the same for ChatGPT, npm's own prefix setting
+    _CLI.clear()
+
+
 if __name__ == "__main__":  # self-check (no CLI, no network)
     cwd = Path("/x/chat/abc/engine")
     os.environ.pop("CLAUDE_CONFIG_DIR", None)
@@ -1089,6 +1248,7 @@ if __name__ == "__main__":  # self-check (no CLI, no network)
     assert claude_project_dir(cwd, "/cfg/acct") == Path("/cfg/acct/projects/-x-chat-abc-engine")
     assert _env("/cfg/acct")["CLAUDE_CONFIG_DIR"] == "/cfg/acct" and "ANTHROPIC_API_KEY" not in _env()
     assert _color("#e8833a") == "#e8833a" and _color("red;x") == "#888888" and _color("#abc") == "#abc"
+    _check_cli()
     # attachments: masked, with the lines around; no code at all when source reading is off
     import tempfile
 

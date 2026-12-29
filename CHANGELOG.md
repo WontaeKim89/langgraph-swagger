@@ -4,6 +4,20 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.51.1 · 2026-12-29
+
+**상세설명 (explain) no longer runs for 15 minutes before it fails**
+
+### Improved
+
+- With several Claude or ChatGPT CLIs installed the app uses the newest one, and it looks in the npm global folder too. The chat and the login check use the same choice.
+- When 상세설명 (explain) fails, the screen shows the real error, what to do, the step, the model, the CLI version and the time it took; app.log gets the same line. E-mail addresses, secrets and the code that was sent are left out.
+- One document may take 10 minutes in total, a correction included. When the correction fails, a first version that can be shown is kept.
+
+### Fixed
+
+- An old Claude CLI did not end after an error from the AI server, so 상세설명 waited 15 minutes and gave no reason. It now stops at the first error.
+
 ## v1.51.0 · 2026-12-29
 
 **A document that explains a merge, written by your AI**
