@@ -1146,7 +1146,7 @@ def listing(app, path: str, n: int = LIST_N, f: dict | None = None, commits: boo
     have = {f.stem for f in app._vmaps(path).glob("*.json")} if app._vmaps(path).exists() else set()
     reused = {f.stem: f.read_text().strip() for f in app._vmaps(path).glob("*.reused")}
     older = [(r["sha"], f"#{r['pr']}" if r["pr"] else r["short"]) for r in reversed(rows)]
-    out, need = [], []
+    out, need, late = [], [], 0
     for i, r in enumerate(rows):
         g = ghs.get(r["sha"]) or {}
         merge = len(git(root, "rev-list", "--parents", "-n1", r["sha"]).split()) > 2
@@ -1161,7 +1161,9 @@ def listing(app, path: str, n: int = LIST_N, f: dict | None = None, commits: boo
             else None
         )
         if ex is None:
-            need += [x for x in (r["sha"], r["prev"]) if not ok(x)]
+            miss = [x for x in (r["sha"], r["prev"]) if not ok(x)]
+            need += miss
+            late += not miss  # asked for just now: the worker may be done before this answer is, and the screen must still ask again
         out.append({
             "sha": r["sha"], "short": r["short"], "prev": r["prev"], "pr": r["pr"], "title": g.get("title") or r["subject"],
             "date": g.get("date") or r["date"], "who": people.get(r["sha"]) or who(root, r["sha"]), "gh_author": g.get("author") or "", "gh_merger": g.get("by") if g.get("gh") else "",
@@ -1172,7 +1174,7 @@ def listing(app, path: str, n: int = LIST_N, f: dict | None = None, commits: boo
             "removed": ex["removed"] if ex else [], "rename": ex.get("rename", []) if ex else [], "chips": chips(ex) if ex else [],
             "current": r["sha"] == head, "reused": reused.get(r["sha"]), "by_file": bool(r.get("by_file")),
         })  # fmt: skip
-    return {"rows": out, "no_git": not has_git(), "ref": ref, "head": head, "need": list(dict.fromkeys(need)), "build": app.vbuild.get(path), "pending": pending(path),
+    return {"rows": out, "no_git": not has_git(), "ref": ref, "head": head, "need": list(dict.fromkeys(need)), "build": app.vbuild.get(path), "pending": max(pending(path), late),
             "repo_url": f"https://github.com/{slug[0]}/{slug[1]}" if slug else None, **meta,
             "saved": (app.prefs.get("chg_filter") or {}).get(path)}  # fmt: skip
 
