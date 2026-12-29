@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 SECRET, ENVVAL, LOCAL = "sk-ant-api03-planted0123456789abcdef", "mk-env-5a1c93", "mk-local-file-e04b7f"
+REFUSED = f"Your IP address isn't in this organization's allowed range. (demo.user@example.com, {SECRET})"
 EVIL = "<script>window.PWNED=1</script><img src=x onerror=window.PWNED=1>[글](javascript:alert(1))"
 
 
@@ -45,6 +46,11 @@ def form(facts: dict, evil: bool = False) -> dict:
 
 def cli(provider: str, a: list[str]) -> int:
     box = Path(os.environ["FAKE_BOX"])
+    if a == ["--version"]:
+        with (box / "asked").open("a") as f:
+            f.write(provider + "\n")
+        print((box / "version").read_text() if (box / "version").exists() else "2.1.358", "(Claude Code)" if provider == "claude" else "codex-cli")
+        return 0
     auth, mode = box / f"auth-{provider}", (box / "mode").read_text().strip()
     logged = auth.read_text().strip() == "in"
     if a[:2] == ["auth", "status"]:
@@ -84,6 +90,26 @@ def cli(provider: str, a: list[str]) -> int:
 
     if mode == "slow":
         time.sleep(float(os.environ.get("FAKE_SECS", "120")))
+    out = lambda **k: print(json.dumps(k), flush=True)  # noqa: E731
+    said = lambda t, **k: out(type="assistant", message={"content": [{"type": "text", "text": t}]}, **k)  # noqa: E731
+    if mode in ("refused", "loop"):  # as Claude Code 2.1.75 does: asks again for ever, and something it started runs on
+        kid = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        (box / "kid").write_text(str(kid.pid))
+        for _ in range(4000):
+            if mode == "refused":
+                said(f"Failed to authenticate. API Error: 403 {json.dumps({'type': 'error', 'error': {'type': 'permission_error', 'message': REFUSED}})}", error="authentication_failed")
+            else:
+                said("I cannot fill the form.")
+            out(type="user", message={"content": [{"type": "text", "text": "Stop hook feedback: call the tool"}]})
+            time.sleep(0.05)
+        return 0
+    if mode == "retry":  # busy twice, the CLI waits and goes on by itself
+        for n in (1, 2):
+            out(type="system", subtype="api_retry", attempt=n, retry_delay_ms=500, error_status=529, error="overloaded")
+            time.sleep(0.5)
+    if mode == "quotes":  # a crash message that repeats what it was given
+        print("parse error near: " + re.search(r"def reset_turn.{0,80}", text)[0], file=sys.stderr)
+        return 3
     if mode == "crash":
         print("boom: something broke", file=sys.stderr)
         return 3
@@ -333,6 +359,34 @@ def main() -> int:
         step("JSON inside an answer: taken", not go("astext")["ended"])
         s = go("crash")
         step("the CLI breaks: its message", "boom" in s["ended"].get(key, {}).get("text", ""), s["ended"])
+        step("what stopped, where, with what, after how long", s["ended"][key]["step"] == "AI 가 쓰기" and s["ended"][key]["cli"] == "Claude CLI 2.1.358" and s["ended"][key]["model"].startswith("Claude ") and s["ended"][key]["sec"] < 30, s["ended"])
+
+        # a CLI that never ends by itself
+        def version(v: str) -> None:
+            (box / "version").write_text(v)
+            os.utime(env["LGS_CLAUDE"], (time.time() + len(v), time.time() + len(v)))  # an update changes the file
+
+        version("2.1.75")
+        t = time.time()
+        s, took = go("refused"), time.time() - t
+        x, kid = s["ended"].get(key, {}), int((box / "kid").read_text())
+        step("a real API error: stopped at once, not after minutes", x.get("kind") == "fail" and took < 15, (took, x))
+        step("the CLI and what it started are gone", until(lambda: not alive(kid) and not alive(calls()[-1]["pid"]), 10), (kid, calls()[-1]["pid"]))
+        step("its reason in one sentence, what to do, and that the CLI is old", "allowed range" in x["text"] and "{" not in x["text"] and "VPN" in x["hint"] and "2.1.75" in x["old"], x)
+        log = (home / "app.log").read_text("utf-8")
+        line = next((ln for ln in reversed(log.splitlines()) if "explain:" in ln), "")
+        step("the same in app.log", all(w in line for w in ("AI 가 쓰기", "Claude CLI 2.1.75", "403", "allowed range")), line)
+        step("no address and no secret on the screen or in the log", not any(m in json.dumps(x) + log for m in (SECRET, "demo.user@")), (x, line))
+        version("2.1.358")
+        x = go("loop")["ended"].get(key, {})
+        step("the same request again and again: stopped", "반복" in x.get("text", "") and x["old"] == "" and until(lambda: not alive(calls()[-1]["pid"]), 10), x)
+        x = go("quotes")["ended"].get(key, {})
+        step("a message that repeats the code: not shown, not logged", x.get("kind") == "fail" and "reset_turn" not in x["text"] and "def reset_turn" not in (home / "app.log").read_text("utf-8"), x)
+        step("an error the CLI gets over by itself: the document is made", not go("retry")["ended"])
+        n = (box / "asked").read_text().count("claude")
+        go("ok")
+        [chat("chat/auth") for _ in range(3)]
+        step("the version is asked once, not at every click", (box / "asked").read_text().count("claude") == n)
         s = go("limit")
         step("usage limit: said, with the reset time", s["ended"].get(key, {}).get("kind") == "limit" and s["ended"][key]["usage"]["resetsAt"] > time.time(), s["ended"])
         post("clear", key=key)
