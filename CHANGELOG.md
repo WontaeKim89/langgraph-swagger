@@ -40,6 +40,10 @@ entries in Korean (click the version at the bottom of the sidebar).
 - The former DB schema screen is unchanged, under 관계도 (diagram) in the Data tab.
 - The Infra answer for the AI chat and MCP includes who uses each table and the fields that may grow. Pasted sizes are never in it.
 
+### Fixed
+
+- On Windows, removing a project from the list while an AI job was running on it could fail.
+
 ## v1.53.0 · 2026-12-29
 
 **Entry points and the SSE response, redesigned**
