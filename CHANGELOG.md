@@ -34,13 +34,15 @@ entries in Korean (click the version at the bottom of the sidebar).
 
 - The API list has one line per API, so more of them fit on a screen. A click opens token, headers and request values in place; the map opens by its button.
 - The situations are grouped by whether the graph runs and how the response ends, and are named after what happens on the client's screen.
-- The comparison table fits the width of the window. Field values that differ between situations open per event.
+- SSE response: the comparison tab was removed. Picking an event lists the situations that send its type.
 - The copy options can add node names. They are left out unless you tick them.
 - In a narrow window the fields of the picked event are right under it.
 
 ### Fixed
 
 - When an API handles errors inside its loop, the events that report the error were shown as sent before it.
+- 상세설명 (explain): in a narrow window the close button of the document was cut off.
+- 상세설명 (explain): before you choose what to send, the button that starts it now looks disabled.
 
 ## v1.52.2 · 2026-12-29
 

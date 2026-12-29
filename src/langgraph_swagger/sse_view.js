@@ -268,18 +268,6 @@ const SSE = (() => {
       <details><summary>이 타입이 나가는 상황 ${cs.length}</summary><div>${cs.map(k => `<button data-sit="${k.id}" data-keep="${esc(f.ev.name)}">${esc(fullOf(k))}</button>`).join("")}</div></details><details><summary>보내는 코드 ${sites.length}</summary><div>${sites.map(link).join("")}</div></details>`;
   }
   const names = (c) => [...new Set(c.fr.filter(f => f.e != null).map(f => resp().events[f.e].name || "(이름 없음)"))];
-  const lastName = (c) => { const f = c.fr.at(-1); return !f || f.e == null ? "확인 못함" : f.rep || f.opt || f.cut ? "매번 다름" : resp().events[f.e].name || "(이름 없음)"; };
-  // ---- 상황 비교: situations down, event types across
-  function compare(c) {
-    const cs = shown(), types = [...new Set(cs.flatMap(names))], ends = new Set(cs.map(lastName)), vals = new Map();
-    const line = (k) => { const fs = frames(k, false); return `<tr class="${k === c ? "cur" : ""}"><th scope="row"><button data-sit="${k.id}" title="${esc(fullOf(k))}">${esc(fullOf(k))}</button></th>${types.map(t => { const l = fs.filter(f => !f.unk && f.name === t); if (!l.length) return `<td class="z" aria-label="없음">·</td>`; const s = l.filter(f => !f.cut); return `<td>${mk(!s.length ? "cut" : s.some(f => how(f) === "always") ? "always" : s.some(f => f.rep) ? "rep" : "opt")}</td>`; }).join("")}<td class="la">${esc(lastName(k))}</td></tr>`; };
-    const G3 = [[1, "그래프를 실행하는 상황"], [0, "그래프 실행 없이 끝나는 상황"], [null, "그래프를 실행하는지 확인하지 못한 상황"]].map(([v, t]) => [t, cs.filter(k => (k.ran ?? null) === v)]).filter(([, l]) => l.length);
-    cs.forEach(k => frames(k, false).forEach(f => { const e = f.unk || f.cut ? null : f.ev; if (!e || !ends.has(e.name)) return;
-      fieldsOf(e).forEach(x => { if (!x.v || !isFixed(x.v)) return; const n = `${e.name}.${x.name}`, o = vals.get(n) || vals.set(n, new Map()).get(n), t = plain(show(x, null)); (o.get(t) || o.set(t, new Set()).get(t)).add(k); }); }));
-    const diff = [...vals].filter(([, o]) => o.size > 1);
-    return `<table><thead><tr><th scope="col">상황</th>${types.map(t => `<th scope="col">${esc(t)}</th>`).join("")}<th scope="col" class="la">마지막</th></tr></thead><tbody>${G3.map(([t, l]) => `${G3.length > 1 ? `<tr class="gp"><th colspan="${types.length + 2}">${t} ${l.length}</th></tr>` : ""}${l.map(line).join("")}`).join("")}</tbody></table>
-      ${diff.length ? `<details class="sx-df"${V.open.has("df") ? " open" : ""}><summary>상황마다 값이 달라지는 필드 ${diff.length}</summary><dl>${diff.map(([n, o]) => `<dt>${esc(n)}</dt><dd>${[...o].map(([v, ks]) => `<code>${esc(v)}</code> <span class="muted">${[...ks].slice(0, 6).map(k => esc(fullOf(k))).join(" / ")}${ks.size > 6 ? ` 외 ${ks.size - 6}` : ""}</span>`).join("<br>")}</dd>`).join("")}</dl></details>` : ""}`;
-  }
   // ---- the list of situations
   const SI = { end: "check", ask: "info", stop: "skip", error: "warn" };
   function item(c, off) {
@@ -304,13 +292,13 @@ const SSE = (() => {
   const SRCQ = [["이 상황의 코드까지 보내기", "이 이벤트를 보내는 함수만 보냅니다. .env·키 파일과 비밀 값, 환경변수 값은 뺍니다."], ["이벤트와 필드만 보내기", "코드는 나가지 않습니다. 값이 실제와 덜 비슷할 수 있습니다."]];
   const B = (k, t, cls = "", ic = "") => `<button class="btn sm ${cls}" data-ai="${k}">${ic ? icon(ic) : ""}${t}</button>`;
   function aiHead(c) {
-    if (!AI() || V.tab === "cmp") return "";
+    if (!AI()) return "";
     if (docOf(c)) return `<div class="seg" role="group" aria-label="값의 출처"><button data-src="code" aria-pressed="${!V.ai}">코드 기반</button><button data-src="ai" aria-pressed="${V.ai}">AI 예시</button></div>`;
     if (mine(c)) return "";
     return !can(c) ? "" : `<button class="btn sm" data-ai="start" ${D.policy === "deny" ? `disabled title="팀 옵션으로 AI 사용이 꺼져 있습니다"` : `title="예시 값과 상황 설명을 내 AI 로 채웁니다. 이벤트와 필드는 바뀌지 않습니다"`}>${icon("sparkc", "i spark")}AI로 예시 채우기</button>`;
   }
   function aiBox(c) {
-    if (!AI() || V.tab === "cmp") return "";
+    if (!AI()) return "";
     const j = mine(c), d = docOf(c), x = endOf(c), box = (cls, h, p, acts) => `<div class="sx-aib ${cls}" role="status"><div><b>${h}</b>${p ? `<p>${p}</p>` : ""}</div><div class="xd-acts">${acts}</div></div>`;
     if (j) return box("run", `<span class="spin sm"></span>${["보낼 내용을 모으는 중", `${esc(j.model || "AI")} 이 예시를 쓰는 중`, j.fixing ? "맞지 않는 곳이 있어 AI 가 고쳐 쓰는 중" : "코드와 맞는지 검사하는 중", "저장하는 중"][j.step] || ""} <span class="t">${j.sec}초</span>`, "다른 화면으로 가도 계속 만듭니다. 끝나면 알림으로 알려드립니다.", B("cancel", "취소"));
     if (D.need && D.need.key === `${V.api}\n${c.id}` && D.need.need !== "source") return box("", D.need.need === "deny" ? "이 레포에서는 AI 를 쓸 수 없습니다" : "AI 연결이 필요합니다", D.need.need === "deny" ? `팀 옵션(<span class="mono">.github/langgraph-swagger.yml</span>)에서 AI 사용이 꺼져 있습니다.` : chat() ? "이 컴퓨터에 로그인된 Claude 나 ChatGPT 계정으로 만듭니다. 오른쪽 창에서 연결하면 바로 채우기 시작합니다." : "앱 창에서 AI 를 연결한 다음 다시 눌러 주세요.", B("nope", D.need.need === "deny" ? "닫기" : "취소"));
@@ -461,21 +449,21 @@ const SSE = (() => {
     if (!r.cases.length) { root.innerHTML = `<div class="${cls}">${top_(e)}<section class="panel" style="flex:1"><div class="scroll"><div class="sx-em"><h2>SSE 를 보내지만 이벤트를 코드로 확인하지 못했습니다</h2><p>보내는 내용이 이 레포의 코드에 없거나 실행해야 정해집니다.</p>${gaps()}</div></div></section></div>`; return; }
     if (V.optOf !== c.id) { V.optOf = c.id; V.f.opt = frames(c, false).filter(f => f.opt).length <= 12; }  // a long list of "only sometimes" is left out of the copy, and said so
     V.sit = c.id; if (V.ev >= c.fr.length) V.ev = 0;
-    const cmp = V.tab === "cmp", n = r.cases.length, ai = aiOn(c), fs = frames(c), doc = ai ? docOf(c) : null, long = fs.length > 6, side_ = !cmp && !nar(), leg = (k, t) => `<span>${mk(k)}${t}</span>`;
+    const n = r.cases.length, ai = aiOn(c), fs = frames(c), doc = ai ? docOf(c) : null, long = fs.length > 6, side_ = !nar(), leg = (k, t) => `<span>${mk(k)}${t}</span>`;
     root.innerHTML = `<div class="${cls}">${top_(e, true)}
       <select class="sx-sel" aria-label="상황 선택">${GROUPS.map(([k, t]) => { const l = shown().filter(x => x.group === k); return l.length ? `<optgroup label="${t}">${l.map(x => `<option value="${x.id}"${x === c ? " selected" : ""}>${esc(fullOf(x))}</option>`).join("")}</optgroup>` : ""; }).join("")}</select>
-      <div class="sx-g${cmp ? " one" : side_ ? "" : " nop"}">${cmp ? "" : `<section class="panel sx-pl" aria-label="상황"><div class="panel-h"><h2>상황</h2><span class="chip">${shown().length}</span></div>${n > 8 ? `<div class="sx-find">${icon("search")}<input type="search" data-q placeholder="이름, 조건, 타입" aria-label="상황 찾기" value="${esc(V.q)}"></div>` : ""}<div class="scroll sx-list">${listHtml()}</div></section>`}
-      <section class="panel sx-pm"><div class="sx-mh"><div class="a"><h2${!cmp && c.by === "cond" ? ` class="cx"` : ""}>${cmp ? "상황 비교" : esc(nameOf(c))}</h2>${cmp ? "" : `<span class="chip">이벤트 ${fs.length}</span>`}<span class="sp"></span>${aiHead(c)}<div class="seg" role="group" aria-label="보기 방식">${[["raw", "원문"], ["read", "요약"], ...(shown().length > 1 ? [["cmp", "상황 비교"]] : [])].map(([k, t]) => `<button data-tab="${k}" aria-pressed="${V.tab === k}">${t}</button>`).join("")}</div></div>
-        ${cmp ? "" : `${doc ? `<p class="say">${esc(doc.sentence)} <span class="ftag sx-ait">AI 추정</span></p>` : ""}${aiBox(c)}${info(c)}${long ? strip(c) + filters(c) : ""}`}</div>
-        ${cmp ? `<div class="sx-cm">${compare(c)}</div>` : `<div class="sx-main ${V.tab}">${stream(c)}${gaps()}</div>`}
-        <div class="sx-ft">${leg("always", "항상")}${leg("opt", "있을 때만")}${leg("rep", "반복")}${cmp || fs.some(f => f.cut) ? leg("cut", "오류 전까지 나갈 수 있음") : ""}${cmp ? "" : `<span><span class="sx-x">점선 글자</span>예시 값</span>${ai ? `<span><span class="sx-ai">보라색 글자</span>AI 추정</span>` : ""}${V.tab === "raw" && fs.some(escaped) ? `<span>영문이 아닌 글자는 <code>\\uXXXX</code> 로 나감. 요약에서 풀어서 보여줌</span>` : ""}${long && c.fr.some(f => f.w) ? `<span class="end"><button class="btn sm" data-all="1">모두 펼치기</button><button class="btn sm" data-all="0">모두 접기</button></span>` : ""}`}</div></section>
+      <div class="sx-g${side_ ? "" : " nop"}"><section class="panel sx-pl" aria-label="상황"><div class="panel-h"><h2>상황</h2><span class="chip">${shown().length}</span></div>${n > 8 ? `<div class="sx-find">${icon("search")}<input type="search" data-q placeholder="이름, 조건, 타입" aria-label="상황 찾기" value="${esc(V.q)}"></div>` : ""}<div class="scroll sx-list">${listHtml()}</div></section>
+      <section class="panel sx-pm"><div class="sx-mh"><div class="a"><h2${c.by === "cond" ? ` class="cx"` : ""}>${esc(nameOf(c))}</h2><span class="chip">이벤트 ${fs.length}</span><span class="sp"></span>${aiHead(c)}<div class="seg" role="group" aria-label="보기 방식">${[["raw", "원문"], ["read", "요약"]].map(([k, t]) => `<button data-tab="${k}" aria-pressed="${V.tab === k}">${t}</button>`).join("")}</div></div>
+        ${doc ? `<p class="say">${esc(doc.sentence)} <span class="ftag sx-ait">AI 추정</span></p>` : ""}${aiBox(c)}${info(c)}${long ? strip(c) + filters(c) : ""}</div>
+        <div class="sx-main ${V.tab}">${stream(c)}${gaps()}</div>
+        <div class="sx-ft">${leg("always", "항상")}${leg("opt", "있을 때만")}${leg("rep", "반복")}${fs.some(f => f.cut) ? leg("cut", "오류 전까지 나갈 수 있음") : ""}<span><span class="sx-x">점선 글자</span>예시 값</span>${ai ? `<span><span class="sx-ai">보라색 글자</span>AI 추정</span>` : ""}${V.tab === "raw" && fs.some(escaped) ? `<span>영문이 아닌 글자는 <code>\\uXXXX</code> 로 나감. 요약에서 풀어서 보여줌</span>` : ""}${long && c.fr.some(f => f.w) ? `<span class="end"><button class="btn sm" data-all="1">모두 펼치기</button><button class="btn sm" data-all="0">모두 접기</button></span>` : ""}</div></section>
       ${side_ ? `<section class="panel sx-ps" aria-label="이벤트 필드"><div class="panel-h"><h2>이벤트 필드</h2></div><div class="sx-side sx-fp">${side(fs[V.ev] || fs[0])}</div></section>` : ""}</div></div>`;
   }
   function top_(e, copy) {
     const [m, p] = epRoute(e.routes[0]);
     return `<div class="sx-top"><button class="bk" data-sx="back">${icon("back")}Entry points</button>${m ? epVerb(m) : ""}<h1>${epPath(p)}</h1><span class="m">SSE 응답 · 기준 <code>${esc(baseOf())}</code>${SRC ? "" : " 내 작업 폴더"}</span><span class="sp"></span>${API_BY.has(V.api) ? `<button class="btn" data-api="${esc(V.api)}">${icon("entry")}요청 정보</button>` : ""}${copy ? `<span class="sx-split"><button class="btn sx-pri" data-sx="copy">${icon("file")}이 상황 복사</button><button class="btn sx-pri" data-sx="opts" aria-label="복사 옵션" title="복사 옵션">${icon("chev")}</button></span>` : ""}</div>`;
   }
-  const KEPT = [".sx-list", ".sx-main", ".sx-side", ".sx", ".sx-cm"], FOCUS = ["ev", "sit", "tab", "src", "ai", "hide", "sx", "q", "i", "sec", "type", "who", "gate", "off", "always", "allt", "all", "cut", "cp"];
+  const KEPT = [".sx-list", ".sx-main", ".sx-side", ".sx"], FOCUS = ["ev", "sit", "tab", "src", "ai", "hide", "sx", "q", "i", "sec", "type", "who", "gate", "off", "always", "allt", "all", "cut", "cp"];
   function paint() {  // keeps where the lists are scrolled to and what has the focus
     if (S.tab !== "entry" || !S.sse || !ep()) return;
     const y = KEPT.map(s => el(s)?.scrollTop || 0), a = document.activeElement, at = a?.closest?.("#v-entry") ? FOCUS.filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`)[0] : null, sel = a?.selectionStart;
@@ -488,7 +476,6 @@ const SSE = (() => {
     const i = keep ? c.fr.findIndex(f => f.e != null && resp().events[f.e].name === keep) : -1;
     const cut = frames(c, false).findLastIndex(f => f.cut), first = cut < c.fr.length - 1 ? cut + 1 : 0;  // the first event after an error, not one that may have gone out before it
     Object.assign(V, { sit: id, title: null, cut: false, type: null, who: null, always: false, exp: new Set(i >= 0 ? [i] : []), ev: i >= 0 ? i : first });
-    if (V.tab === "cmp") V.tab = "raw";
     if (i >= 0) { goEv(i); return; }
     paint(); [".sx-main", ".sx"].forEach(s => { if (el(s)) el(s).scrollTop = 0; }); sync();
   }
@@ -540,7 +527,7 @@ const SSE = (() => {
   }, true);
   document.addEventListener("scroll", (e) => { if (e.target.matches?.(".sx-main, .sx")) sync(); }, true);
   let wide = 0; addEventListener("resize", () => { const w = $("#v-entry").clientWidth; if (w && w !== wide && S.tab === "entry" && S.sse && el(".sx")) { wide = w; paint(); } });
-  document.addEventListener("toggle", (e) => { const k = e.target.matches?.(".sx-hid") ? "hid" : e.target.matches?.(".sx-gap") ? "gap" : e.target.matches?.(".sx-why") ? "why" : e.target.matches?.(".sx-df") ? "df" : null; if (k) V.open[e.target.open ? "add" : "delete"](k); }, true);
+  document.addEventListener("toggle", (e) => { const k = e.target.matches?.(".sx-hid") ? "hid" : e.target.matches?.(".sx-gap") ? "gap" : e.target.matches?.(".sx-why") ? "why" : null; if (k) V.open[e.target.open ? "add" : "delete"](k); }, true);
   document.addEventListener("change", (e) => {
     const t = e.target;
     if (t.matches(".sx-sel")) pick(t.value); else if (t.dataset?.f && t.closest(".sx-dlg")) { V.f[t.dataset.f] = t.checked; preview(); }

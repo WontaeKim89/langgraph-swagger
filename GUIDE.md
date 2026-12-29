@@ -641,13 +641,13 @@ Long lists end in a `+N` chip that expands in place (State's Read by / Output of
 
 ![SSE response: the situations on the left, the raw text of the normal end in the middle and the fields of the picked event on the right](assets/readme-sse.webp)
 
-Since v1.52.0, redrawn in v1.53.0. For a FastAPI route that streams Server-Sent Events, Entry points has an **응답** (response) column with **SSE 상황 N**. The same button is in the API request panel. It opens the events the route sends, one situation at a time. A situation is one way the response can end, not one path through the graph. The list on the left groups them: the ways that run the graph (normal end, waiting for the user, early stop), the errors, and the ways that end without running it.
+Since v1.52.0, redrawn in v1.53.0. For a FastAPI route that streams Server-Sent Events, Entry points has a button **SSE 응답 · 상황 N** (situations). The same button is in the API request panel. It opens the events the route sends, one situation at a time. A situation is one way the response can end, not one path through the graph. The list on the left groups them: the ways that run the graph (normal end, waiting for the user, early stop), the errors, and the ways that end without running it.
 
 - **원문** (raw) is the middle of the screen and what opens first: the text as the server sends it, one line per `data`, all events open. What you select or copy is exactly that text, `\uXXXX` included when the server writes it so. Plain text is in the code. A dotted value is an example made from its type (`uuid4().hex`, a model's words). **코드로 확인 못함** means the code of this repo does not show it.
 - **Who sends it.** Events stand under the one that sends them, with its colour and name: a node, the API code before or after the graph runs, its error handling, the API while it passes on what the graph gives, a model the API calls itself, or an API that answers without the graph. When the code does not show it (an own queue that several places write to, a helper that is given the event), the heading says **확인 못함**.
 - The **strip** above the text is the order of the events in short. A click or `←` `→` goes to an event. The filters keep one sender, one event type, or only what is always sent. **모두 펼치기 / 모두 접기** opens or folds everything.
 - The mark in front of an event: always sent, 있을 때만 (only when its condition holds), 반복 (sent several times), or 오류 전까지 나갈 수 있음 (may have gone out before the error). In an error situation those last ones start folded.
-- **요약** (summary) shows one line per event with its field names. **상황 비교** (compare) puts all situations in one table that fits the window; field values that differ open per event.
+- **요약** (summary) shows one line per event with its field names.
 - **이벤트가 더 있을 수 있음** lists what was found without a place in the order, and lines whose content is not known.
 - The right side has every field of the picked event: type, 항상 (always) or 있을 때만, the fixed values, the situations that send it, the node (opens the Map there) and the code lines. In a narrow window it is under the event.
 - **이 상황 복사** copies one situation. The arrow next to it has the options: messenger or Markdown, field list, branch and commit (on), node names, conditions and file locations (off, they contain internal names).
@@ -1237,7 +1237,7 @@ src/langgraph_swagger/
   refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
   sse.py           what a route streams over SSE, per situation (source AST)
   entry_view.js    the Entry points list, details in place (+ entry_view.css)
-  sse_view.js      the SSE response screen, comparison, copied text (+ sse_view.css)
+  sse_view.js      the SSE response screen, copied text (+ sse_view.css)
   sse_fill.py      AI로 예시 채우기: open values, the code that goes along, the check of the answer
   explain.py       상세설명 (Versions): facts of a merge, the AI call, checks, saved documents
   explain_page.py  the document as a fixed page, everything escaped, no script (+ explain_page.css)

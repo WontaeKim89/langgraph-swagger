@@ -50,12 +50,14 @@
     "improved": [
      "API 목록이 한 줄에 하나씩 나와서 한 화면에 더 많이 보입니다. 누르면 토큰, 헤더, 요청 값이 그 자리에서 펼쳐지고, 지도는 버튼으로 엽니다.",
      "상황 목록을 그래프 실행 여부와 끝나는 방식으로 묶고, 상황 이름을 화면에서 일어나는 일 기준으로 다시 붙였습니다.",
-     "상황 비교 표가 화면 너비 안에 들어옵니다. 상황마다 다른 필드 값은 이벤트별로 펼쳐서 봅니다.",
+     "SSE 응답의 상황 비교 탭을 없앴습니다. 이벤트를 누르면 그 타입이 나가는 상황을 볼 수 있습니다.",
      "복사 옵션에 노드 이름이 생겼습니다. 기본은 빠져 있습니다.",
      "좁은 창에서는 고른 이벤트의 필드가 그 이벤트 바로 아래에 나옵니다."
     ],
     "fixed": [
-     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다."
+     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다.",
+     "좁은 창에서 상세설명 창의 닫기 버튼이 화면 밖으로 잘리던 문제를 고쳤습니다.",
+     "상세설명을 만들기 전 확인 화면에서, 보낼 내용을 고르기 전에는 만들기 버튼이 꺼진 모양으로 보입니다."
     ]
    },
    "en": {
@@ -67,12 +69,14 @@
     "improved": [
      "The API list has one line per API, so more of them fit on a screen. A click opens token, headers and request values in place; the map opens by its button.",
      "The situations are grouped by whether the graph runs and how the response ends, and are named after what happens on the client's screen.",
-     "The comparison table fits the width of the window. Field values that differ between situations open per event.",
+     "SSE response: the comparison tab was removed. Picking an event lists the situations that send its type.",
      "The copy options can add node names. They are left out unless you tick them.",
      "In a narrow window the fields of the picked event are right under it."
     ],
     "fixed": [
-     "When an API handles errors inside its loop, the events that report the error were shown as sent before it."
+     "When an API handles errors inside its loop, the events that report the error were shown as sent before it.",
+     "상세설명 (explain): in a narrow window the close button of the document was cut off.",
+     "상세설명 (explain): before you choose what to send, the button that starts it now looks disabled."
     ]
    }
   },
