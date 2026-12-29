@@ -21,7 +21,9 @@
      "좁은 창에서는 고른 이벤트의 필드가 그 이벤트 바로 아래에 나옵니다."
     ],
     "fixed": [
-     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다."
+     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다.",
+     "좁은 창에서 상세설명 창의 닫기 버튼이 화면 밖으로 잘리던 문제를 고쳤습니다.",
+     "상세설명을 만들기 전 확인 화면에서, 보낼 내용을 고르기 전에는 만들기 버튼이 꺼진 모양으로 보입니다."
     ]
    },
    "en": {
@@ -38,7 +40,9 @@
      "In a narrow window the fields of the picked event are right under it."
     ],
     "fixed": [
-     "When an API handles errors inside its loop, the events that report the error were shown as sent before it."
+     "When an API handles errors inside its loop, the events that report the error were shown as sent before it.",
+     "상세설명 (explain): in a narrow window the close button of the document was cut off.",
+     "상세설명 (explain): before you choose what to send, the button that starts it now looks disabled."
     ]
    }
   },

@@ -25,6 +25,8 @@ entries in Korean (click the version at the bottom of the sidebar).
 ### Fixed
 
 - When an API handles errors inside its loop, the events that report the error were shown as sent before it.
+- 상세설명 (explain): in a narrow window the close button of the document was cut off.
+- 상세설명 (explain): before you choose what to send, the button that starts it now looks disabled.
 
 ## v1.52.2 · 2026-12-29
 
