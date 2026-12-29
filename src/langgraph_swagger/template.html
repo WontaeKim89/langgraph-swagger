@@ -152,7 +152,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .qnote > b { display: flex; align-items: center; gap: 6px; color: var(--warn); } .qnote p { margin: 4px 0 6px; } .qnote q { display: block; margin-bottom: 8px; quotes: none; white-space: pre-line; overflow-wrap: anywhere; } .qnote code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .qhelp { margin: 8px 0 0; font-size: 12px; line-height: 1.6; color: var(--muted); } .fsec h3 .btn { margin-left: auto; }
 .qcurl { margin: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-.qreq { min-width: 1040px; } tr.qrow { cursor: pointer; } tr.qrow:hover td { background: var(--surface-2); } .qrow .linkbtn { font-size: 12.5px; text-align: left; overflow-wrap: anywhere; } .qrow .linkbtn:hover { text-decoration: underline; } .qlist { display: grid; gap: 2px; font-size: 12px; }
 @container (max-width: 330px) { .frow:not(.fdef) .fbt { grid-column: 1; grid-row: auto; margin-top: 3px; } }
 .qtabs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; padding: 2px 2px 7px; border-bottom: 1px solid var(--line); }
 .qtabs[hidden] { display: none; }
@@ -4141,30 +4140,6 @@ document.addEventListener("click", (e) => {
   if (v && !e.target.closest("[data-sites], [data-find]")) { pickValue(v.dataset.apiv); return; }
   if (r && !e.target.closest(".loc, .code-btn, .code-act, button:not([data-api])")) showApi(r.dataset.api);
 });
-
-/* ---------- entry points ---------- */
-function renderEntry() {
-  if (S.sse && SSE.BY.has(S.sse)) { SSE.view(); return; }
-  const eps = M.entrypoints, req = API_BY.size > 0, none = `<span class="muted">—</span>`;
-  const list = (xs) => xs.length ? `<div class="qlist">${xs.map(x => `<span>${x}</span>`).join("")}</div>` : none;
-  const byNeed = (xs) => [["req", x => x.required && !x.unused], ["opt", x => !x.required && !x.unused && (x.required != null || dflt(x))], ["qm", x => x.required == null && !dflt(x) && !x.unused], ["un", x => x.unused]]  // one tag per line, not one per name
-    .map(([k, f]) => [k, xs.filter(f)]).filter(([, l]) => l.length).map(([k, l]) => `${k === "un" && l.some(x => x.required) ? `<span class="vtags">${vtag("req", "api")}${vtag("un", "must")}</span>` : vtag(k, k === "opt" || k === "req" ? "api" : "")} <span class="mono">${l.map(x => `<span class="nm1">${esc(x.name)}</span>`).join(", ")}</span>`);
-  const cols = (ep) => { const q = ep.request; if (!req) return ""; if (!q) return `<td>${none}</td>`.repeat(3);
-    return `<td>${list([...new Set(q.auth.map(a => esc(SCHEME[a.scheme])))])}</td><td>${list([...byNeed(q.headers), ...(q.forwards.length ? [`<span class="ftag warn" title="받은 헤더를 통째로 넘기는 코드가 있습니다">이름 모름</span>`] : [])])}</td>
-        <td>${list(byNeed(topVals(q)))}</td>`; };
-  $("#v-entry").innerHTML = `
-    <div class="head"><div><h1>Entry points</h1><p>${req ? "그래프를 부르는 API 와 요청에 필요한 정보입니다." + (API_OFF ? "" : " 줄을 누르면 지도와 요청 정보가 열립니다.") : "HTTP routes found in imported modules and how they feed the graph."}</p></div></div>
-    ${eps.length ? "" : `<p class="callout warn">${icon("warn")}No routes were imported. Pass <span class="mono">--import your_app.api</span> so routers are loaded. Files with routes that were not imported are listed under Coverage.</p>`}
-    ${SSE.server()}
-    <div class="panel" style="flex:1"><div class="panel-h">${icon("entry")}<h2>Routes</h2><span class="chip">${eps.length}</span></div>
-      <div class="scroll"><table${req ? ` class="qreq" data-terms` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}${SSE.has() ? "<th>응답</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
-      ${one(eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r).replace(/\//g, "/<wbr>")}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}${SSE.has() ? `<td>${SSE.cell(ep)}</td>` : ""}
-        <td><span class="mono">${esc(ep.function)}</span><div>${loc(ep.file, ep.line)}</div><div class="muted">${esc(ep.doc)}</div></td>
-        <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || none}</td>
-        <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : none}</td></tr>`).join(""))}
-      </tbody></table></div></div>
-    ${apiCallsSec()}`;
-}
 
 const emptyRow = (n, msg) => `<tr><td colspan="${n}"><div class="empty">${icon("check")}${msg}</div></td></tr>`;
 

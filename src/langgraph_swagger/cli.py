@@ -42,7 +42,8 @@ STATE_DIR = ".langgraph-swagger"
 # 12 = who fills a tool argument is read through shared executors, and says so when it is not known.
 # 13 = which reads of a variable a run can reach, and names taken from lists, tables and arguments (read_by[].side/off/idle/named).
 # 14 = what an API answers over SSE, per situation (entrypoints[].response).
-SCHEMA = 14
+# 16 = who sends each of its events, which situations run the graph, their names (response.cases[].fr[].w/n, ran, gate, sub).
+SCHEMA = 16
 
 
 # --------------------------------------------------------------------------- helpers
