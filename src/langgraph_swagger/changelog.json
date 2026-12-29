@@ -1,6 +1,48 @@
 {
  "versions": [
   {
+   "version": "1.53.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "Entry points 와 SSE 응답 화면 개편",
+    "en": "Entry points and the SSE response, redesigned"
+   },
+   "ko": {
+    "new": [
+     "SSE 응답의 가운데 화면이 서버가 보내는 원문입니다. data 를 보낸 그대로 한 줄씩 보여주고, 화면에서 선택하거나 복사해도 같은 글자가 나옵니다. 오류 상황에서는 오류 전에 나갔을 수 있는 이벤트를 접어 둡니다.",
+     "이벤트마다 보내는 쪽을 색과 이름으로 표시합니다. 노드, 그래프 실행 전과 후의 API 코드, 오류 처리, API 가 직접 부른 모델, 그래프 없이 답하는 API 로 나눕니다. 코드로 알 수 없으면 확인 못함이라고 적습니다.",
+     "이벤트 순서를 한 줄로 요약한 띠가 있습니다. 누르면 그 이벤트로 이동합니다. 보내는 쪽, 이벤트 종류, 항상 보내는 것만으로 걸러 볼 수 있습니다."
+    ],
+    "improved": [
+     "API 목록이 한 줄에 하나씩 나와서 한 화면에 더 많이 보입니다. 누르면 토큰, 헤더, 요청 값이 그 자리에서 펼쳐지고, 지도는 버튼으로 엽니다.",
+     "상황 목록을 그래프 실행 여부와 끝나는 방식으로 묶고, 상황 이름을 화면에서 일어나는 일 기준으로 다시 붙였습니다.",
+     "상황 비교 표가 화면 너비 안에 들어옵니다. 상황마다 다른 필드 값은 이벤트별로 펼쳐서 봅니다.",
+     "복사 옵션에 노드 이름이 생겼습니다. 기본은 빠져 있습니다.",
+     "좁은 창에서는 고른 이벤트의 필드가 그 이벤트 바로 아래에 나옵니다."
+    ],
+    "fixed": [
+     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "SSE response: the centre of the screen is the raw text the server sends, one line per data. What you select or copy is the same text. In an error situation the events that may have gone out before the error start folded.",
+     "Each event shows who sends it, by colour and name: a node, the API code before or after the graph runs, error handling, a model the API calls itself, or an API that answers without the graph. What the code does not show is said to be unknown.",
+     "A strip above the text sums up the order of the events; a click goes to that event. Filters: sender, event type, only what is always sent."
+    ],
+    "improved": [
+     "The API list has one line per API, so more of them fit on a screen. A click opens token, headers and request values in place; the map opens by its button.",
+     "The situations are grouped by whether the graph runs and how the response ends, and are named after what happens on the client's screen.",
+     "The comparison table fits the width of the window. Field values that differ between situations open per event.",
+     "The copy options can add node names. They are left out unless you tick them.",
+     "In a narrow window the fields of the picked event are right under it."
+    ],
+    "fixed": [
+     "When an API handles errors inside its loop, the events that report the error were shown as sent before it."
+    ]
+   }
+  },
+  {
    "version": "1.52.1",
    "date": "2026-12-29",
    "title": {
@@ -193,7 +235,10 @@
   {
    "version": "1.48.0",
    "date": "2026-12-23",
-   "title": {"ko": "실행에 필요한 환경변수를 화면에서 채우기", "en": "Fill the environment variables a run needs"},
+   "title": {
+    "ko": "실행에 필요한 환경변수를 화면에서 채우기",
+    "en": "Fill the environment variables a run needs"
+   },
    "ko": {
     "new": [
      "실행 화면에 환경변수 탭이 생겼습니다. 코드가 읽는 변수를 LLM, DB, 외부 API, 추적, 기타로 나눠 보여주고, 꼭 필요한 값이 몇 개 채워졌는지 환경변수 5/6 처럼 표시합니다.",
@@ -234,7 +279,10 @@
   {
    "version": "1.47.0",
    "date": "2026-12-23",
-   "title": {"ko": "꼭 보낼 값, 기본값, 안 쓰는 값을 태그로 구분하기", "en": "Tags for what has to be given, its default, and who fills it"},
+   "title": {
+    "ko": "꼭 보낼 값, 기본값, 안 쓰는 값을 태그로 구분하기",
+    "en": "Tags for what has to be given, its default, and who fills it"
+   },
    "ko": {
     "new": [
      "API 요청 값을 꼭 보내야 함, 안 보내도 됨, 받지만 안 씀으로 나눠 보여줍니다. 태그는 Required, Optional, Unused 이고, 기본값은 locale str = \"ko\" 처럼 타입 옆에 코드로 적습니다.",
@@ -275,7 +323,10 @@
   {
    "version": "1.46.0",
    "date": "2026-12-23",
-   "title": {"ko": "우클릭해서 그 부분을 AI에게 질문하기", "en": "Right-click anything and ask the AI about it"},
+   "title": {
+    "ko": "우클릭해서 그 부분을 AI에게 질문하기",
+    "en": "Right-click anything and ask the AI about it"
+   },
    "ko": {
     "new": [
      "우클릭 메뉴의 의견 남기기 아래에 'AI에게 질문하기'(A)가 생겼습니다. 노드, 경로, 노드 패널의 줄, State·Components·Entry points·Inspection·Versions 의 줄, 코드 줄에서 됩니다.",
@@ -312,7 +363,10 @@
   {
    "version": "1.45.0",
    "date": "2026-12-23",
-   "title": {"ko": "앱에서 질문하고 실제 에이전트 실행하기", "en": "Ask a question and run the real agent"},
+   "title": {
+    "ko": "앱에서 질문하고 실제 에이전트 실행하기",
+    "en": "Ask a question and run the real agent"
+   },
    "ko": {
     "new": [
      "상단 '실행'에서 질문을 넣으면 이 프로젝트의 에이전트가 API 코드를 거쳐 이 PC 에서 실제로 실행됩니다. 기본은 꺼져 있고 프로젝트마다 따로 켭니다. .env 의 실제 LLM 과 DB 를 쓰므로 비용이 들거나 데이터가 바뀔 수 있습니다.",
@@ -347,7 +401,10 @@
   {
    "version": "1.44.0",
    "date": "2026-12-23",
-   "title": {"ko": "누구 컴퓨터에서나 설치되고 열리게", "en": "Installs and opens on everyone's computer"},
+   "title": {
+    "ko": "누구 컴퓨터에서나 설치되고 열리게",
+    "en": "Installs and opens on everyone's computer"
+   },
    "ko": {
     "new": [
      "create_agent, create_react_agent 와 Functional API(@entrypoint, @task)로 만든 에이전트도 지도로 그립니다. 모델과 도구, 태스크별 호출이 보입니다.",
@@ -400,7 +457,10 @@
   {
    "version": "1.43.0",
    "date": "2026-12-22",
-   "title": {"ko": "API 요청 정보 보기", "en": "What an API request needs"},
+   "title": {
+    "ko": "API 요청 정보 보기",
+    "en": "What an API request needs"
+   },
    "ko": {
     "new": [
      "지도의 start 위에 이 그래프를 부르는 API 카드가 생겼습니다(FastAPI). 전체 주소와 토큰, 헤더 수, 요청 값 수가 보이고, API 가 여러 개면 '외 N개'가 붙어 패널에서 고를 수 있습니다.",
@@ -435,7 +495,10 @@
   {
    "version": "1.42.1",
    "date": "2026-12-22",
-   "title": {"ko": "정적 분석 지도의 Output 누락 수정", "en": "Missing Output on maps drawn without running the code"},
+   "title": {
+    "ko": "정적 분석 지도의 Output 누락 수정",
+    "en": "Missing Output on maps drawn without running the code"
+   },
    "ko": {
     "fixed": [
      "코드를 실행하지 않고 그린 지도(정적 분석 모드)에서 state.log.append(...) 처럼 state 를 직접 고치는 곳이 빠지던 문제를 고쳤습니다. 이런 노드가 Output 이 없다고 나오지 않습니다.",
@@ -454,7 +517,10 @@
   {
    "version": "1.42.0",
    "date": "2026-12-22",
-   "title": {"ko": "노드 상세 정리와 통합 검색", "en": "A clearer node panel and one search box"},
+   "title": {
+    "ko": "노드 상세 정리와 통합 검색",
+    "en": "A clearer node panel and one search box"
+   },
    "ko": {
     "new": [
      "노드 상세의 입출력이 노드가 실제로 쓰는 값부터 나옵니다. 받은 state 필드 중 판단·LLM 입력·Tool 입력·HTTP 입력에 쓰인 것만 그 코드 줄과 함께 보여주고, 줄을 누르면 그 자리로 갑니다.",
@@ -487,7 +553,10 @@
   {
    "version": "1.41.0",
    "date": "2026-12-22",
-   "title": {"ko": "필드·스키마 찾기", "en": "Find a field or schema"},
+   "title": {
+    "ko": "필드·스키마 찾기",
+    "en": "Find a field or schema"
+   },
    "ko": {
     "new": [
      "오른쪽 위 검색창에서 state 필드, 스키마, LLM 출력, tool 인자까지 찾습니다. 필드를 고르면 선언한 줄, 쓰는 곳, 읽는 곳, 분기 조건이 한 패널에 나오고, 줄마다 노드 버튼과 코드 버튼이 있습니다.",
@@ -518,7 +587,10 @@
   {
    "version": "1.40.0",
    "date": "2026-12-22",
-   "title": {"ko": "노드 패널에서 코드로 바로 이동", "en": "From the node panel to the code"},
+   "title": {
+    "ko": "노드 패널에서 코드로 바로 이동",
+    "en": "From the node panel to the code"
+   },
    "ko": {
     "new": [
      "노드 패널의 입출력 줄(받음·호출·돌려줌·직접 수정)을 누르면 그래프 자리에 코드가 열리고 그 줄이 강조됩니다. 패널은 옆에 그대로 있습니다. Esc 나 ✕ 로 그래프로 돌아갑니다.",
@@ -545,7 +617,10 @@
   {
    "version": "1.39.0",
    "date": "2026-12-22",
-   "title": {"ko": "노드 패널 개편 · 모델 이름 · 데이터 계보", "en": "Node panel redesign · model names · data lineage"},
+   "title": {
+    "ko": "노드 패널 개편 · 모델 이름 · 데이터 계보",
+    "en": "Node panel redesign · model names · data lineage"
+   },
    "ko": {
     "new": [
      "노드 패널: 앞뒤 노드, 목적, 특이사항, 입출력이 맨 위에 먼저 보입니다. 입출력은 받음 → 호출 → 돌려줌을 코드 모양(state.x: 타입, return {…}, Command(goto=…))으로 보여줍니다.",
@@ -584,7 +659,10 @@
   {
    "version": "1.38.2",
    "date": "2026-12-22",
-   "title": {"ko": "설치와 업데이트를 GitHub 에서", "en": "Install and update from GitHub"},
+   "title": {
+    "ko": "설치와 업데이트를 GitHub 에서",
+    "en": "Install and update from GitHub"
+   },
    "ko": {
     "improved": [
      "Windows·Linux 설치와 업데이트 명령이 GitHub 의 최신 릴리스를 받습니다. 앱이 보여 주는 업데이트 명령 한 줄로 GitHub 설치와 wheel 설치를 모두 업데이트합니다(uv 와 git 필요).",
@@ -601,7 +679,10 @@
   {
    "version": "1.38.1",
    "date": "2026-12-21",
-   "title": {"ko": "노드 상세 패널 떨림 수정", "en": "Node detail panel no longer shifts"},
+   "title": {
+    "ko": "노드 상세 패널 떨림 수정",
+    "en": "Node detail panel no longer shifts"
+   },
    "ko": {
     "fixed": [
      "마우스를 쓰는 macOS 에서 노드를 바꿔 누를 때 오른쪽 상세 패널에 스크롤바가 생겼다 사라지며 내용이 옆으로 밀리던(떨리던) 문제를 고쳤습니다. 스크롤바 자리를 항상 비워 둡니다.",
@@ -618,7 +699,10 @@
   {
    "version": "1.38.0",
    "date": "2026-12-21",
-   "title": {"ko": "Claude 계정 전환 · 업데이트 내역", "en": "Switch Claude accounts · What's new"},
+   "title": {
+    "ko": "Claude 계정 전환 · 업데이트 내역",
+    "en": "Switch Claude accounts · What's new"
+   },
    "ko": {
     "new": [
      "화면에 묻기: Claude 계정을 여러 개 두고 입력창 옆 계정 칩이나 ⌘⇧A 로 바로 바꿉니다. 계정마다 로그인과 대화가 따로 보관되고, 계정을 추가해도 다른 계정의 로그인은 그대로 남습니다.",
@@ -649,7 +733,10 @@
   {
    "version": "1.37.3",
    "date": "2026-12-18",
-   "title": {"ko": "결정 모델 추가 이름을 사용자 설정으로", "en": "Extra decision-model names move to user settings"},
+   "title": {
+    "ko": "결정 모델 추가 이름을 사용자 설정으로",
+    "en": "Extra decision-model names move to user settings"
+   },
    "ko": {
     "improved": [
      "결정 모델(분류기) 호출을 이름으로 찾는 기본 규칙은 decision·classif 와 /decision·/classify 주소만 봅니다. 다른 이름은 사용자 설정 ~/.config/langgraph-swagger/config.toml 의 [model_calls] decision_words 에 적습니다. 프로젝트별 설정은 그대로입니다.",
