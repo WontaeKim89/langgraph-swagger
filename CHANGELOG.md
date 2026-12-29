@@ -26,6 +26,16 @@ entries in Korean (click the version at the bottom of the sidebar).
 
 - When an API handles errors inside its loop, the events that report the error were shown as sent before it.
 
+## v1.52.2 · 2026-12-29
+
+**Tooltips no longer stay after the mouse has left**
+
+### Fixed
+
+- Tooltips and explanation cards stayed on the screen after the mouse had left. On every screen they now go away when the mouse leaves, and at once on a scroll, zoom, drag, click, Esc, a change of screen or of window.
+- Only one tooltip is open at a time. The node card and the explanation cards, which you can click and copy from, stay while the mouse is on them.
+- A saved map is drawn again once when it is first opened after the update, because the old map page has the problem in it.
+
 ## v1.52.1 · 2026-12-29
 
 **The AI example confirmations can be read again**

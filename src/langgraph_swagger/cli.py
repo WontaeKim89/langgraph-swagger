@@ -42,6 +42,7 @@ STATE_DIR = ".langgraph-swagger"
 # 12 = who fills a tool argument is read through shared executors, and says so when it is not known.
 # 13 = which reads of a variable a run can reach, and names taken from lists, tables and arguments (read_by[].side/off/idle/named).
 # 14 = what an API answers over SSE, per situation (entrypoints[].response).
+# 15 = the map page closes its tooltips itself (tips.js): a map saved before keeps the old page until it is drawn again.
 # 16 = who sends each of its events, which situations run the graph, their names (response.cases[].fr[].w/n, ran, gate, sub).
 SCHEMA = 16
 

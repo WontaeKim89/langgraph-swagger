@@ -160,6 +160,8 @@ jobs:
           for i in $(seq 1 100); do curl -sf http://127.0.0.1:8765/api/ping > /dev/null && break; sleep 0.2; done
           echo "app server up after $(( ($(date +%s%N) - start) / 1000000 )) ms"
           node .github/e2e/e2e.mjs http://127.0.0.1:8765/ "$W/shots" "$W/demo" "$W/infra" "$W/synth" || { cat "$W/app.log"; exit 1; }
+          # every tooltip of every screen: gone once the mouse has left, on wheel, press, Esc and redraw
+          node .github/e2e/tooltips.mjs http://127.0.0.1:8765/ "$W/demo" "$W/shots/tooltips" || { cat "$W/app.log"; exit 1; }
           SH
           if [ "$RUNNER_OS" = Linux ]; then
             # a network namespace with only loopback; the runner agent keeps its own network
