@@ -1085,7 +1085,7 @@ body.big.big-drawer .stdock { right: 456px; }
 .nrow2.open .nchev { transform: rotate(90deg); }
 .nbody { display: grid; gap: 8px; font-size: 12px; padding: 10px 12px 12px; }
 .nrow2:not(.open) > .nbody { position: absolute; z-index: 6; left: 8px; right: 8px; top: calc(100% - 2px); max-height: 320px; overflow: auto; background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r-md); box-shadow: var(--e3); visibility: hidden; opacity: 0; transition: opacity .12s ease-out, visibility 0s linear .12s; }
-.nrow2:not(.open):hover > .nbody { visibility: visible; opacity: 1; transition-delay: .35s, .35s; }
+.nrow2.peek:not(.open) > .nbody { visibility: visible; opacity: 1; transition-delay: 0s, 0s; }
 .nbody .ev:first-child { padding-top: 0; }
 .mcard { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 9px; padding: 8px 0; }
 .mcard:first-child { padding-top: 0; }
@@ -1097,8 +1097,6 @@ body.big.big-drawer .stdock { right: 456px; }
 .mcard .ms { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
 .mcard details { font-size: 11.5px; color: var(--muted); }
 .mcard ol { margin: 4px 0 0; padding-left: 18px; font-family: var(--mono); font-size: 11px; }
-.dtip { position: fixed; z-index: 70; max-width: 320px; white-space: pre-line; overflow-wrap: anywhere; background: var(--ink); color: var(--surface); font-size: 12px; line-height: 1.5; padding: 7px 10px; border-radius: 8px; box-shadow: var(--e3); pointer-events: none; }
-.dtip[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .nchev, .nrow2 > .nbody { transition: none !important; } }
 .detail { padding: 4px 0 14px; }
 .sec { padding: 10px 14px; border-bottom: 1px solid var(--line); }
@@ -1433,6 +1431,9 @@ td .mono { word-break: break-all; }
 
 <!--__MERMAID__-->
 <div id="ntip" class="ntip" role="tooltip" hidden></div>
+<script>
+/*__TIPS_JS__*/
+</script>
 <script>
 const M = /*__LGS_DATA__*/null;
 const BR = /*__BRIDGE__*/null;
@@ -1867,7 +1868,6 @@ document.addEventListener("keydown", e => {
     if ($("#gPop").classList.contains("on")) { closePick(true); return; }
     if ($("#askScrim")?.classList.contains("on")) { closeAsk(); return; }
     if (typing) { document.activeElement.blur(); return; }
-    if (!$("#ntip").hidden) { hideTip(); return; }
     if (IN_APP && parent.lgsChat?.esc()) return;  // chat open (or AI marks shown): Esc is the chat's
     if (S.mopen) { S.mopen = null; render(); return; }
     if (S.tab === "map" && window.lgsCode?.undock?.()) return;  // code beside the panel
@@ -1909,7 +1909,7 @@ function toRoot(p) {
    so they close together when that screen moves or goes away: another view or graph, the canvas panned or zoomed, the window
    resized, or focus leaving this frame (a click in the app shell around this iframe never reaches this document's pointerdown).
    Esc and outside clicks stay with each layer. collab.js adds its own closers to window.lgsFloats. */
-const FLOATS = [() => hideTip(), () => closePick()];
+const FLOATS = [() => lgsTips.clear(), () => closePick()];
 window.lgsFloats = FLOATS;
 function closeFloats(why) { FLOATS.forEach((f) => f(why)); }
 addEventListener("blur", () => closeFloats("blur"));
@@ -3037,11 +3037,15 @@ function agentTipHtml(info) {
     ${inS ? `<div class="io">${sch(inS, s.input_schema ? "입력 스키마" : "입력 · state")}${outS !== inS ? sch(outS, "출력 스키마") : `<div><h4>출력</h4><div class="ionone">입력과 같은 state 클래스</div></div>`}</div>` : ""}
     <div class="tf"><span>클릭하면 오른쪽에 이 그래프가 열립니다</span></div>`;
 }
-/* hover card: 0.3 s on a node shows its input/output format; the card itself can be hovered (field → nodes that share it) */
-const TIP = { el: null, t: 0, leave: 0, F: null };
-function hideTip() { clearTimeout(TIP.t); clearTimeout(TIP.leave); TIP.el = null; const t = $("#ntip"); if (t) t.hidden = true; fieldMark(null); }
-function tipLeave() { clearTimeout(TIP.t); clearTimeout(TIP.leave); TIP.leave = setTimeout(() => { if (!$("#ntip:hover")) hideTip(); }, 220); }
-$("#ntip").addEventListener("mouseleave", () => tipLeave());
+/* hover card: 0.3 s on a node shows its input/output format; the card itself can be hovered (field → nodes that share it).
+   When it opens and closes is tips.js, as for every tooltip here */
+const TIP = { el: null, F: null };
+const hideTip = () => lgsTips.hide();
+lgsTips.kind({ delay: 300, next: 90, grace: 220, enter: true, esc: true, el: () => $("#ntip"),
+  find: (t) => t.closest("#v-map svg .node"),
+  ok: (el) => { TIP.F = FSUB.el?.contains(el) ? FSUB : FLOW; return !TIP.F.box?.matches(".panning, .dragging-node") && !!TIP.F.nodes[el.dataset.nid]; },
+  show: showTip,
+  hide() { TIP.el = null; $("#ntip").hidden = true; fieldMark(null); } });
 // a wheel over the hover card goes to the canvas under it (zoom or pan), as if the card were not there
 $("#ntip").addEventListener("wheel", (e) => {
   const F = TIP.F || FLOW;
@@ -3050,7 +3054,7 @@ $("#ntip").addEventListener("wheel", (e) => {
   wheel(F, e);
   if (!e.defaultPrevented) { e.preventDefault(); F.box.scrollBy(e.deltaX, e.deltaY); }
 }, { passive: false });
-$("#ntip").addEventListener("mouseover", (e) => { clearTimeout(TIP.leave); fieldMark(e.target.closest("[data-field]")?.dataset.field || null); });
+$("#ntip").addEventListener("mouseover", (e) => { fieldMark(e.target.closest("[data-field]")?.dataset.field || null); });
 $("#ntip").addEventListener("click", (e) => { if (TIP.el) { const id = TIP.el.dataset.nid, F = TIP.F || FLOW; hideTip(); window[F.click](id); } });
 function fieldMark(field) {
   const F = TIP.F || FLOW, svg = F.el?.querySelector("svg"); if (!svg) return;
@@ -3063,19 +3067,9 @@ function fieldMark(field) {
     el.classList.toggle("fd-on", !!n && (n.reads.includes(field) || n.writes.includes(field)));
   });
 }
-function nodeTip(el, F) {
-  const busy = F.box?.matches(".panning, .dragging-node");
-  if (busy) { hideTip(); return; }
-  if (!el) { if (TIP.el) tipLeave(); return; }
-  clearTimeout(TIP.leave);
-  if (el === TIP.el) return;
-  clearTimeout(TIP.t);
-  TIP.t = setTimeout(() => { TIP.F = F; showTip(el); }, $("#ntip").hidden ? 300 : 90);
-}
 function showTip(el) {
   const tip = $("#ntip");
-  const F = TIP.F || FLOW, info = el && F.nodes[el.dataset.nid];
-  if (!info || !el.isConnected) { hideTip(); return; }
+  const F = TIP.F, info = F.nodes[el.dataset.nid];
   TIP.el = el;
   if (!info.card && !info.api) AI.hover = info.name;
   const g = info.jump ? G[info.jump.graph] : G[F.gid];
@@ -3222,8 +3216,6 @@ async function drawDiagram(src, F = FLOW) {
     markSelected(F);
     applyAI();
     if (RP) applyReplay(F);
-    svgEl.addEventListener("mousemove", (e) => nodeTip(e.target.closest(".node"), F));
-    svgEl.addEventListener("mouseleave", () => tipLeave());
     // double-click a subgraph node to open it on the right (a sub-agent card opens on one click)
     svgEl.addEventListener("dblclick", (e) => {
       const info = F.nodes[e.target.closest(".node")?.dataset.nid];
@@ -3594,27 +3586,17 @@ document.addEventListener("click", (e) => {
   open ? NFOLD.add(id) : NFOLD.delete(id);
   row.classList.toggle("open", open); b.setAttribute("aria-expanded", open);
 });
-// [data-tip]: a short text tooltip (node panel fields, flags, routes)
-const dtip = Object.assign(document.createElement("div"), { className: "dtip", hidden: true });
-dtip.setAttribute("role", "tooltip"); document.body.appendChild(dtip);
-const showDtip = (el) => {
-  if (!el) { dtip.hidden = true; return; }
-  const row = el.matches(".erow"), text = row ? cutTip(el) : el.dataset.tip;
-  dtip.hidden = !text; if (!text) return;
-  dtip.textContent = text;
-  const r = el.getBoundingClientRect(), w = dtip.offsetWidth, h = dtip.offsetHeight;
-  if (row) {  // left of the panel, level with the row; no room there: under the whole block. Never over a row
-    const E = el.parentElement.getBoundingClientRect(), side = E.left - w - 8 >= 8;
-    dtip.style.left = `${side ? E.left - w - 8 : E.left}px`;
-    dtip.style.top = `${side ? Math.min(r.top, innerHeight - h - 8) : E.bottom + 4}px`;
-    return;
-  }
-  dtip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
-  dtip.style.top = `${r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8}px`;
-};
-document.addEventListener("pointerover", (e) => showDtip(e.target.closest?.("[data-tip], .erow")));
-document.addEventListener("focusin", (e) => showDtip(e.target.closest?.("[data-tip], .erow")));
-addEventListener("scroll", () => { dtip.hidden = true; }, true);
+// what a row cuts off, as a short text tooltip ([data-tip] and title: tips.js)
+lgsTips.kind({ el: lgsTips.plain.el, hide: lgsTips.plain.hide, focus: true, tap: true,
+  find: (t) => { const row = t.closest(".erow"); return row && cutTip(row) ? row : null; },
+  show(row) {  // left of the panel, level with the row; no room there: under the whole block. Never over a row
+    const r = row.getBoundingClientRect(), E = row.parentElement.getBoundingClientRect();
+    lgsTips.plain.show(cutTip(row), r, (w, h) => E.left - w - 8 >= 8 ? [E.left - w - 8, r.top] : [E.left, E.bottom + 4]);
+  },
+  place(row) { this.show(row); } });
+// a folded row of the node panel: resting on it shows its content under it
+lgsTips.kind({ delay: 350, next: 350, grace: 120, enter: true, el: (row) => $(".nbody", row), find: (t) => t.closest(".nrow2:not(.open)"),
+  show: (row) => row.classList.add("peek"), hide: (row) => row.classList.remove("peek") });
 
 // a node's detail: in the right panel (main graph) or in the drawer over an opened sub-graph (inSub)
 function renderDetail(g = G[S.graph], name = S.node, head = $("#detailHead"), body = $("#detail"), inSub = false) {
@@ -4030,8 +4012,6 @@ const one = (html) => html.replace("data-term=", 'tabindex="0" data-term=');  //
 const CARD = Object.assign(document.createElement("div"), { className: "vexp", id: "vexp" });
 CARD.setAttribute("role", "tooltip"); document.body.appendChild(CARD);
 (() => {
-  let on = null, wait = 0, shut = 0, last = 0, tap = false;
-  const word = (e) => e.target.closest?.("[data-term]");
   function fill(el) {
     const { term: k, at = "", v, x, more } = el.dataset, T = TERMS[k]; if (!T) return false;
     const say = T.say[at] || T.say["*"] || Object.values(T.say)[0], tag = el.cloneNode(true);
@@ -4043,13 +4023,6 @@ CARD.setAttribute("role", "tooltip"); document.body.appendChild(CARD);
     CARD.replaceChildren(tag, p, ...(q.innerHTML ? [q] : []));
     return true;
   }
-  function show(el) {
-    clearTimeout(wait); clearTimeout(shut);
-    if (el === on || !el.isConnected || $("#cmMenu.on") || !fill(el)) return;
-    if (on) { on.removeAttribute("aria-describedby"); on.classList.remove("on"); }
-    on = el; el.classList.add("on"); el.setAttribute("aria-describedby", "vexp"); dtip.hidden = true;
-    place(el); CARD.classList.add("on");
-  }
   // a tag's card goes beside it (never over the row's name), so the tags above and below stay free to move to; no room, or a default / who-fills line: under it, else above
   function place(el) {
     const r = el.getClientRects()[0] || el.getBoundingClientRect(), b = el.getBoundingClientRect(), w = CARD.offsetWidth, h = CARD.offsetHeight;
@@ -4058,40 +4031,18 @@ CARD.setAttribute("role", "tooltip"); document.body.appendChild(CARD);
     CARD.style.left = `${right ? r.right + 8 : side ? from - 8 - w : Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
     CARD.style.top = `${Math.max(8, Math.min(side ? r.top - 4 : below ? b.bottom + 6 : r.top - 6 - h, innerHeight - h - 8))}px`;
   }
-  function hide() {
-    clearTimeout(wait); clearTimeout(shut);
-    if (!on) return false;
-    on.removeAttribute("aria-describedby"); on.classList.remove("on"); on = null; last = performance.now(); CARD.classList.remove("on");
-    return true;
-  }
-  window.lgsTerm = { hide, open: () => on };
-  document.addEventListener("pointerover", (e) => {
-    if (e.pointerType === "touch") return;
-    const el = word(e), sel = getSelection();
-    if (CARD.contains(e.target) || (el && el === on)) { clearTimeout(shut); return; }
-    clearTimeout(wait);
-    if (!el || CARD.contains(el)) { if (on) { clearTimeout(shut); shut = setTimeout(hide, 140); } return; }
-    if (e.buttons || (!sel.isCollapsed && sel.containsNode(el, true))) return;  // dragging, or the text is being selected
-    if (on || performance.now() - last < 200) show(el); else wait = setTimeout(() => show(el), 250);
-  });
-  document.addEventListener("pointerdown", (e) => { tap = e.pointerType === "touch" && word(e); if (!CARD.contains(e.target) && !tap) hide(); }, true);
-  document.addEventListener("click", (e) => {  // touch: a tap on the tag is the card, not the row
-    const el = tap && word(e); tap = false; if (!el || CARD.contains(el)) return;
-    e.preventDefault(); e.stopPropagation(); if (el === on) hide(); else show(el);
-  }, true);
-  document.addEventListener("focusin", (e) => { const el = word(e); if (el && el.matches(":focus-visible")) show(el); else if (on && !CARD.contains(e.target)) hide(); });
-  document.addEventListener("focusout", (e) => { if (e.target === on) hide(); });
-  document.addEventListener("contextmenu", hide, true); document.addEventListener("dragstart", hide, true);
-  addEventListener("scroll", (e) => { if (!on || CARD.contains(e.target)) return; if (on === document.activeElement) place(on); else hide(); }, true);  // the arrow keys scroll the list: the card goes along addEventListener("resize", hide); addEventListener("blur", hide);
+  const WORD = lgsTips.kind({ delay: 250, next: 0, grace: 140, enter: true, esc: true, focus: true, tap: "only", el: () => CARD, place,  // a tap on the tag is the card, not the row
+    find: (t) => CARD.contains(t) ? null : t.closest("[data-term]"),
+    ok: (el) => { const sel = getSelection(); return !$("#cmMenu.on") && (sel.isCollapsed || !sel.containsNode(el, true)); },  // the text is being selected
+    show(el) { if (!fill(el)) return false; el.classList.add("on"); el.setAttribute("aria-describedby", "vexp"); place(el); CARD.classList.add("on"); },
+    hide(el) { el.removeAttribute("aria-describedby"); el.classList.remove("on"); CARD.classList.remove("on"); } });
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && hide()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const el = document.activeElement, step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step || !el?.matches?.("[data-term]") || e.metaKey || e.ctrlKey || e.altKey) return;
     const all = $$("[data-term]", el.closest("[data-terms]") || el.parentElement).filter(x => x.getClientRects().length), to = all[all.indexOf(el) + step];
     e.preventDefault(); e.stopImmediatePropagation();
-    if (to) { el.setAttribute("tabindex", "-1"); to.setAttribute("tabindex", "0"); to.focus({ focusVisible: true }); to.scrollIntoView({ block: "nearest" }); show(to); }
+    if (to) { el.setAttribute("tabindex", "-1"); to.setAttribute("tabindex", "0"); to.focus({ focusVisible: true }); to.scrollIntoView({ block: "nearest" }); if (!lgsTips.at()) lgsTips.show(WORD, to, "focus"); }
   }, true);
-  new MutationObserver(() => { if (on && !on.isConnected) hide(); }).observe(document.body, { childList: true, subtree: true });
 })();
 const WHERE_IN = { query: "쿼리", path: "경로", cookie: "쿠키", form: "폼" };
 const BY = { middleware: "미들웨어", dependency: "의존성 함수", handler: "코드" };
