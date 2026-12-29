@@ -626,11 +626,11 @@ def everything_md(model: dict) -> str:
 
 def infra_md(model: dict, key: str = "") -> str:
     """The Infra view as text: the whole summary, or one resource / table / env name. No values."""
-    from langgraph_swagger import infra
+    from langgraph_swagger import dbmap, infra
 
     inf = model.get("infra")
     if not key or not inf:
-        return infra.summary_md(model)
+        return infra.summary_md(model) + "\n" + dbmap.summary_md(model)
     k = key.lower()
     r = next((x for x in inf["resources"] if x["id"].lower() == k or k in [str(v).lower() for v in x["names"].values()]), None)
     if r:
@@ -649,7 +649,7 @@ def infra_md(model: dict, key: str = "") -> str:
         out += [f"- {c['name']}: {c['type']}{' PK' if c['pk'] else ''}{' FK ' + c['fk'] if c['fk'] else ''}" for c in t["columns"]]
         out += [f"- source: {s['kind']} {_loc(s['file'], s['line'])}" for s in t["sources"][:8]]
         out += [f"- node `{x['node']}` {x['rw']}" for x in inf["links"] if x["to"] == "table." + t["name"].lower()]
-        return "\n".join(out)
+        return "\n".join([*out, *filter(None, [dbmap.summary_md(model, k)])])
     e = next((x for x in inf["env"] if x["name"].lower() == k), None)
     if e:
         out = [f"# env `{e['name']}` ({e['kind']}; value never read)"]
@@ -660,4 +660,6 @@ def infra_md(model: dict, key: str = "") -> str:
         if e["flags"]:
             out.append("- flags: " + ", ".join(e["flags"]))
         return "\n".join(out)
+    if data := dbmap.summary_md(model, k):  # a table only the code shows (MongoDB, Redis, a checkpointer's)
+        return data
     return f"No infra item `{key}`.\n\n" + infra.summary_md(model)

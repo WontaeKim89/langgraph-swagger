@@ -56,13 +56,13 @@ certs() {
 		export UV_NATIVE_TLS=1
 	fi
 }
-# the release's wheels (lgs + its dependency truststore), downloaded with curl (OS trust) and
+# the release's wheels (lgs + its dependencies truststore and sqlglot), downloaded with curl (OS trust) and
 # installed without an index
 from_wheel() {
 	[ -n "$TAG" ] || return 1
 	W="langgraph_swagger-${TAG#v}-py3-none-any.whl"
 	mkdir -p "$WORK/whl"
-	for f in $(curl -fsSL "$REPO/releases/expanded_assets/$TAG" | grep -o 'truststore-[^"/]*\.whl' | sort -u); do
+	for f in $(curl -fsSL "$REPO/releases/expanded_assets/$TAG" | grep -oE '(truststore|sqlglot)-[^"/]*\.whl' | sort -u); do
 		curl -fsSL "$REPO/releases/download/$TAG/$f" -o "$WORK/whl/$f"
 	done
 	curl -fsSL "$REPO/releases/download/$TAG/$W" -o "$WORK/$W" \

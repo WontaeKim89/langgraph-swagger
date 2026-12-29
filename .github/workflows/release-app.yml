@@ -122,11 +122,11 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Add the wheel's dependency
+      - name: Add the wheel's dependencies
         run: |
           rm -f dist/*.tar.gz  # the sdist goes to PyPI only
-          # its one dependency, for installs without an index (closed networks, install.sh fallback)
-          pipx run pip download truststore --no-deps --only-binary :all: --dest dist
+          # its two dependencies, for installs without an index (closed networks, install.sh fallback)
+          pipx run pip download truststore sqlglot --no-deps --only-binary :all: --dest dist
           ls dist/*.whl
       - name: Attach to the release
         run: |
@@ -147,7 +147,7 @@ jobs:
 
           Install or update from GitHub (needs [uv](https://docs.astral.sh/uv/) and git): `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`, then `lgs app`.
 
-          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` is its one dependency (the OS certificate verifier, for company TLS proxies). `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <mirror>/simple` when `truststore` comes from an internal package mirror, or `--offline --find-links .` with both wheels in the folder.
+          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` (the OS certificate verifier, for company TLS proxies) and `sqlglot-*.whl` (reads the SQL in your code) are its two dependencies. `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <mirror>/simple` when the two come from an internal package mirror, or `--offline --find-links .` with the three wheels in the folder.
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*-macOS.zip dist/*.whl --clobber

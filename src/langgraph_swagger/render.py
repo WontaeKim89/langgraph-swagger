@@ -60,15 +60,17 @@ def render_html(
         script = f'<script src="{vendor}mermaid.min.js"></script>'
     title = f"{model['meta'].get('root', 'agent')} · LangGraph Swagger"
     pkg = resources.files("langgraph_swagger")
-    infra_js = pkg.joinpath("infra_view.js").read_text("utf-8").replace(
+    infra_js = "\n".join(pkg.joinpath(n).read_text("utf-8") for n in ("infra_view.js", "data_view.js")).replace(
         "/*__SI__*/{}", pkg.joinpath("infra_icons.json").read_text("utf-8").strip()
     )
+    for name, sql in (("SIZE", "data_size.sql"), ("BIG", "data_big.sql")):  # the queries the size dialog offers
+        infra_js = infra_js.replace(f'/*__DV_{name}__*/""', json.dumps(pkg.joinpath(sql).read_text("utf-8"), ensure_ascii=False))
 
     def both(*names: str) -> str:  # the shared diff view rides with the Refactoring / Inspection view
         return "\n".join(pkg.joinpath(n).read_text("utf-8") for n in names)
 
     return (
-        template.replace("/*__INFRA_CSS__*/", pkg.joinpath("infra_view.css").read_text("utf-8"))
+        template.replace("/*__INFRA_CSS__*/", both("infra_view.css", "data_view.css"))
         .replace("/*__INFRA_JS__*/", infra_js)
         .replace("/*__REFACTOR_CSS__*/", both("diffview.css", "refactor_view.css", "inspection_view.css"))
         .replace("/*__REFACTOR_JS__*/", both("diffview.js", "refactor_view.js", "inspection_view.js"))

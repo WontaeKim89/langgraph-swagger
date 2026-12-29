@@ -62,7 +62,7 @@ Windows 에서는 `%LOCALAPPDATA%\langgraph-swagger` 와 `%USERPROFILE%\.cache\l
 |---|---|
 | 설치 직후 `lgs: command not found` / `'lgs' is not recognized` | 터미널을 새로 연다. 그래도 없으면(v1.44.0 이전에 설치했거나 zip 으로 앱만 받은 경우) `~/.local/bin/uv tool update-shell` 을 실행하고 다시 새로 연다 |
 | `uv: command not found` / `'uv' is not recognized` | 터미널을 새로 연다. uv 를 설치한 적이 없으면 위의 첫 줄부터 실행한다 |
-| `Git executable not found` | [git](https://git-scm.com/downloads) 을 설치하고 터미널을 새로 열거나, 아래 폐쇄망 방법으로 wheel 두 개를 설치한다. `install.sh` 와 macOS 앱에는 git 이 필요 없다 |
+| `Git executable not found` | [git](https://git-scm.com/downloads) 을 설치하고 터미널을 새로 열거나, 아래 폐쇄망 방법으로 wheel 세 개를 설치한다. `install.sh` 와 macOS 앱에는 git 이 필요 없다 |
 | macOS "'LangGraph Swagger'을(를) 열지 않음" | 시스템 설정 → 개인정보 보호 및 보안 → **그래도 열기** 를 한 번 누른다. 위의 `curl` 한 줄로 설치하면 나오지 않는다 |
 | `uv tool upgrade` 가 `Nothing to upgrade` 라고 함(v1.38.2 이전 버전이 보여주는 명령) | `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` |
 | `lgs: cannot listen on 127.0.0.1:<포트>` | 다른 프로그램이 그 포트를 쓰고 있다. `--port` 를 빼거나 다른 번호를 준다 |
@@ -70,9 +70,9 @@ Windows 에서는 `%LOCALAPPDATA%\langgraph-swagger` 와 `%USERPROFILE%\.cache\l
 | 알림에 **정적 분석 모드** | 프로젝트의 Python 환경이 없거나 import 가 안 돼 소스만 읽고 그린 지도다. **환경 설치**(uv 필요)를 누르거나, 프로젝트 README 대로 설치한 뒤 **다시 분석**을 누른다 |
 | `invalid peer certificate: UnknownIssuer` | 회사 프록시 환경이다. `UV_SYSTEM_CERTS=1`(uv 0.9 이전은 `UV_NATIVE_TLS=1`)을 설정하고 같은 줄을 다시 실행한다 |
 
-github.com 은 되고 pypi.org 는 막힌 회사망에서는 먼저 `UV_INDEX_URL` 을 사내 미러(Nexus 등) 주소로 설정한다(예: `https://nexus.example.com/repository/pypi/simple`). 빌드 도구와 하나뿐인 의존성(`truststore`)은 미러에서, lgs 는 GitHub 에서 받는다.
+github.com 은 되고 pypi.org 는 막힌 회사망에서는 먼저 `UV_INDEX_URL` 을 사내 미러(Nexus 등) 주소로 설정한다(예: `https://nexus.example.com/repository/pypi/simple`). 빌드 도구와 의존성 두 개(`truststore`, `sqlglot`)는 미러에서, lgs 는 GitHub 에서 받는다.
 
-github.com 에 닿지 않는 폐쇄망(Windows·Linux 포함)에는 Release 의 wheel 두 개를 반입해 `uv tool install` 로 설치하고 `lgs app` 을 브라우저로 쓴다. 절차와 오프라인에서 되는 기능은 [GUIDE 폐쇄망 반입](GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos)에 있다.
+github.com 에 닿지 않는 폐쇄망(Windows·Linux 포함)에는 Release 의 wheel 세 개를 반입해 `uv tool install` 로 설치하고 `lgs app` 을 브라우저로 쓴다. 절차와 오프라인에서 되는 기능은 [GUIDE 폐쇄망 반입](GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos)에 있다.
 
 ## Quickstart
 
@@ -180,7 +180,11 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 
 ![examples/travel_infra 의 Infra](assets/readme-infra.webp)
 
-`⌘6`. 레포 안의 Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·SQLAlchemy 모델을 읽어 에이전트가 무엇 위에서 도는지 구성도·DB 스키마·환경 변수로 보여준다. 노드가 쓰는 DB·캐시·검색·LLM 은 분석한 호출 경로에서 찾아 선으로 잇고 확인됨·추정·미확인을 붙인다(정적 분석 모드에서는 연결 없이 정의만). 값은 읽지 않고 이름과 정의 위치만 담는다. 예제는 `examples/travel_infra`.
+`⌘6`. 레포 안의 Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·SQLAlchemy 모델을 읽어 에이전트가 무엇 위에서 도는지 구성도·데이터·환경 변수로 보여준다. 노드가 쓰는 DB·캐시·검색·LLM 은 분석한 호출 경로에서 찾아 선으로 잇고 확인됨·추정·미확인을 붙인다(정적 분석 모드에서는 연결 없이 정의만). 값은 읽지 않고 이름과 정의 위치만 담는다. 예제는 `examples/travel_infra`.
+
+![Infra 의 데이터 탭](assets/readme-data.webp)
+
+데이터 탭은 테이블마다 읽고 쓰는 노드와 API, 체크포인트에 저장되는 State 필드 중 커질 수 있는 필드를 코드 위치와 함께 보여준다. 실제 크기는 PostgreSQL 용 읽기 전용 쿼리를 복사해 직접 실행하고, 결과를 붙여넣어서 본다. 붙여넣은 내용은 이 컴퓨터 밖으로 나가지 않는다.
 
 ## Ask
 
@@ -281,7 +285,7 @@ Cursor (`.cursor/mcp.json`), VS Code (`.vscode/mcp.json`, 최상위 키가 `"mcp
 - "`get_fare` 를 부를 수 있는 sub-agent 는 어디고, 어느 엔드포인트로 가?"
 - "Inspection 결과 중 high 만 CWE 와 같이 보여줘."
 
-그래프를 못 찾으면 `--target package.module:attr`, 클라이언트가 레포 밖에서 서버를 띄우면 `--root <프로젝트>` 를 넘긴다. pypi.org 가 막혀 있으면 `UV_INDEX_URL` 을 사내 미러로 설정한다(빌드 도구와 `truststore` 용).
+그래프를 못 찾으면 `--target package.module:attr`, 클라이언트가 레포 밖에서 서버를 띄우면 `--root <프로젝트>` 를 넘긴다. pypi.org 가 막혀 있으면 `UV_INDEX_URL` 을 사내 미러로 설정한다(빌드 도구와 `truststore`, `sqlglot` 용).
 
 ## CLI
 
