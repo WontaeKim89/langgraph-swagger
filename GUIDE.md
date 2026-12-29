@@ -629,7 +629,7 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
   - Tool: one row per tool you can scan: a kind tile (HTTP, registry, local), the name with its argument signature (`search_hotels(city, nights = 1)`; an argument that can be left out is lighter), the first line of its description, the endpoint it reaches and the agents that use it, each with its own colour. Filter by kind or by agent (**Unused** lists tools nobody binds or calls; agents that do not fit in one row fold into **+N agents ▾**, the same searchable list) or type in the filter box; global search opens the tool. Click a row (or press Enter) for the details: the full description the model sees, every argument with its type, default, [tag](#value-tags) and description (from the schema, `Annotated[..., "doc"]` or the docstring's Args/Parameters section), and under it [who fills it](#who-fills-a-tool-argument), the full endpoint, and per agent the nodes that bind it (offer it to a model) and call it. **Expand all** opens every row.
   ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
   - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
-- **Entry points**: HTTP routes, the graph call they make and the state fields they set; for FastAPI also the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and a click on a row opens [the request panel](#api-request). A route that streams also has [its SSE events per situation](#sse-response). Model calls the API code makes itself (a startup check, not a node) are listed under it.
+- **Entry points**: HTTP routes, one line each: the graph they run, how many values the caller must send, and whether they stream. A click on a row (or `Enter`) opens its details in place: for FastAPI the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and the state fields it sets. **지도에서 보기** (show on the map) opens [the request panel](#api-request). A route that streams also has [its SSE events per situation](#sse-response). Model calls the API code makes itself (a startup check, not a node) are listed under it.
 - **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
 
 Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 8).
@@ -639,16 +639,18 @@ Long lists end in a `+N` chip that expands in place (State's Read by / Output of
 <a id="sse-response"></a>
 ### SSE response
 
-![SSE response: the situations, the events of the normal end and the fields of the picked event](assets/readme-sse.webp)
+![SSE response: the situations on the left, the raw text of the normal end in the middle and the fields of the picked event on the right](assets/readme-sse.webp)
 
-Since v1.52.0. For a FastAPI route that streams Server-Sent Events, Entry points has an **응답** (response) column with **SSE 상황 N**. The same button is in the API request panel. It opens the events the route sends, one situation at a time. A situation is one way the response can end, not one path through the graph: 끝까지 진행 (normal end), 사용자 응답 대기 (waits for the user), 중간에 종료 (early stop), 오류 (error).
+Since v1.52.0, redrawn in v1.53.0. For a FastAPI route that streams Server-Sent Events, Entry points has a button **SSE 응답 · 상황 N** (situations). The same button is in the API request panel. It opens the events the route sends, one situation at a time. A situation is one way the response can end, not one path through the graph. The list on the left groups them: the ways that run the graph (normal end, waiting for the user, early stop), the errors, and the ways that end without running it.
 
-- **원문** is the text as it goes out. Plain text is in the code. A dotted value is an example made from its type (`uuid4().hex`, a model's words). **코드로 확인 못함** means the code of this repo does not show it.
-- **필드별** shows the same by field, **상황 비교** puts all situations in one table and lists the fields whose value differs.
-- **반복**: sent several times. **있을 때만**: sent only when its condition holds (rest the pointer on it). Events of nodes that run at the same time are in one frame, their order can change. Before an error, the events that may already have gone out are in one frame too.
+- **원문** (raw) is the middle of the screen and what opens first: the text as the server sends it, one line per `data`, all events open. What you select or copy is exactly that text, `\uXXXX` included when the server writes it so. Plain text is in the code. A dotted value is an example made from its type (`uuid4().hex`, a model's words). **코드로 확인 못함** means the code of this repo does not show it.
+- **Who sends it.** Events stand under the one that sends them, with its colour and name: a node, the API code before or after the graph runs, its error handling, the API while it passes on what the graph gives, a model the API calls itself, or an API that answers without the graph. When the code does not show it (an own queue that several places write to, a helper that is given the event), the heading says **확인 못함**.
+- The **strip** above the text is the order of the events in short. A click or `←` `→` goes to an event. The filters keep one sender, one event type, or only what is always sent. **모두 펼치기 / 모두 접기** opens or folds everything.
+- The mark in front of an event: always sent, 있을 때만 (only when its condition holds), 반복 (sent several times), or 오류 전까지 나갈 수 있음 (may have gone out before the error). In an error situation those last ones start folded.
+- **요약** (summary) shows one line per event with its field names.
 - **이벤트가 더 있을 수 있음** lists what was found without a place in the order, and lines whose content is not known.
-- The right side has every field of the picked event: type, 항상 (always) or 있을 때만, the fixed values, the situations that send it and the code lines.
-- **이 상황 복사** copies one situation. The arrow next to it has the options: messenger or Markdown, field list, branch and commit (on), conditions and file locations (off, they contain internal names).
+- The right side has every field of the picked event: type, 항상 (always) or 있을 때만, the fixed values, the situations that send it, the node (opens the Map there) and the code lines. In a narrow window it is under the event.
+- **이 상황 복사** copies one situation. The arrow next to it has the options: messenger or Markdown, field list, branch and commit (on), node names, conditions and file locations (off, they contain internal names).
 - The **×** on a situation hides it, on this computer only. 숨긴 상황 (hidden) at the end of the list brings it back.
 
 How it is read: the source text only. It follows `StreamingResponse`, `EventSourceResponse` and `ServerSentEvent`, your own formatting functions, generators and queues, `get_stream_writer()` in the nodes of the graph, `interrupt()`, early returns, `raise` and `except`. Nothing is run, nothing is sent, no AI is used. If the import failed, it still works from the source.
@@ -668,7 +670,7 @@ What it cannot show: bytes passed on from another server, content made inside a 
 
 For FastAPI routes that run the graph, the Map draws a card above `start`: method, full path (nested `include_router` prefixes, `APIRouter(prefix=…)` and mounted apps included), the token kind and the number of headers and request values. Several routes: the card says **외 N개** and the panel has a list to choose from. No route found: no card. Trace replay shows no card, because a trace does not say which route it came through.
 
-The card (or a row in Entry points) opens the panel in the right panel's place:
+The card (or **지도에서 보기** in Entry points) opens the panel in the right panel's place:
 
 - **Address**: the handler with its code button, whether the response is streamed, and the docstring.
 - **토큰**: FastAPI security classes (`HTTPBearer`, `HTTPBasic`, `APIKeyHeader`, `OAuth2PasswordBearer`, …). An auth check you wrote yourself shows only the header it reads.
@@ -1229,7 +1231,8 @@ src/langgraph_swagger/
   suggest.py       the suggested change per Refactoring item (AST line spans -> unified diff)
   refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
   sse.py           what a route streams over SSE, per situation (source AST)
-  sse_view.js      the SSE response screen, comparison, copied text (+ sse_view.css)
+  entry_view.js    the Entry points list, details in place (+ entry_view.css)
+  sse_view.js      the SSE response screen, copied text (+ sse_view.css)
   sse_fill.py      AI로 예시 채우기: open values, the code that goes along, the check of the answer
   explain.py       상세설명 (Versions): facts of a merge, the AI call, checks, saved documents
   explain_page.py  the document as a fixed page, everything escaped, no script (+ explain_page.css)

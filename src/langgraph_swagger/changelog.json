@@ -1,6 +1,52 @@
 {
  "versions": [
   {
+   "version": "1.53.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "Entry points 와 SSE 응답 화면 개편",
+    "en": "Entry points and the SSE response, redesigned"
+   },
+   "ko": {
+    "new": [
+     "SSE 응답의 가운데 화면이 서버가 보내는 원문입니다. data 를 보낸 그대로 한 줄씩 보여주고, 화면에서 선택하거나 복사해도 같은 글자가 나옵니다. 오류 상황에서는 오류 전에 나갔을 수 있는 이벤트를 접어 둡니다.",
+     "이벤트마다 보내는 쪽을 색과 이름으로 표시합니다. 노드, 그래프 실행 전과 후의 API 코드, 오류 처리, API 가 직접 부른 모델, 그래프 없이 답하는 API 로 나눕니다. 코드로 알 수 없으면 확인 못함이라고 적습니다.",
+     "이벤트 순서를 한 줄로 요약한 띠가 있습니다. 누르면 그 이벤트로 이동합니다. 보내는 쪽, 이벤트 종류, 항상 보내는 것만으로 걸러 볼 수 있습니다."
+    ],
+    "improved": [
+     "API 목록이 한 줄에 하나씩 나와서 한 화면에 더 많이 보입니다. 누르면 토큰, 헤더, 요청 값이 그 자리에서 펼쳐지고, 지도는 버튼으로 엽니다.",
+     "상황 목록을 그래프 실행 여부와 끝나는 방식으로 묶고, 상황 이름을 화면에서 일어나는 일 기준으로 다시 붙였습니다.",
+     "SSE 응답의 상황 비교 탭을 없앴습니다. 이벤트를 누르면 그 타입이 나가는 상황을 볼 수 있습니다.",
+     "복사 옵션에 노드 이름이 생겼습니다. 기본은 빠져 있습니다.",
+     "좁은 창에서는 고른 이벤트의 필드가 그 이벤트 바로 아래에 나옵니다."
+    ],
+    "fixed": [
+     "반복문 안에서 오류를 처리하는 API 에서, 오류를 알리는 이벤트가 오류 전에 나간 것으로 표시되던 문제를 고쳤습니다.",
+     "좁은 창에서 상세설명 창의 닫기 버튼이 화면 밖으로 잘리던 문제를 고쳤습니다.",
+     "상세설명을 만들기 전 확인 화면에서, 보낼 내용을 고르기 전에는 만들기 버튼이 꺼진 모양으로 보입니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "SSE response: the centre of the screen is the raw text the server sends, one line per data. What you select or copy is the same text. In an error situation the events that may have gone out before the error start folded.",
+     "Each event shows who sends it, by colour and name: a node, the API code before or after the graph runs, error handling, a model the API calls itself, or an API that answers without the graph. What the code does not show is said to be unknown.",
+     "A strip above the text sums up the order of the events; a click goes to that event. Filters: sender, event type, only what is always sent."
+    ],
+    "improved": [
+     "The API list has one line per API, so more of them fit on a screen. A click opens token, headers and request values in place; the map opens by its button.",
+     "The situations are grouped by whether the graph runs and how the response ends, and are named after what happens on the client's screen.",
+     "SSE response: the comparison tab was removed. Picking an event lists the situations that send its type.",
+     "The copy options can add node names. They are left out unless you tick them.",
+     "In a narrow window the fields of the picked event are right under it."
+    ],
+    "fixed": [
+     "When an API handles errors inside its loop, the events that report the error were shown as sent before it.",
+     "상세설명 (explain): in a narrow window the close button of the document was cut off.",
+     "상세설명 (explain): before you choose what to send, the button that starts it now looks disabled."
+    ]
+   }
+  },
+  {
    "version": "1.52.2",
    "date": "2026-12-29",
    "title": {

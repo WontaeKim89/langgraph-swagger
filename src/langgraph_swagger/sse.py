@@ -14,6 +14,11 @@ A case is an *ending*: a return, an ``except`` that answers, a loop that breaks 
 ending early or stopping at ``interrupt``. Its name comes from facts (interrupt, TimeoutError), else from a fixed text
 only that case sends, else from the event and its fixed value, else it is the condition as written.
 
+Each row also says who sends it (``w``): "node" with its name, the API's own code before the graph runs ("pre"), after it
+("post"), in an error handler inside the graph's loop ("err") or in an ending without the graph ("own"), "api" what the API
+passes on while the graph runs, and "x" when the code does not show it: what is made from something taken off
+a queue of the project's own, or in a loop over something this code does not make.
+
 Nothing is guessed: a value the code does not fix gets a made-up example of its type and is marked, an event whose
 content cannot be read is listed as unknown.
 
@@ -28,6 +33,7 @@ import contextlib
 import hashlib
 import json
 import os
+import unicodedata
 from typing import Any
 
 from langgraph_swagger.static import Project
@@ -148,6 +154,9 @@ class Reader:
         self.asks: list[tuple] = []  # what interrupt() is given
         self.resp: list[dict] = []
         self.unknown: dict[tuple, str] = {}
+        self.org: dict[tuple, set] = {}  # who sends an event the API's code sends: "api", "err", "graph", "?"
+        self.of_node = False  # a node's function is being read
+        self.hand: dict[tuple, list] = {}  # an error answered inside a loop that is left with it: what is sent for the error
         self.queued = False  # a frame is put on a queue somewhere: what the response takes off one is that
         self.walked: set[int] = set()
         self._defs: dict[tuple, Any] = {}
@@ -169,6 +178,9 @@ class Reader:
         self.inner = [0]  # loops around the current statement, in this function
         self.active: list[tuple] = []
         self.pay: int | None = None  # the node's payload this pass is about
+        self.src: list[str] = []  # what the loops around this place go over: "graph", "?" not known, "err" an error handler inside one
+        self.gsrc: list[set] = [set()]  # the same for what a generator yields
+        self.chunks = False  # the loop being entered reads .content of what it goes over: messages of a model, not the graph's states
 
     def _adopt(self) -> None:
         """A file named ``*_test.py`` that product code imports is product code (Project leaves test files out)."""
@@ -209,6 +221,13 @@ class Reader:
                     if len(near) == 1:
                         imp[name] = (near[0][: len(near[0]) - len(k)] + base, attr)
                         break
+
+    def sender(self) -> str:
+        return self.src[-1] if self.src else "api"
+
+    def _said(self, kind: str, key: Any) -> None:
+        if not self.of_node:
+            self.org.setdefault((kind, key), set()).add(self.sender())
 
     # ---- which functions matter: they write a frame or call one that does
     def _index(self) -> None:
@@ -733,9 +752,15 @@ class Reader:
             return C(None)
         if attr and nm in ("astream", "astream_events", "stream") and not self.target(mod, f, env, slf):
             sm = r(kw["stream_mode"]) if "stream_mode" in kw else C("events" if nm == "astream_events" else "values")
+            sure = "stream_mode" in kw or nm == "astream_events" or self._compiled(mod, f.value, env)
+            q = self.ev(mod, e.args[0], env, slf, True) if e.args else None  # a graph takes a state or a Command, never a text
+            if q and (q[0] == "s" or fixed(q) and isinstance(q[1], str) or q[0] == "u" and q[2] == "str") or not sure and self.chunks:  # llm.astream(...): the API calls a model itself
+                return ("stream", sm, "api")
             if not quiet:
                 self.cur.path.append(("graph", (self.p.rel(mod), e.lineno), 0, self.loop > 0, tuple(self.cur.when)))
-            return ("stream", sm)
+            return ("stream", sm, "graph" if sure else "?")
+        if attr and nm in ("invoke", "ainvoke", "batch", "abatch") and not quiet and not self.target(mod, f, env, slf):
+            self.cur.path.append(("inv", (self.p.rel(mod), e.lineno), 0, False, ()))  # may be a graph: no ending with it is said to run none
         t = self.target(mod, f, env, slf)
         if isinstance(t, tuple) and isinstance(t[1], ast.ClassDef):
             vals = {}
@@ -764,6 +789,22 @@ class Reader:
                 if hit:
                     return hit[1] if not hit[2] else self.either(hit[1], r(e.args[1]) if len(e.args) > 1 else C(None))
         return U(text(e), None if nm == "time" and not (attr and getattr(f.value, "id", "") == "time") else TYPED.get(nm) if nm not in self.names else None)
+
+    def _compiled(self, mod: str, e: Any, env: dict, d: int = 0) -> bool:
+        """The name stands for a compiled graph: ``builder.compile()``, a prebuilt agent, or a function that returns one."""
+        if isinstance(e, ast.Await):
+            e = e.value
+        if isinstance(e, ast.Call):
+            if _called(e) in ("compile", "create_react_agent", "create_agent"):
+                return True
+            h = self.p.resolve(mod, e.func) if isinstance(e.func, (ast.Name, ast.Attribute)) else None
+            if d > 2 or not h or not isinstance(h[1], DEF):
+                return False
+            rets = [n.value for n in own(h[1]) if isinstance(n, ast.Return) and n.value is not None]
+            local = {t.id: n.value for n in own(h[1]) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+            return bool(rets) and all(self._compiled(h[0], local.get(getattr(v, "id", ""), v), {}, d + 1) for v in rets)
+        h = self.resolve(mod, e) if isinstance(e, ast.Name) and e.id not in env else None
+        return bool(h and d < 3 and isinstance(h[1], (ast.Assign, ast.AnnAssign)) and h[1].value is not None and self._compiled(h[0], h[1].value, {}, d + 1))
 
     def _tag(self, v: tuple) -> tuple:
         """Constants of a node's payload remember that their level counts from the node, not from the API."""
@@ -807,6 +848,7 @@ class Reader:
             if v[0] == "u" and self.resp[-1]["sse"]:  # what is sent is made somewhere this code does not show
                 at = (self.p.rel(mod), getattr(gen, "lineno", e.lineno))
                 self.unknown[at] = text(gen, 80)
+                self.org.setdefault(("unk", at), set()).add("?")
                 self.cur.path.append(("unk", at, 0, True, tuple(self.cur.when)))
         self.gen -= 1
         self.es = keep
@@ -836,13 +878,14 @@ class Reader:
         st = self.cur = State(new, [], keep[0].when)
         self.rets.append([])
         self.gave.append([])
+        self.gsrc.append(set())
         self.brk.append([])
         self.side.append([])
         self.inner.append(0)
         try:
             self.block(t.mod, fn.body, st, t.slf)
         finally:
-            rets, gave = self.rets.pop(), self.gave.pop()
+            rets, gave, gsrc = self.rets.pop(), self.gave.pop(), self.gsrc.pop()
             self.brk.pop()
             self.inner.pop()
             rets += [(C(None), f.path, f.when, at) for f, at in self.side.pop()]
@@ -862,7 +905,7 @@ class Reader:
         for x in gave if gen else [r[0] for r in rets]:
             v = x if v is None else self.either(v, x)
         if gen:
-            return ("gen", v)
+            return ("gen", v, frozenset(gsrc))
         v = v or C(None)
         if v[0] == "u" and fn.returns is not None:
             h = self.model(t.mod, fn.returns)
@@ -995,6 +1038,8 @@ class Reader:
         if i is None:
             i = self._ids[k] = len(self.events)
             self.events.append({**rec, "chain": [c for c in chain if c != site][-6:]})
+        if self.pay is None:
+            self._said("ev", i)
         self.cur.path.append(("ev", i, int(some), self.loop > 0, tuple(self.cur.when)) if self.pay is None else ("ev", i, int(some), self.loop > 0, tuple(self.cur.when), self.pay))
 
     # ---- what goes to the map: {c} fixed, {x,t,s} example + type + source, {o} object, {l} list, {s} text, {j} JSON, {r} one of
@@ -1144,7 +1189,10 @@ class Reader:
                 st.env[t.value.id] = ("obj", o[1], {**o[2], t.attr: v}, o[3])
 
     def _loop(self, mod: str, x: Any, st: State, slf: Any) -> None:
+        keep, self.chunks = self.chunks, isinstance(getattr(x, "target", None), ast.Name) and any(isinstance(n, ast.Attribute) and n.attr == "content" and getattr(n.value, "id", "") == x.target.id for b in x.body for n in ast.walk(b))
         over = None if isinstance(x, ast.While) else self.ev(mod, x.iter, st.env, slf, self.quiet)
+        self.chunks = keep
+        src = self._over(x, over)
         a = st.fork()
         if over is not None:
             val = over[1] if over[0] == "gen" and over[1] is not None else over[1][0][0] if over[0] == "l" and over[1] else self.element(over) if over[0] == "u" else U(text(x.target))
@@ -1157,6 +1205,7 @@ class Reader:
             if old and old[0] in ("c", "s", "d", "obj", "or"):
                 a.env[n.id] = U(n.id, self.kind(old))
         self.loop += 1
+        self.src += src
         self.inner[-1] += 1
         n0, b0 = len(a.path), len(self.brk[-1])
         ways = self._modes(mod, x, over, a) if over is not None and over[0] == "stream" else None
@@ -1171,6 +1220,7 @@ class Reader:
         else:
             self.block(mod, x.body, a, slf)
         self.loop -= 1
+        del self.src[len(self.src) - len(src) :]
         self.inner[-1] -= 1
         out, left = st.fork(), self.brk[-1][b0:]
         del self.brk[-1][b0:]
@@ -1184,12 +1234,27 @@ class Reader:
             if self.quiet or self.inner[-1] or not any(p[0] in ("ev", "call") and p[2] == 0 for p in tail):
                 a.path = join([a.path, f.path])
                 continue
+            for w in f.when:
+                if w[0].startswith("except"):
+                    self.hand[(w[2], w[3])] = tail
             f.path = a.path[:n0] + [(*p[:2], max(1, p[2]), *p[3:]) if p[0] != "graph" else p for p in a.path[n0:]] + tail
             ends.append((f, at))
         self.mix(st, [a] if once else [out, a])
         st.when = out.when
         self.block(mod, x.orelse, st, slf)
         self.side[-1] += ends
+
+    @staticmethod
+    def _over(x: Any, over: tuple | None) -> list[str]:
+        """Who sends what this loop sends: [] nothing new to say, else one of "graph" and "?"."""
+        if over is None:  # while: something taken off a queue
+            return ["?"] if any(isinstance(n, ast.Call) and _called(n) in ("get", "get_nowait") and not n.args and not n.keywords for b in x.body for n in ast.walk(b)) else []
+        if over[0] == "stream":
+            return [] if over[2] == "api" else [over[2]]
+        if over[0] == "gen":
+            who = {"api" if o == "err" else o for o in over[2]}
+            return [] if who <= {"api"} else list(who) if len(who) == 1 else ["?"]
+        return ["?"] if over[0] == "relay" or isinstance(x, ast.AsyncFor) and over[0] in ("u", "or") else []
 
     def _try(self, mod: str, x: Any, st: State, slf: Any) -> None:
         b, rel, n0 = st.fork(), self.p.rel(mod), len(st.path)
@@ -1201,7 +1266,12 @@ class Reader:
             c.when.append((f"except {text(h.type)}" if h.type else "except", True, rel, h.lineno))
             if h.name:
                 c.env[h.name] = U(h.name, "Exception")
+            inside = bool(self.src)
+            if inside:  # the graph did not send this: the API answers its error
+                self.src.append("err")
             self.block(mod, h.body, c, slf)
+            if inside:
+                self.src.pop()
             forks.append(c)
         if not b.dead:
             self.block(mod, x.orelse, b, slf)
@@ -1259,6 +1329,7 @@ class Reader:
         if isinstance(e, ast.YieldFrom):
             return U("yield from")
         self.gave[-1].append(v)
+        self.gsrc[-1].add(self.sender())
         if self.quiet or v[0] == "relay" and v[1] is not None:
             return U("sent")
         if self.frames(v):
@@ -1275,6 +1346,7 @@ class Reader:
             elif v[0] in ("u", "s", "c", "or", "d", "obj", "relay"):
                 at = (self.p.rel(mod), e.lineno)
                 self.unknown[at] = text(e.value, 80) if e.value is not None else ""
+                self._said("unk", at)
                 st.path.append(("queue" if v[0] == "relay" else "unk", at, 0, self.loop > 0, tuple(st.when)))
         return U("sent")
 
@@ -1550,6 +1622,17 @@ class Cases:
                     out.append({**sub, "path": self.flat(path[:i]) + sub["path"] + self.flat(path[i + 1 :])})
         return (out + errors)[:CASES]
 
+    # ---- who sends it
+    def places(self, path: list) -> list[dict]:
+        """Who sends each thing on a path of the API's own code."""
+        k = next((i for i, x in enumerate(path) if x[0] == "graph"), None)
+        return [self.place(x, "own" if k is None else "pre" if i < k else "post") for i, x in enumerate(path)]
+
+    def place(self, x: tuple, at: str) -> dict:
+        who = self.r.org.get(("unk" if x[0] == "queue" else x[0], x[1]), {"api"})
+        who = {"api"} if who == {"api", "err"} else who
+        return {"w": {"?": "x", "graph": "api", "err": "err"}.get(next(iter(who)), at) if len(who) == 1 else "x"}
+
     # ---- the graph's part
     def node_items(self, g: dict, nid: str, events: dict[int, list], seen: tuple = ()) -> list:
         """What a node sends, in order, with the graphs inside it."""
@@ -1615,10 +1698,24 @@ class Cases:
         stream = [x for x in inside if len(x) < 6 and not asked(x[4])]
         ask = [(*x[:2], 0, False, x[4]) for x in inside if len(x) < 6 and asked(x[4])]
         flow, hitl = Flow(g), asked(end["when"])
+        put = lambda *ps: [self.place(x, at) for at, xs in ps for x in xs]  # noqa: E731
         failed = any(w[0].startswith("except") for w in end["when"])
         if failed:
-            mid = [(*x[:2], 2, x[3], x[4]) for n in self.order(flow) for x in self.node_items(g, n, events)] + [(*x[:2], 2, *x[2 + 1 :]) for x in stream]
-            return [{**end, "path": [x for x in pre] + uniq(mid) + post, "stop": "error"}]
+            # what the reading of the "try" left uncut goes out after the error. A "try" inside a loop says nothing about what came before the loop
+            own_ = next((self.r.hand[(w[2], w[3])] for w in end["when"] if w[0].startswith("except") and (w[2], w[3]) in self.r.hand), None)
+            hers = {x[:2] for x in self.flat(own_)} if own_ is not None else None
+            late = [x for x in stream if x[2] != 2 and (hers is None or x[:2] in hers)]
+            post, stream = late + post, [x for x in stream if x not in late]
+            if hers is not None:
+                pre = [(*x[:2], 2, *x[3:]) if x[2] == 1 and x[0] in ("ev", "unk") else x for x in pre]
+            who: dict[tuple, list] = {}
+            mid = []
+            for n in self.order(flow):
+                for x in self.node_items(g, n, events):
+                    mid.append((*x[:2], 2, x[3], x[4]))
+                    who.setdefault(x[:2], []).append(n)
+            mid = uniq(mid + [(*x[:2], 2, *x[2 + 1 :]) for x in stream])
+            return [{**end, "ran": 1, "path": pre + mid + post, "place": put(("pre", pre)) + [by_node(who[x[:2]]) if x[:2] in who else self.place(x, "post") for x in mid] + put(("post", post)), "stop": "error"}]
         stops: list[tuple] = []
         if flow.asks and (hitl or not self.splits_ask(end)):
             stops += [("ask", (n,), None) for n in flow.asks]
@@ -1627,13 +1724,14 @@ class Cases:
             stops += [("end", tuple(plain_), None)] if plain_ else []
             stops += [("end", (e["source"],), e) for e in {e["source"]: e for e in flow.ends if e.get("kind") == "conditional"}.values()]
         if not stops:
-            return [{**end, "path": pre + stream + ask + post, "stop": "ask" if hitl else "end"}]
+            return [{**end, "ran": 1, "path": pre + stream + ask + post, "place": put(("pre", pre), ("post", stream + ask + post)), "stop": "ask" if hitl else "end"}]
         out = []
         for how, lasts, e in stops:
             way, last = flow.way(*lasts), lasts[0]
             if not any(n in way["layer"] for n in lasts):
                 continue
             final = next((c for t, c in flow.groups(last) if END in t), []) if how == "end" and e else []
+            who = {}
             mid, asks_at = [], next((x["line"] for x in flow.nodes[last].get("events") or [] if x["kind"] == "interrupt"), None) if how == "ask" else None
             for layer in sorted({v for n, v in way["layer"].items() if n in way["may"]}):
                 here = [n for n in way["layer"] if way["layer"][n] == layer and n in way["may"] and n in flow.nodes]
@@ -1649,13 +1747,15 @@ class Cases:
                         if sure is None:
                             continue
                         some = sure or n not in way["must"]
+                        who.setdefault(x[:2], []).append(n)
                         mid.append((x[0], x[1], int(bool(some)), x[3] or n in way["again"], x[4], layer if par and n in way["must"] else None))
             talk = any(self.speaks(g, n) for n in way["may"] if n in flow.nodes)
             said = [x for x in stream if talk or not any(w[0] == "stream_mode messages" for w in x[4])]
             conds = [c for n in way["layer"] if n in way["must"] for c in sorted(way["conds"].get(n, ()))] + list(final)
-            out.append({**end, "path": pre + uniq(mid) + said + (ask if how == "ask" else []) + post, "stop": how, "graph": list(dict.fromkeys(conds)), "size": len(way["may"]) + (1000 if how == "end" and not e else 0),
+            mid, more = uniq(mid), said + (ask if how == "ask" else []) + post
+            out.append({**end, "ran": 1, "path": pre + mid + more, "place": put(("pre", pre)) + [by_node(who[x[:2]]) for x in mid] + put(("post", more)), "last": last if len(lasts) == 1 else None, "stop": how, "graph": list(dict.fromkeys(conds)), "size": len(way["may"]) + (1000 if how == "end" and not e else 0),
                         "from": [(flow.nodes[last].get("func") or {}).get("file"), asks_at] if asks_at else self._branch(e)})  # fmt: skip
-        return out or [{**end, "path": pre + stream + ask + post, "stop": "ask" if hitl else "end"}]  # the map does not show how the graph is wired
+        return out or [{**end, "ran": 1, "path": pre + stream + ask + post, "place": put(("pre", pre), ("post", stream + ask + post)), "stop": "ask" if hitl else "end"}]  # the map does not show how the graph is wired
 
     @staticmethod
     def _branch(e: dict | None) -> list | None:
@@ -1691,14 +1791,15 @@ class Cases:
         cases = []
         for e in got:
             e = {**e, "path": [("unk", *p[1:]) if p[0] == "queue" else p for p in e["path"] if p[0] != "resp" and not (p[0] == "queue" and self.r.queued)]}
-            cases += self.with_graph(e, graph, events) if graph and any(p[0] == "graph" for p in e["path"]) else [{**e, "stop": "error" if any(w[0].startswith("except") for w in e["when"]) else "ask" if asks_user(e["when"]) else "end"}]
+            cases += self.with_graph(e, graph, events) if graph and any(p[0] == "graph" for p in e["path"]) else [{**e, "place": self.places(e["path"]), "stop": "error" if any(w[0].startswith("except") for w in e["when"]) else "ask" if asks_user(e["when"]) else "end"}]
         cases = [c for c in cases if any(p[0] in ("ev", "unk") for p in c["path"])]
-        return self.finish(cases, resps[0]) if cases else None
+        return self.finish(cases, resps[0], graph) if cases else None
 
-    def finish(self, cases: list[dict], resp: dict) -> dict:
+    def finish(self, cases: list[dict], resp: dict, graph: dict | None = None) -> dict:
         r, used = self.r, {}
         for c in cases:
-            c["fr"] = self.rows([p for p in c["path"] if p[0] in ("ev", "unk")], [w for w in c["when"]] + [(x, True, "", 0) for x in c.get("graph") or []])
+            c["ran"] = 1 if c.get("ran") or any(p[0] == "graph" for p in c["path"]) else None if any(p[0] == "inv" for p in c["path"]) else 0
+            c["fr"] = self.rows([(p, w) for p, w in zip(c["path"], c["place"]) if p[0] in ("ev", "unk")], [w for w in c["when"]] + [(x, True, "", 0) for x in c.get("graph") or []], c["stop"] == "error")
         kept: dict[str, dict] = {}
         for c in cases:  # two endings that send the same are one case, unless one is an error or a question
             k = json.dumps([[(f["e"], f.get("opt"), f.get("rep")) for f in c["fr"]], c["stop"]], default=str)
@@ -1712,10 +1813,15 @@ class Cases:
         for c in cases:
             group = "stop" if c["stop"] == "end" and c is not full else c["stop"]
             conds, where, notes = names.conditions(c)
-            name, pub, by = names.name(c, group)
-            out.append({"name": name, "pub": pub, "by": by, "group": group, "conds": conds, "notes": notes, "where": where, "fr": c["fr"]})
+            name, pub, by, sub = names.name(c, group)
+            out.append({"name": name, "pub": pub, "by": by, "sub": sub, "last": sub, "ran": c["ran"], "held": [w[0] for w in c["when"] if w[1] and not w[0].startswith(("stream_mode ", "except"))], "group": group, "conds": conds, "notes": notes, "where": where, "fr": c["fr"]})
         out.sort(key=lambda c: order[c["group"]])
         names.unique(out)
+        self.gates(out)
+        docs = {}
+        for f in (f for c in out for f in c["fr"] if f.get("w") == "node"):
+            for n in (f["n"], *f.get("also", ())):
+                docs.setdefault(n, self.doc(graph, n))
         events = []
         for c in out:
             for f in c["fr"]:
@@ -1728,13 +1834,35 @@ class Cases:
             c["dg"] = hashlib.sha1(json.dumps([[events[f["e"]]["f"] if f["e"] is not None else f["u"], f.get("rep"), f.get("opt"), f.get("cut")] for f in c["fr"]], ensure_ascii=False).encode()).hexdigest()
         unknown = sorted({tuple(f["u"]) for c in out for f in c["fr"] if "u" in f})
         return {"kind": "sse", "how": resp["how"], "site": resp["site"], "type": resp["type"], "headers": resp["headers"], "more_headers": bool(resp["more"]),
-                "events": events, "cases": out, "unknown": [[*u, r.unknown.get(u, "")] for u in unknown], "partial": r.budget < 0}  # fmt: skip
+                "graph": (graph or {}).get("id"), "docs": {n: d for n, d in docs.items() if d}, "events": events, "cases": out, "unknown": [[*u, r.unknown.get(u, "")] for u in unknown], "partial": r.budget < 0}  # fmt: skip
 
-    def rows(self, path: list, held: list) -> list[dict]:
+    def doc(self, g: dict | None, nid: str) -> str:
+        """The first line of the docstring of a node's function."""
+        f = next((n.get("func") or {} for n in (g or {}).get("nodes") or [] if n["id"] == nid), {})
+        i = self.r.at.get((f.get("file"), f.get("line")))
+        return (ast.get_docstring(self.r.fns[i][1]) or "").strip().split("\n")[0][:160] if i is not None else ""
+
+    @staticmethod
+    def gates(out: list[dict]) -> None:
+        """Endings that never run the graph, under the first condition two of them share. Said only where another ending does run it."""
+        off = [c for c in out if c["ran"] == 0]
+        if not any(c["ran"] for c in out):
+            off = []
+        for c in out:
+            c.pop("ran") if c["ran"] is None or not any(x.get("ran") for x in out) else None
+        for c in off:
+            gate = next((h for h in c["held"] if sum(h in x["held"] for x in off) > 1), None)
+            if gate:
+                c["gate"] = gate
+        for c in out:
+            del c["held"]
+
+    def rows(self, path: list, held: list, failed: bool) -> list[dict]:
         known = {(w[0], w[1]) for w in held}
         out: list[dict] = []
-        for x in path:
+        for x, who in path:
             f: dict = {"e": x[1]} if x[0] == "ev" else {"e": None, "u": list(x[1])}
+            f |= who
             if x[3]:
                 f["rep"] = 1
             if x[2] == 2:
@@ -1747,6 +1875,14 @@ class Cases:
             if len(x) > 5 and x[5] is not None and x[0] == "ev":
                 f["par"] = x[5]
             out.append(f)
+        if failed and any(f.get("cut") for f in out):  # the keep-alive of the loop that passes frames on: while it runs, not after the error
+            live = [f for f in out if f.get("w") == "err" and f.get("rep") and not f.get("cut")]
+            for f in live:
+                f["cut"] = 1
+                f.pop("left", None)
+                out.remove(f)
+            k = max(i for i, f in enumerate(out) if f.get("cut")) + 1
+            out[k:k] = live
         for f in out:  # nodes that run at the same time: only a group when more than one of them sends something
             if "par" in f and sum(g.get("par") == f["par"] for g in out) < 2:
                 f.pop("par")
@@ -1762,12 +1898,47 @@ def asks_user(when: Any) -> bool:
     return any(w[1] and _asks(w[0]) for w in when)
 
 
+def by_node(ns: list[str]) -> dict:
+    ns = list(dict.fromkeys(ns))
+    return {"w": "node", "n": ns[0]} | ({"also": ns[1:9]} if len(ns) > 1 else {})  # the same line sent by several nodes
+
+
 def uniq(path: list) -> list:
     out, seen = [], set()
     for x in path:
         if x[:2] not in seen:
             seen.add(x[:2])
             out.append(x)
+    return out
+
+
+def _flat(v: dict) -> tuple[str, float] | None:
+    """(a text with … where the run decides, the share of it the code fixes); None for anything else, also for one of several texts."""
+    if isinstance(v.get("c"), str):
+        return (v["c"], 1.0) if v["c"] else None
+    if not isinstance(v.get("s"), list) or "x" in v:
+        return None
+    t, fix, gap = "", 0.0, 0
+    for x in v["s"]:
+        a = _flat(x) if "x" not in x else None
+        if a:
+            t, fix, gap = t + a[0], fix + len(a[0]) * a[1], gap + (0 if a[1] == 1 else 4)
+        else:
+            t, gap = t + ("" if t.endswith("…") else "…"), gap + 6
+    return t, fix / max(1, fix + gap)
+
+
+def _lines(t: str) -> list[str]:
+    """The sentences of a text, without Markdown's marks. A row of a table, a rule and a code fence are none."""
+    out = []
+    for ln in t.split("\n"):
+        ln = ln.strip()
+        if ln.startswith(("|", "---", "```")):
+            continue
+        ln = "".join(ch for ch in ln if ch not in "*`#" and unicodedata.category(ch) not in ("So", "Cn") and ch != "\ufe0f").strip(" \t:|·-(")
+        bare_ = ln.replace("…", "").strip()
+        if sum(ch.isalpha() for ch in bare_) > 3 and (" " in bare_ or not bare_.isascii()):
+            out.append(ln)
     return out
 
 
@@ -1780,58 +1951,53 @@ class Names:
     def __init__(self, r: Reader, cases: list[dict], full: dict | None) -> None:
         self.r, self.cases, self.full = r, cases, full
         self.texts = [self._texts(c) for c in cases]
+        self.lines = [{ln for _, t, _ in x.values() for ln in _lines(t)} for x in self.texts]
 
-    def _texts(self, c: dict) -> set:
-        out: set = set()
+    def _texts(self, c: dict) -> dict:
+        """(place, text) -> (place, text, share the code fixes) of every text this case sends. One of several possible texts
+        is left out: it may be another one that goes out."""
+        out: dict = {}
 
-        def go(v: Any) -> None:
-            if isinstance(v, dict):
-                if isinstance(v.get("c"), str):
-                    out.add(v["c"])
-                for k in ("o", "l", "s", "r"):
-                    for y in v.get(k) or []:
-                        go(y[1] if k == "o" else y)
-                if "j" in v:
-                    go(v["j"])
+        def go(v: dict, at: str) -> None:
+            if "j" in v:
+                go(v["j"], at)
+            elif "o" in v:
+                for k, x, *_ in v["o"]:
+                    go(x, f"{at}.{k}" if at else k)
+            elif at not in ("type", "event") and (t := _flat(v)):
+                out[(at, t[0])] = (at, *t)
 
         for f in c["fr"]:
             if isinstance(f["e"], int) and not f.get("cut"):
-                for x in self.r.events[f["e"]]["f"]:
-                    if x[0] == "data":
-                        go(x[1])
+                for k, v, *_ in self.r.events[f["e"]]["f"]:
+                    if k == "data":
+                        go(v, "")
         return out
 
-    def _only(self, c: dict) -> list[str]:
-        """Fixed texts only this case sends, in order."""
-        i = self.cases.index(c)
-        rest = set().union(*(t for j, t in enumerate(self.texts) if j != i)) if len(self.cases) > 1 else set()
-        return sorted(self.texts[i] - rest, key=len)
-
-    def name(self, c: dict, group: str) -> tuple[str, str | None, str]:
-        """(name, the name for the copied text when this one is the code's, where it comes from)"""
+    def name(self, c: dict, group: str) -> tuple[str, str | None, str, str | None]:
+        """(name, the name for the copied text when this one is the code's, where it comes from, what tells it from one of the same name)"""
         if group == "end":
-            return "정상 종료", None, "fact"
+            return "정상 종료", None, "fact", None
         if group == "ask":
-            return "사용자 확인 요청", None, "fact"
+            return "사용자에게 확인 질문", None, "fact", c.get("last")
         exc = next((w[0][6:].strip() for w in reversed(c["when"]) if w[0].startswith("except")), None) if group == "error" else None
         if exc in self.FACTS:
-            return self.FACTS[exc], None, "fact"
-        only = self._only(c)
-        said = [t.strip().split("\n")[0].strip("*`#|: ") for t in only]
-        said = [t for t in said if sum(ch.isalpha() for ch in t) > 3 and (" " in t or not t.isascii())]
-        if said:
-            t = min(said, key=lambda t: (len(t) > 40, -len(t) if len(t) <= 40 else len(t)))
-            return (t if len(t) <= 40 else t[:39] + "…"), None, "text"
-        last = [self.r.events[f["e"]]["name"] for f in c["fr"] if isinstance(f["e"], int) and not f.get("cut")]
-        mine = [n for n in last if n and not any(n == self.r.events[f["e"]]["name"] for d in self.cases if d is not c for f in d["fr"] if isinstance(f["e"], int) and not f.get("cut"))]
-        code = next((t for t in only if t not in mine and t), None)
-        if mine or code:
-            n = mine[-1] if mine else last[-1] if last else None
-            return " · ".join(x for x in (n, code) if x), None, "event"
+            return self.FACTS[exc], None, "fact", None
+        i = self.cases.index(c)
+        only = [x for k, x in self.texts[i].items() if not any(k in t for j, t in enumerate(self.texts) if j != i)][::-1]
+        for _, t, _ in only:  # a sentence only this case sends, more of it fixed than not
+            for ln in _lines(t):
+                if len("".join(ln.replace("…", "").split())) * 2 >= len(ln) + 5 * ln.count("…") and not any(ln in x for j, x in enumerate(self.lines) if j != i):
+                    return (ln if len(ln) <= 46 else ln[:45] + "…"), None, "text", None
+        for at, t, sure in only:  # a code word only this case sends
+            if sure == 1 and 3 <= len(t) <= 40 and all(ch.isalnum() and ch.isascii() or ch in "_-." for ch in t):
+                return f"{at.split('.')[-1]}: {t}" if at else t, None, "value", None
         if exc:
-            return f"오류: {exc}", "오류 종료", "cond"
+            return f"오류: {exc}", "오류 종료", "cond", None
+        if c.get("last"):
+            return f"{c['last']} 뒤에 종료", "중간에 종료", "node", None
         conds = self.conditions(c)[0]
-        return conds[0] if conds else "정상 종료", "다른 종료", "cond"
+        return conds[0] if conds else "정상 종료", "다른 종료", "cond", None
 
     def conditions(self, c: dict) -> tuple[list[str], list, list[str]]:
         """(conditions as written, the case's own first; the lines they are on; the constants in them)"""
@@ -1867,16 +2033,20 @@ class Names:
         for c in out:
             by.setdefault(c["name"], []).append(c)
         for name, cs in by.items():
-            for i, c in enumerate(cs[1:] if len(cs) > 1 else [], 2):
-                extra = next((x for x in c["conds"] if all(x not in d["conds"] for d in cs if d is not c)), None)
-                c["pub"] = c["pub"] or f"{name} {i}"
-                c["name"] = f"{name} ({extra[:50]})" if extra and extra != name else f"{name} {i}"
+            for i, c in enumerate(cs, 1):
+                node, c["sub"] = c["sub"], None
+                if len(cs) > 1:  # what tells it apart: the node it stops at, else a condition the others do not have
+                    c["sub"] = node if node and sum(d["last"] == node for d in cs) == 1 else next((x[:80] for x in c["conds"] if all(x not in d["conds"] for d in cs if d is not c)), None)
+                    if i > 1:
+                        c["pub"] = c["pub"] or f"{name} {i}"
+                        c["name"] = name if c["sub"] else f"{name} {i}"
         pubs: dict[str, int] = {}
         for c in out:
             if c["pub"]:
                 n = pubs[c["pub"]] = pubs.get(c["pub"], 0) + 1
                 c["pub"] += f" {n}" if n > 1 else ""
         for c in out:
+            del c["last"]
             h = hashlib.sha1(json.dumps([c["group"], c["conds"], c["where"][0][0] if c["where"] and c["where"][0] else ""], ensure_ascii=False).encode()).hexdigest()[:10]
             ids[h] = ids.get(h, 0) + 1
             c["id"] = h if ids[h] == 1 else f"{h}{ids[h]}"
@@ -1905,7 +2075,9 @@ def attach(model: dict, p: Project) -> None:
                 continue
             if i not in cache:
                 mod, fn = r.fns[i]
+                r.of_node = True
                 ends = r.run(Fn(mod, fn, cls=r.owner.get(i), slf=r.owner.get(i)), budget=NODE_BUDGET)
+                r.of_node = False
                 r.calls.append(ends)
                 cache[i] = [("call", len(r.calls) - 1, 0, False, ())]
             nodes[f"{g['id']}\n{n['id']}"] = cache[i]
@@ -2048,6 +2220,120 @@ async def health():
     assert q and q["unknown"] and not q["events"] and got["GET /health"] is None
     assert not any(e.get("response") for e in read({"api.py": SRC[SRC.index("from fastapi import") : SRC.index("from fastapi.responses")] + "app = FastAPI()\n" + SRC[SRC.index('@app.get("/health")') :]})["entrypoints"])
     assert read({"langgraph.json": "{}", "g.py": "x = 1\n"})["sse"]["server"] is True
+    # who sends: the API before, during and after the graph, its error handling inside the loop, a node, a queue of the project's own
+    who = read({"api.py": """
+import asyncio, json
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from langgraph.config import get_stream_writer
+from langgraph.graph import StateGraph, START, END
+from langchain_openai import ChatOpenAI
+
+app = FastAPI()
+llm = ChatOpenAI()
+
+
+def look(state: dict):
+    \"\"\"Look things up.\"\"\"
+    get_stream_writer()({"type": "step"})
+    return {}
+
+
+b = StateGraph(dict)
+b.add_node("look", look)
+b.add_edge(START, "look")
+b.add_edge("look", END)
+graph = b.compile()
+
+
+def out(kind, **x):
+    return f"data: {json.dumps({'type': kind, **x})}\\n\\n"
+
+
+async def turn(q: str, plain: bool, n: int):
+    if n == 1:
+        yield out("off", text="닫혀 있습니다")
+        return
+    yield out("begin")
+    if plain:
+        async for c in llm.astream_events(q):
+            yield out("draft")
+        return
+    try:
+        async for mode, x in graph.astream({"q": q}, stream_mode=["custom", "updates"]):
+            try:
+                if mode == "custom":
+                    yield out(x["type"])
+                else:
+                    yield out("state")
+            except ValueError:
+                yield out("odd")
+    except TimeoutError:
+        yield out("late")
+        return
+    yield out("end")
+
+
+@app.post("/chat")
+async def chat(q: str, plain: bool, n: int):
+    return StreamingResponse(turn(q, plain, n), media_type="text/event-stream")
+
+
+async def queued():
+    q = asyncio.Queue()
+
+    async def work():
+        await q.put(out("made"))
+
+    asyncio.create_task(work())
+    while True:
+        try:
+            x = await asyncio.wait_for(q.get(), 5)
+        except TimeoutError:
+            yield out("alive")
+            continue
+        yield out("log", line=x)
+
+
+async def job(q, ask):
+    async def run():
+        async for x in graph.astream({"q": ask}):
+            await q.put(out("part"))
+
+    try:
+        return await run()
+    except ValueError:
+        code = "BAD"
+    await q.put(out("sorry", code=code))
+
+
+async def background(ask: str):
+    q = asyncio.Queue()
+    done = asyncio.create_task(job(q, ask))
+    while not (done.done() and q.empty()):
+        try:
+            yield await asyncio.wait_for(q.get(), 5)
+        except TimeoutError:
+            yield out("alive")
+
+
+@app.post("/job")
+async def job_route(q: str):
+    return StreamingResponse(background(q), media_type="text/event-stream")
+
+
+@app.get("/queue")
+async def queue():
+    return StreamingResponse(queued(), media_type="text/event-stream")
+"""})
+    said = {e["routes"][0]: {r["events"][f["e"]]["name"]: f["w"] for c in r["cases"] for f in c["fr"] if not f.get("cut")} for e in who["entrypoints"] if (r := e.get("response"))}
+    assert said["POST /chat"] == {"off": "own", "begin": "pre", "draft": "own", None: "api", "state": "api", "odd": "err", "late": "post", "end": "post"}, said
+    assert said["GET /queue"] == {"made": "own", "log": "x", "alive": "err"}, said
+    late = next(e for e in who["entrypoints"] if e["routes"] == ["POST /job"])["response"]
+    bad_ = next(c for c in late["cases"] if c["group"] == "error")
+    assert [(late["events"][f["e"]]["name"], bool(f.get("cut"))) for f in bad_["fr"]] == [("part", True), ("alive", True), ("sorry", False)], (bad_, late["events"])
+    ran = {c["name"]: (c["group"], c.get("ran")) for c in who["entrypoints"][0]["response"]["cases"]}
+    assert ran["정상 종료"] == ("end", 1) and ran["시간 초과"] == ("error", 1) and ran["닫혀 있습니다"] == ("stop", 0), ran
     for bad in ("def f(:\n", "from fastapi.responses import StreamingResponse\nStreamingResponse(StreamingResponse)\n"):  # never raises
         read({"api.py": SRC, "bad.py": bad})
     print("sse ok")

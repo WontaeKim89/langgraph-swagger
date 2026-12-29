@@ -376,7 +376,7 @@ class Fill(explain.Explain):
         expr = (lambda v: {"in_code": redact.text(v["s"])} if v.get("s") else {}) if j["source"] else lambda v: {}
         facts = {
             "api": j["ep"]["routes"][0],
-            "situation": {"name": case["name"] if j["source"] or case["by"] != "cond" else "", "conditions": case["conds"] if j["source"] else []},
+            "situation": {"name": case["name"] if j["source"] or case["by"] not in ("cond", "node") else "", "conditions": case["conds"] if j["source"] else []},
             "events": [{"n": a["n"], "name": a["name"], "note": a["note"], "line": redact.text(a["line"]), "open": [{"field": p, "type": v.get("t"), **expr(v)} for p, v in a["open"]]} for a in asked],
             "code": parts,
         }

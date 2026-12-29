@@ -1,7 +1,7 @@
 """Entry points › SSE 응답 (sse.py, sse_fill.py) with stand-ins for the two AI CLIs. No network, no real AI.
 
     python sse_ai.py <empty dir> <port> -- <lgs app>    the example streaming API, every state of AI 예시, every tampered answer
-    python sse_ai.py screen <empty dir> <port> -- <lgs app>    every dialog of the screen can be read (sse_dialogs.mjs, needs Playwright)
+    python sse_ai.py screen <empty dir> <port> -- <lgs app>    the text on the screen is the text that is sent (sse_raw.mjs), every dialog can be read (sse_dialogs.mjs). Needs Playwright
     python sse_ai.py make <empty dir>                   only the repo and the stand-ins (for looking at the screens)
     python sse_ai.py real <empty dir>                   what the map says against what the example really sends (needs langgraph, fastapi, httpx)
 
@@ -122,7 +122,20 @@ def step(name: str, ok: object, info: object = "") -> None:
 
 
 # --------------------------------------------------------------------------- what it really sends
-ASK = {"정상 종료": "제주 항공권 추천해 주세요", "사용자 확인 요청": "제주 일정 짜 주세요", "여행 관련 질문에만 답변합니다.": "주식 추천해 주세요", "그 외 오류": "점검", "질문이 너무 깁니다.": "가" * 501, "시간 초과": "제주"}
+ASK = {"정상 종료": "제주 항공권 추천해 주세요", "사용자에게 확인 질문": "제주 일정 짜 주세요", "여행 관련 질문에만 답변합니다.": "주식 추천해 주세요", "그 외 오류": "점검", "질문이 너무 깁니다.": "가" * 501, "시간 초과": "제주"}
+
+
+def wire(d: Path) -> dict[str, list[str]]:
+    """Each situation's events, as the bytes the example API really sends."""
+    sys.path.insert(0, str(d))
+    from fastapi.testclient import TestClient
+    from travel_desk import api
+
+    client, out = TestClient(api.app), {}
+    for name, q in ASK.items():
+        api.STREAM_TIMEOUT = 0 if name == "시간 초과" else 60
+        out[name] = client.post("/api/chat/stream", json={"chat_id": name, "message": q}, headers={"x-client-id": "web"}).content.decode().strip("\n").split("\n\n")
+    return out
 
 
 def real(box: Path) -> int:
@@ -141,7 +154,7 @@ def real(box: Path) -> int:
     for how, r in maps.items():
         cases = {c["name"]: c for c in r["cases"]}
         if how == "source only":  # without the graph's wiring the endings the API itself writes are still there
-            step(f"{how}: the API's own endings", {"정상 종료", "사용자 확인 요청", "질문이 너무 깁니다.", "시간 초과", "그 외 오류"} <= set(cases), list(cases))
+            step(f"{how}: the API's own endings", {"정상 종료", "사용자에게 확인 질문", "질문이 너무 깁니다.", "시간 초과", "그 외 오류"} <= set(cases), list(cases))
             continue
         step(f"{how}: six situations", set(cases) == set(ASK), list(cases))
         for name, q in ASK.items():
@@ -226,11 +239,13 @@ def main(screen: bool = False) -> int:
             (box / "auth-claude").write_text("in")
             chat("chat/auth")
             chat("chat/connect", provider="claude")
-            return subprocess.call(["node", str(Path(__file__).with_name("sse_dialogs.mjs")), f"{url}/", str(d), str(box / "shots")])
+            (box / "wire.json").write_text(json.dumps(wire(d)), "utf-8")
+            args = [f"{url}/", str(d), str(box / "shots")]
+            return max(subprocess.call(["node", str(Path(__file__).with_name(f)), *args, str(box / "wire.json")]) for f in ("sse_raw.mjs", "sse_dialogs.mjs"))
         model = json.loads((d / ".langgraph-swagger/model.json").read_text("utf-8"))
         resp = next(e["response"] for e in model["entrypoints"] if e.get("response"))
         cases = {c["name"]: c for c in resp["cases"]}
-        norm, conf, long_ = cases["정상 종료"], cases["사용자 확인 요청"], cases["질문이 너무 깁니다."]
+        norm, conf, long_ = cases["정상 종료"], cases["사용자에게 확인 질문"], cases["질문이 너무 깁니다."]
         one = {"api": API, "case": norm["id"]}
 
         def go(m: str, **x: object) -> dict:
