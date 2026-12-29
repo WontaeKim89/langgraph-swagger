@@ -38,6 +38,9 @@ const rows = await f.evaluate(() => [...document.querySelectorAll("#lvDock .lv-r
 step("the first two decisions, in order, with their results", rows[0]?.startsWith("1 조건 예blocked True아니요→ 2") && rows[1]?.startsWith("2 정규식 일치blocked True불일치blocked blocked") && rows.length === 2, rows);
 step("the threshold with its name", /300 LIMIT/.test(await text("#lvDock .lv-r .say")), await text("#lvDock .lv-r .say"));
 step("the pattern in pieces", (await f.evaluate(() => [...document.querySelectorAll(".lv-px span")].map((x) => x.textContent).join(""))) === "(주식|코인).{0,5}추천");
+await f.click('.lv-res[data-lvwant="True"]');
+step("a result that may also come from a value set at run time says so", /1, 2번에서 나옵니다. 2번에서 끝날 때는 값이 실행 중에 정해져서 이 결과가 나오는지 코드로 확인 못함/.test(await text("#lvDock .lv-path")), await text("#lvDock .lv-path"));
+await f.click('.lv-res[data-lvwant="True"]');
 await look("order", "#lvDock .lv-body");
 const line = await f.evaluate(() => { const b = document.querySelector('.lv-r[data-no="2"] .lv-loc'), l = b.textContent.split(":").pop(); b.click(); return l; });
 await f.waitForSelector("#cdDock .hl");

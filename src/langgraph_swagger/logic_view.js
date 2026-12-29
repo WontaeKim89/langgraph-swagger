@@ -109,8 +109,22 @@
     if (F.fall) put(label(F.fall), F.steps.at(-1)?.no);
     return m;
   }
+  // can this end give the result too? "yes": written out, "pick": one of the choices of the step it was received from, "ask": decided when it runs
+  function gives(F, k, x) {
+    if (label(x) === k) return "yes";
+    if (x.how !== "return") return null;
+    const ends = [...F.steps.flatMap((s) => s.outs.map((o) => o.exit)), F.fall].filter((e) => e && label(e) === k), keys = new Set(ends.flatMap((e) => e.v.filter((q) => q[2] === "s" && q[1] === k).map((q) => q[0])));
+    let r = null;
+    for (const q of x.v || []) if (keys.has(q[0])) {
+      if (q[2] === "s") { if (q[1] === k) return "yes"; continue; }
+      const c = q[3] && F.steps.find((s) => s.no === q[3])?.choices?.items;
+      if (!c) r = r || "ask"; else if (c.some(([n]) => n === k)) r = "pick";
+    }
+    return r;
+  }
+  const where = (F, k, how) => [...new Set([...F.steps.filter((s) => s.outs.some((o) => o.exit && gives(F, k, o.exit) === how)).map(no2), ...(F.fall && gives(F, k, F.fall) === how ? [F.steps.at(-1).no] : [])])];
   function way(F, k) {  // every step some path to this result runs through (backwards over the arrows)
-    const on = new Set(F.steps.filter((s) => s.outs.some((o) => o.exit && label(o.exit) === k)).map(no2));
+    const on = new Set(F.steps.filter((s) => s.outs.some((o) => o.exit && /yes|pick/.test(gives(F, k, o.exit)))).map(no2));
     for (let n = -1; n !== on.size;) { n = on.size; for (const s of F.steps) if (s.outs.some((o) => on.has(o.to) || (on.has(o.back) && !on.has(s.no)))) on.add(s.no); }
     return on;
   }
@@ -121,7 +135,7 @@
     if (!F.steps.length) return `<div class="lv-msg">이 함수에는 결과나 다음 순서가 나뉘는 판단이 없습니다.</div>`;
     const res = results(F), keys = [...res.keys()], long = F.steps.length > LONG;
     if (L.want !== null && !res.has(L.want)) L.want = null;
-    const on = L.want !== null ? way(F, L.want) : null, got = on && ((s, o) => o.exit && label(o.exit) === L.want);
+    const on = L.want !== null ? way(F, L.want) : null, got = on && ((s, o) => o.exit && /yes|pick/.test(gives(F, L.want, o.exit))), pick = on ? where(F, L.want, "pick") : [], ask = on ? where(F, L.want, "ask") : [];
     const shown = F.steps.filter((s) => !s.depth || !long || L.un.has(s.no.split(".")[0]) || on?.has(s.no)), hid = F.steps.length - shown.length;
     const some = L.all ? keys : keys.slice(0, 12);
     const same = F.fall && F.steps.some((s) => s.outs.some((o) => o.exit && o.exit.line === F.fall.line && o.exit.how === F.fall.how));
@@ -130,10 +144,10 @@
       F.deco.length && `<div>데코레이터 ${F.deco.map((d) => `<code>@${E(cut(d, 60))}</code>`).join(", ")} 가 이 함수를 감쌉니다. 실행 방식을 바꾸는지는 확인하지 않았습니다.</div>`].filter(Boolean).join("");
     const off = F.asks.length || F.hidden.length;
     return `<div class="lv-top"><b class="t">판단 ${F.n}</b>${keys.length ? `<span>결과</span>${some.map((r) => `<button class="lv-res" data-lvwant="${E(r)}" aria-pressed="${L.want === r}" title="${E(r)}&#10;이 결과가 나오는 길만 보기">${E(cut(r, 28))}</button>`).join("")}${keys.length > some.length ? `<button class="lv-more" data-lvall>외 ${keys.length - some.length}개</button>` : ""}` : ""}<span class="sp"></span>${long && F.steps.some((s) => s.depth) && !on ? `<button class="btn sm" data-lvfold>${hid ? `안쪽 판단 ${hid}개 펼치기` : "안쪽 판단 접기"}</button>` : ""}</div>
-      ${on ? `<div class="lv-path"><b>${E(cut(L.want, 80))}</b> ${res.get(L.want).join(", ")}번에서 나옵니다. 거칠 수 있는 판단 ${on.size}개를 진하게 표시했습니다.</div>` : ""}
+      ${on ? `<div class="lv-path"><b>${E(cut(L.want, 80))}</b> ${where(F, L.want, "yes").join(", ")}번에서 나옵니다.${pick.length ? ` ${pick.join(", ")}번에서 끝날 때도 모델이 이 선택지를 고르면 나옵니다.` : ""}${ask.length ? ` ${ask.join(", ")}번에서 끝날 때는 값이 실행 중에 정해져서 이 결과가 나오는지 ${UNK}.` : ""} 거칠 수 있는 판단 ${on.size}개를 진하게 표시했습니다.</div>` : ""}
       ${warn ? `<div class="lv-warn">${I("warn")}<div>${warn}</div></div>` : ""}
       <ol class="lv-s">${shown.map((s) => li(F, s, on, got)).join("")}</ol>
-      ${F.fall && !same ? `<div class="lv-end${on && label(F.fall) !== L.want ? " off" : ""}"><span></span><span>끝</span><span>위에서 끝나지 않으면 ${loc(F.file, F.fall.line)}</span><span class="lv-o"><span class="lv-to">${exit(F.fall)}</span></span></div>` : ""}
+      ${F.fall && !same ? `<div class="lv-end${on && !/yes|pick/.test(gives(F, L.want, F.fall)) ? " off" : ""}"><span></span><span>끝</span><span>위에서 끝나지 않으면 ${loc(F.file, F.fall.line)}</span><span class="lv-o"><span class="lv-to">${exit(F.fall)}</span></span></div>` : ""}
       ${off ? `<div class="lv-off"><button class="lv-more" data-lvoff aria-expanded="${L.off}">${I("chev")}단계로 표시하지 않은 조건 ${F.asks.length || F.hidden.length}개</button>${L.off ? `<p>결과나 순서를 직접 나누지 않는다고 본 조건입니다. 로그, 값 읽기, 목록 거르기 같은 곳입니다.</p><dl class="lv-t">${F.asks.length ? F.asks.map(([l, t]) => `<dt>${loc(F.file, l)}</dt><dd><code>${E(t)}</code></dd>`).join("") : F.hidden.map((l) => `<dt>${loc(F.file, l)}</dt><dd></dd>`).join("")}</dl>` : ""}</div>` : ""}`;
   }
   // the source lines of the opened steps: the Code view's own coloured lines
