@@ -155,4 +155,5 @@
 .cnhist .lnk { margin-left: auto; font-size: 12px; }
 @media (max-width: 700px) {  /* narrow: the list, the PR and the work area under each other; the view scrolls */
   .cgrid { display: flex; flex-direction: column; overflow: auto; } .cp-h { flex-wrap: wrap; } .cp-h .cp-t { flex: 1 0 100%; } .clist { order: -1; flex: none; max-height: 46vh; } .cmain { flex: none; } .cwork { flex: none; height: 78vh; } .cwork > .panel-h { flex-wrap: wrap; height: auto; padding-block: 8px; } .cwork .seg { flex-wrap: wrap; height: auto; }
+  .cfiles { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .ctree { max-height: 104px; border-right: 0; border-bottom: 1px solid var(--line); } .cdiffs { padding: 8px; } .cf-q { min-width: 0; } .cf-q input { width: 100%; }
 }

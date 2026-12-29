@@ -52,7 +52,7 @@
     s.why && `${E(s.why)} ${UNK}`].filter(Boolean).map((x) => `<div class="lv-how">${x}</div>`).join("");
   const no2 = (s) => s.no;
   function vals(v) {
-    return (v || []).map(([k, x, , by]) => `${k ? `<small>${E(k)}</small> ` : ""}${by ? `<span title="${E(x)}">${E(x)} <small>${E(by)}번에서 받은 값</small></span>` : E(x)}`).join(`<span class="lv-cm">, </span>`);
+    return (v || []).map(([k, x, , by]) => `${k ? `<small>${E(k)}</small> ` : ""}${by ? `<span title="${E(x)}">${E(x)} <small class="by">${E(by)}번에서 받은 값</small></span>` : E(x)}`).join(`<span class="lv-cm">, </span>`);
   }
   function exit(x) {
     const n = x.note ? `<small class="lv-un">${E(x.note)}</small>` : "";
