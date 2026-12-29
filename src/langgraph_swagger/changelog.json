@@ -1,6 +1,28 @@
 {
  "versions": [
   {
+   "version": "1.52.1",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "AI 예시 확인 창이 눌려서 보이던 문제 수정",
+    "en": "The AI example confirmations can be read again"
+   },
+   "ko": {
+    "new": [],
+    "improved": [],
+    "fixed": [
+     "SSE 응답에서 AI 예시를 처음 채울 때, 다시 만들 때, 삭제할 때 뜨는 확인 창이 얇은 띠로 눌려서 제목과 내용, 버튼이 보이지 않던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [],
+    "improved": [],
+    "fixed": [
+     "SSE response: the confirmations before the first AI example, before making one again and before deleting one were squashed to a thin strip, so the title, the text and the buttons could not be seen."
+    ]
+   }
+  },
+  {
    "version": "1.52.0",
    "date": "2026-12-29",
    "title": {

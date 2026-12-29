@@ -152,6 +152,8 @@ jobs:
           mkdir -p "$W/sse-real" && "$py" .github/e2e/sse_ai.py real "$W/sse-real"
           # Entry points, SSE 응답: the example's situations, AI 예시 and every tampered answer
           "$py" .github/e2e/sse_ai.py "$W/sse" 8774 -- lgs app
+          # the same screen: every dialog's title, text and buttons can be read, light, dark and 390px wide
+          "$py" .github/e2e/sse_ai.py screen "$W/sse-screen" 8775 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
