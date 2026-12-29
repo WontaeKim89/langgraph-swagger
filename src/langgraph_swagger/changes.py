@@ -17,12 +17,13 @@ from __future__ import annotations
 import ast
 import difflib
 import hashlib
+import json
 import os
 import re
 import threading
 from functools import lru_cache
 
-from langgraph_swagger import history, redact
+from langgraph_swagger import history, logic, redact
 from langgraph_swagger import versions as v
 from langgraph_swagger.gitsync import has_git
 
@@ -663,7 +664,10 @@ def explain(
         one = _line("move", f"함수 {len(mv)}개 이동: {src}/ → {dst}/ (내용 동일)")
         one["also"] = [x["node"] for x in mv]
         ex = [x for x in ex if x["tag"] != "move"] + [one]
-    lines = base + ex
+    got = judge(old, new, root, sa, sb, fl)
+    lines = _judged(base + ex, got, new)
+    for x in lines:
+        x["text"], x["sub"] = redact.text(x["text"]), redact.text(x.get("sub") or "")
     keep = [x for x in d["lines"] if x["kind"] == "keep"]
     fmt = bool(code) and all(
         f["path"].endswith(".py")
@@ -701,7 +705,85 @@ def explain(
             edges.append([*x["edge"], "add" if x["kind"] == "add" else "del"])
     return {"lines": lines, "keep": keep[0]["text"] if keep else "", "nodes": [list(k) for k in nodes], "edges": edges,
             "added": d["added"], "removed": d["removed"], "changed": d["changed"], "rename": d["rename"],
-            "noise": noise, "files": len(fl), "empty": not lines}  # fmt: skip
+            "noise": noise, "files": len(fl), "empty": not lines, "judge": got}  # fmt: skip
+
+
+SAY = {"new": "추가", "gone": "삭제", "changed": "변경"}
+SAID = re.compile(r"함수 내부 로직 변경$|\(\) 로직 변경$|\(\) 변경 · 연결된 노드 미확인$")
+
+
+def judge(old: dict, new: dict, root: str, sa: str, sb: str, fl: list[dict]) -> list[dict]:
+    """The order of decisions, before and after, of every function the change touched (logic.compare)."""
+    nodes: dict[tuple[str, str], list[str]] = {}
+    for (_, n), x in _nodes(new).items():
+        f = x.get("func") or {}
+        if f.get("file") and f.get("qualname"):
+            at = nodes.setdefault((f["file"], f["qualname"].split(".")[-1]), [])
+            at += [n] if n not in at else []
+    ch = [(f.get("old") or f["path"], f["path"]) for f in fl if f["path"].endswith(".py") and not f["noise"]]
+    if not ch:
+        return []
+    try:
+        return logic.compare(logic.Src(root, sa, logic.map_events(old)), logic.Src(root, sb, logic.map_events(new)), ch, nodes)
+    except (RecursionError, ValueError, KeyError, AttributeError, TypeError, IndexError, OSError):
+        return []  # the sentences stay as they were
+
+
+def _judged(lines: list[dict], got: list[dict], new: dict) -> list[dict]:
+    """``lines`` with "함수 내부 로직 변경" told as what changed in the decisions (``sub``; ``cmp`` = the key of the comparison),
+    and without the sentences the comparison already tells (a model call, a pattern or threshold in a constant)."""
+    graph = {n: g for g, n in reversed(_nodes(new))}
+    told: set[str] = set()  # constants a changed step names
+    for d in got:
+        name, by = d["fn"].split(".")[-1], d.get("by")
+        who = d["nodes"] or (by[0] if by else [])
+        at = [x for x in lines if x["tag"] in ("logic", "unexplained") and SAID.search(x["text"]) and (
+            x["code"] == f"{d['file']}:{d['line']}" or d["nodes"] and x["node"] in d["nodes"] and "호출하는" not in x["text"])]  # fmt: skip
+        if d.get("error"):
+            continue
+        key = f"{d['file']}::{d['fn']}"
+        if d.get("keep"):  # the function changed, its decisions did not
+            for x in at:
+                x.update(sub="판단은 그대로", tag="logic", text=f"{x['node'] if d['nodes'] else name} 함수 변경", cmp=key)
+            continue
+        for r in d["rows"]:
+            for s in (r["a"], r["b"]):
+                if r["op"] == "~" and s:
+                    g = s.get("gate") or {}
+                    told |= {x for x in (g.get("name"), *[q["name"] for q in s.get("regex", [])], (s.get("choices") or {}).get("name")) if x}
+                    told |= set(re.findall(r"[A-Z][A-Z0-9_]{2,}", s.get("ask") or "")) if "value" in r["what"] else set()
+        if d["nodes"] and (rv := next((x for x in lines if x["tag"] == "revert" and x["node"] in d["nodes"] and "로직" in x["text"]), None)):
+            rv.update(sub=d["sub"], cmp=key)
+            continue
+        only = d["rows"] and all(r["op"] == "~" and set(r["what"]) <= {"input", "form"} for r in d["rows"])
+        if not who and not at or only and not at:  # not on the map (the tab lists it); an LLM's input wording has its own sentence
+            continue
+        x = at[0] if at else _line("logic", "", graph.get(who[0], "") if who else "", who[0] if who else "", {"new": "add", "gone": "del"}.get(d["what"], "chg"), f"{d['file']}:{d['line']}", (d["line"], d["end"]))
+        x["also"] = [n for n in who if n != x["node"]]
+        x["text"] = f"{x['node']} 판단 변경" if d["nodes"] and d["what"] == "changed" else f"{name} 판단 변경" if d["what"] == "changed" else f"{name} 함수 {SAY[d['what']]}"
+        x["sub"] = d["sub"] + (f" · {', '.join(who[:2])}{f' 외 {len(who) - 2}' if len(who) > 2 else ''} 노드가 호출" if who and not d["nodes"] else "")
+        x["tag"], x["cmp"] = "logic", key
+        if not at:
+            lines.append(x)
+        lines[:] = [y for y in lines if y is x or not (y in at or _said_by(y, d) or _wording(y, d))]
+    return [x for x in lines if not (x["tag"] == "config" and (m := re.search(r" 설정 (\S+) 변경: ", x["text"])) and m[1] in told)]
+
+
+def _wording(x: dict, d: dict) -> bool:
+    """An "LLM input wording" sentence: the texts in it that are results or conditions of a changed step go; True when none is left."""
+    if x["tag"] != "prompt" or x["node"] not in d["nodes"] or " 노드 LLM 입력 문구 변경 (" not in x["text"]:
+        return False
+    head, said = x["text"].split(" (", 1)
+    told, bits = json.dumps(d["rows"], ensure_ascii=False), re.findall(r'[+−]".*?"(?=\)$| [+−]")', said)
+    left = [b for b in bits if json.dumps(b[2:-1].rstrip("…"), ensure_ascii=False)[1:-1] not in told]
+    x["text"] = f"{head} ({' '.join(left)})" if left else x["text"]
+    return bool(bits) and not left
+
+
+def _said_by(x: dict, d: dict) -> bool:
+    """A "node calls an LLM" sentence whose call is a step the comparison adds or removes."""
+    m = re.search(r"(?:에|의) (?:LLM|판정 모델) 호출.* (추가|제거)$", x["text"]) if x["tag"] == "call" and x["node"] in d["nodes"] else None
+    return bool(m) and any(r["op"] == ("+" if m[1] == "추가" else "-") and (r["b"] or r["a"])["kind"] in ("llm", "decision") for r in d["rows"])  # type: ignore[index]
 
 
 def _mod(path: str) -> str:
@@ -756,7 +838,7 @@ def chips(e: dict) -> list[str]:
 
 
 # --------------------------------------------------------------------------- the app (lgs app)
-ENGINE = 2  # bump when the sentences change: cached results are keyed by it
+ENGINE = 3  # bump when the sentences change: cached results are keyed by it
 LIST_N = 20
 
 
@@ -1112,7 +1194,7 @@ def origin(app, path: str, file: str, line: int) -> dict:
 
 
 def route(app, url_path: str, q: dict) -> dict:
-    """GET /api/changes (the list) and /api/changes/diff?a=&b= (the files changed)."""
+    """GET /api/changes (the list), /api/changes/diff?a=&b= (the files changed), /api/logic/compare?a=&b= (the decisions)."""
     from langgraph_swagger.app import code_root
 
     if url_path == "/api/changes":
@@ -1124,6 +1206,12 @@ def route(app, url_path: str, q: dict) -> dict:
         return listing(app, q["path"], n, f or None, q.get("c") == "1")
     if url_path == "/api/changes/origin":
         return origin(app, q["path"], q.get("file", ""), int(q.get("line") or 0))
+    if url_path == "/api/logic/compare":  # None: the two maps are not both here yet
+        a, b = q.get("a", ""), q.get("b", "")
+        if not (re.fullmatch(r"[0-9a-f]{7,40}", a) and re.fullmatch(r"[0-9a-f]{7,40}", b)):
+            return {"error": "커밋을 알 수 없습니다."}
+        e = cached(app, q["path"], a, b)
+        return {"fns": e.get("judge", [])} if e else {"need": "build"}
     if url_path == "/api/changes/diff":
         a, b = q.get("a", ""), q.get("b", "")
         if not (re.fullmatch(r"[0-9a-f]{7,40}", a) and re.fullmatch(r"[0-9a-f]{7,40}", b)):
@@ -1223,4 +1311,14 @@ if __name__ == "__main__":  # self-check on a throwaway git repo: people, files,
     per = period(d, sh("rev-parse", "HEAD"), "", "", "x")  # the filters' index: PR merges, files per merge
     assert [(r["pr"], r["paths"]) for r in per] == [(2, ["a.py", "tests/test_a.py"]), (1, ["a.py"])], per
     assert period(d, sh("rev-parse", "HEAD"), "2026-01-02", "", "x") == []
+    w("b.py", "MAX = 5\n\ndef node(s):\n    if s['n'] > MAX:\n        return {'x': 1}\n    return {'x': 2}\n")
+    sh("add", ".")
+    sh("commit", "-qm", "three")
+    c3 = sh("rev-parse", "HEAD")
+    w("b.py", "MAX = 3\n\ndef node(s):\n    if s['n'] > MAX:\n        return {'x': 1}\n    return {'x': 2}\n")
+    sh("commit", "-qam", "four")
+    c4 = sh("rev-parse", "HEAD")
+    m2 = {"graphs": [{"id": "main", "kind": "main", "nodes": [{"name": "limit", "events": [], "reads": [], "writes": [], "func": {"file": "b.py", "line": 3, "qualname": "node"}}], "edges": []}]}
+    e4 = explain(m2, m2, d, c3, c4)  # only the constant changed: told on the node, once
+    assert [(x["text"], x["sub"], x["cmp"]) for x in e4["lines"]] == [("limit 판단 변경", "조건 변경 1 (기준 5 → 3)", "b.py::node")], e4["lines"]
     print(json.dumps(chips(e), ensure_ascii=False), "changes ok")

@@ -38,10 +38,11 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses dbmap dbsizes api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain sse sse_fill; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses dbmap dbsizes api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain sse sse_fill regex_read logic; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
+          uv run python .github/e2e/logic_walk.py 0 1500  # the order of decisions, against functions really run
       - name: Wheel, installed from the file with no index (--offline)
         run: |
           uv build --wheel --out-dir dist
@@ -154,6 +155,8 @@ jobs:
           "$py" .github/e2e/sse_ai.py "$W/sse" 8774 -- lgs app
           # the same screen: the text drawn, selected and copied is what the example API sends; every dialog can be read, light, dark and 390px wide
           "$py" .github/e2e/sse_ai.py screen "$W/sse-screen" 8775 -- lgs app
+          # 판단 순서 and 판단 비교: a repo with two merges, every place they open, light, dark and 390px wide
+          mkdir -p "$W/logic" && "$py" .github/e2e/logic_ui.py "$W/logic" 8776 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &

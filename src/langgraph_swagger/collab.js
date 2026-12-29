@@ -311,8 +311,10 @@
       const pick = e.target.closest("#rp [data-pick], #detail [data-pick]");
       if (pick && g && !(it && RANGE?.intersectsNode(it))) return { kind: "node", g, node: pick.dataset.pick, el: pick };
       if (it && node) return { kind: "item", g, node, el: it, item: { type: it.classList.contains("route") ? "route" : it.matches(".ev, .mcard, .erow.call") ? "call" : "field", name: ($(".ecx", it) || it).innerText.trim().split("\n")[0].slice(0, 80) } };
-      const el = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr, .cd-rows .r, .rf-it, .trow, #rp :is(.frow, .qt tr, .fxt tbody tr), #stDock tbody tr");
+      const el = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr, .cd-rows .r, .lv-r[data-line], .rf-it, .trow, #rp :is(.frow, .qt tr, .fxt tbody tr), #stDock tbody tr");
       if (!el || e.target.closest("input, textarea, select")) return null;
+      const lv = el.matches(".lv-r") && window.lgsLogic?.state();  // a step of 판단 순서: its line in the code
+      if (lv) return { kind: "view", g: G[S.graph] || M.graphs[0], el, line: `${lv.file}:${el.dataset.line}`, view: "code", view_name: `Code · ${lv.file}:${el.dataset.line}` };
       const line = el.matches(".cd-rows .r") ? `${window.lgsCode?.state().file}:${$(".n", el).textContent}` : el.closest(".cfile") && (el.dataset.n || el.dataset.o) ? `${el.closest(".cfile").dataset.path}:${el.dataset.n || el.dataset.o}` : null;
       const view = el.matches(".cd-rows .r") ? "code" : S.tab;
       return { kind: "view", g: G[S.graph] || M.graphs[0], el, line, view, view_name: `${VIEW_TITLE[view] || view} · ${line || el.innerText.split("\t").slice(0, 2).join(" · ").replace(/\s+/g, " ").trim().slice(0, 80)}` };
@@ -346,7 +348,7 @@
         else if (code) it.at = `${code.dataset.code}:${code.dataset.line}`;
         else it.at = el.innerText.match(/[\w./-]+\.\w+:\d+/)?.[0] || it.at;
       }
-      it.code = !!el?.closest(".cd-rows, table.cd");  // its text is source code: goes out only when source reading is on
+      it.code = !!el?.closest(".cd-rows, table.cd, .lv-r");  // its text is source code: goes out only when source reading is on
       const text = tg.text || (el && ["item", "view"].includes(tg.kind) ? flat(el) : "");
       if (tg.text) it.selected = true;
       if (tg.text && el.matches(".cd-rows .r")) {  // several lines selected: first and last
@@ -394,7 +396,8 @@
         <button role="menuitem" class="hot" data-cm="m-comment">${I("cm")}의견 남기기<kbd>C</kbd></button>
         ${ask ? `<button role="menuitem" data-cm="m-ask">${I("sparkc")}AI에게 질문하기<kbd>A</kbd></button>` : ""}
         ${nList.length ? `<button role="menuitem" data-cm="m-list">${I("eyec")}이 ${isNode ? "노드" : "항목"}의 의견 ${nList.length}개 보기</button>` : ""}
-        ${n?.func ? `<div class="msep"></div><button role="menuitem" data-cm="m-code">${I("codec")}코드 보기</button>` : ""}
+        ${n && window.lgsLogic?.ofNode(n) ? `<div class="msep"></div><button role="menuitem" data-cm="m-logic">${I("route")}판단 순서 보기</button>` : ""}
+        ${n?.func ? `${n && window.lgsLogic?.ofNode(n) ? "" : `<div class="msep"></div>`}<button role="menuitem" data-cm="m-code">${I("codec")}코드 보기</button>` : ""}
         ${a.ref && !region ? `<button role="menuitem" data-cm="m-link">${I("linkc")}링크 복사</button>` : ""}
         ${tg.text ? `<button role="menuitem" data-cm="m-copy">${I("copyc")}선택한 텍스트 복사</button>` : ""}
         ${region ? "" : `<div class="msep"></div><div class="mhint">${I("eyec", "i sm")}영역 선택으로 ${ask ? "의견·질문" : "의견"}<kbd>⇧ 드래그</kbd></div>`}`;
@@ -424,6 +427,7 @@
         "m-list": () => { closeMenu(); openList({ graph: mn.tg.g.id, node: mn.tg.node }); },
         "m-ask": () => { closeMenu(); parent.lgsChat?.attach(mn.ask); },
         "m-copy": () => { closeMenu(); navigator.clipboard?.writeText(mn.tg.text); toast("복사했습니다"); },
+        "m-logic": () => { closeMenu(); const { g, node } = mn.tg, n = g.nodes.find((x) => x.name === node), x = lgsLogic.ofNode(n); if (x) { if (g.id === S.graph) go({ tab: "map", graph: g.id, node }); lgsLogic.open(n.func.file, x.line); } },
         "m-code": () => { closeMenu(); const n = mn.tg.g.nodes.find((x) => x.name === mn.tg.node); parent.postMessage({ lgs: "code", file: n.func.file, line: n.func.line }, location.origin); },
         "m-link": () => { closeMenu(); const a = anchorFor(mn.tg); navigator.clipboard?.writeText(`lgs://open?repo=${C.st?.remote?.slug || ""}&sha=${a.sha}&ref=${encodeURIComponent(a.ref)}`); toast("링크를 복사했습니다"); },
         "cancel": closeComp,

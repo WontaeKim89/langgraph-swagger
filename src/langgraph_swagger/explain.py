@@ -299,7 +299,7 @@ def gather(app, path: str, a: str, b: str, source: bool) -> tuple[dict, dict]:
     pr = pr_text(root, b)
     ex = changes.cached(app, path, a, b) or {}
     lines = ex.get("lines") or []
-    graph = [x["text"] for x in lines]
+    graph = [x["text"] + (f" ({x['sub']})" if x.get("sub") else "") for x in lines]
     if not source:  # no code leaves: not the diff, nor the pieces of it quoted in a sentence or in the PR text
         graph = [re.sub(r"\s*\(.*\)|[\"'“].*[\"'”]", "", x) for x in graph]
         pr["body"] = re.sub(r"^```.*?(^```|\Z)|^( {4}|\t).*$", "(code removed)", pr["body"], flags=re.S | re.M)

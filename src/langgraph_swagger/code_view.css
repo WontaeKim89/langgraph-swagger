@@ -104,3 +104,7 @@ body.big.big-drawer.big-sub .cd-dock { right: calc(min(52vw, 820px) + 14px); }
 .cd-find .i.up { transform: rotate(180deg); }
 /* infra_view.css has a global .tb (resource card); the tokenizer's builtin class is .tb too */
 :is(#v-code, #cdDock) .cd-rows .tb { position: static; z-index: auto; background: none; border: 0; border-radius: 0; filter: none; overflow: visible; cursor: inherit; }
+@media (max-width: 700px) {  /* narrow: the tree above, the file below it */
+  .cd-wrap { grid-template: minmax(0, 32%) minmax(0, 1fr) / minmax(0, 1fr); }
+  #v-code .cd-crumbs { flex-wrap: wrap; } #v-code .cd-crumbs .path { flex-basis: 100%; }
+}
