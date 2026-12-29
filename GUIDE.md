@@ -793,7 +793,12 @@ Each word is added to both name checks above (client module or class, and URL).
 Three tabs:
 
 - **구성도**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
-- **DB 스키마**: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
+- **데이터** (called DB 스키마 before v1.54.0): what the agent stores, and who reads and writes it. The switch at the top picks **테이블** or **관계도**.
+  - **테이블**: stores and their tables on the left, the table's fields in the middle, the nodes and API routes that write and read it on the right, each with its file and line. Found in the code: SQL statements (parsed with [sqlglot](https://github.com/tobymao/sqlglot)), SQLAlchemy / SQLModel, MongoDB, Redis key patterns, Qdrant and Chroma collections, and the tables of LangGraph's own checkpointers and stores. A name the code does not show is listed under 확인 못함 with the reason; a name the code only hints at is marked 추정.
+  - For the checkpoint tables the middle lists the **State fields** that are stored, with the ones to look at first on top: a field whose reducer appends, a message list, documents, table rows, bytes, a whole API response. Each gives its reason and the code line. A field is marked as doubling only when an appending reducer meets several nodes, or a loop, that return the whole State again. These are read from the code, so they are estimates, not sizes.
+  - **DB에서 크기 확인** opens a dialog with two read-only PostgreSQL queries to copy (**필드별 비중**, the share of each State field in a sample of rows, and **가장 큰 행**, the largest rows of the whole table) and a box for the result: `psql` output, CSV, tab-separated or a markdown table, up to 1 MB and 5,000 lines. The app never connects to your database and has no field for an address or password. What you paste is read in the page only: it is not sent, logged, given to the AI chat or put in exported files. **이 컴퓨터에 저장** keeps the numbers and field names in the app's own folder until you press 지우기 or remove the project. The sample query can miss a few very large rows; the dialog says how many rows it looked at.
+  - **관계도**: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
+  - Limits: a table reached only through a project's own wrapper protocol may not be found, a name put together at run time is 확인 못함, and the size queries are for PostgreSQL only.
 - **환경 변수**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), [whether it has to be set and its default](#value-tags), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
 
 Confidence: **확인됨** = the code's use and a definition match by exact name; **추정** = only one side, a name with unresolved `var.` parts, a module-level client, an overlay, or names that differ only in case or `-`/`_`; **미확인** = defined but unused, a remote module, `envFrom` secrets, an env name built at run time.
@@ -1243,6 +1248,9 @@ src/langgraph_swagger/
   watch.py         follow a branch and rebuild
   render.py        HTML output
   infra.py         Infra view: repo file scanner, node links
+  dbmap.py         Infra › 데이터: tables, who reads and writes them, State fields that may grow
+  dbsizes.py       pasted sizes the user chose to keep on this computer
+  data_view.js     the 데이터 tab, the size dialog, the reader of pasted results (+ data_view.css, data_size.sql, data_big.sql)
   envnames.py      which code a run reaches, and variable names taken from lists, tables and arguments
   infra_view.js    Infra view in the page (+ infra_view.css, infra_icons.json)
   redact.py        secret files refused, secret-looking values masked

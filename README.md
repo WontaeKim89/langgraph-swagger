@@ -204,6 +204,10 @@ What the agent runs on, read from the repo's own files: Terraform, Dockerfile, d
 
 ![Infra of examples/travel_infra: agent nodes, data stores, LLM and external services, ops](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-infra.webp)
 
+The **데이터** tab lists the tables the agent uses, which nodes and API routes read and write each one, and the State fields that may grow in the checkpoint tables, with the code line for each. For real sizes, copy a read-only PostgreSQL query, run it yourself and paste the result: it stays on your computer.
+
+![Infra, 데이터: the checkpoint table, its State fields with the ones to look at first on top, and the nodes that write them](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
+
 ### Trace replay
 
 Load one recorded run from Langfuse (a `trace.json`, or a trace URL with your keys) and step through it on the map like a debugger: the state that came in, what changed, which branch was taken and why, and the LLM, tool and HTTP calls of each step. The replay re-executes nothing. If the trace carries a commit SHA, the map of that commit opens; otherwise the app finds the closest matching commit and says it is an estimate. Sample traces are in `examples/traces/`.

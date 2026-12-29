@@ -1750,6 +1750,12 @@ def growth(model: dict, r: Reader) -> dict:
                 row["why"].append({"k": "messages", "at": row["site"]})
             elif api:
                 row["why"].append({"k": "api", "at": api})
+        best: dict[tuple, dict] = {}
+        for w in row["why"]:  # the same reason from a graph that is drawn twice is one reason
+            k = (w["k"], str(w["at"]))
+            if k not in best or (w.get("n") or 0) > (best[k].get("n") or 0):
+                best[k] = w
+        row["why"] = sorted(best.values(), key=lambda w: w["k"] != "double")
         row["lv"] = 2 if any(w["k"] == "double" for w in row["why"]) else 1 if row["why"] else 0
         for k in ("w", "again", "r"):
             row[k] = [{"who": a, "at": b} for a, b in sorted(row[k].items())]

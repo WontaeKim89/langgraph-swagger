@@ -180,7 +180,11 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 
 ![examples/travel_infra 의 Infra](assets/readme-infra.webp)
 
-`⌘6`. 레포 안의 Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·SQLAlchemy 모델을 읽어 에이전트가 무엇 위에서 도는지 구성도·DB 스키마·환경 변수로 보여준다. 노드가 쓰는 DB·캐시·검색·LLM 은 분석한 호출 경로에서 찾아 선으로 잇고 확인됨·추정·미확인을 붙인다(정적 분석 모드에서는 연결 없이 정의만). 값은 읽지 않고 이름과 정의 위치만 담는다. 예제는 `examples/travel_infra`.
+`⌘6`. 레포 안의 Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·SQLAlchemy 모델을 읽어 에이전트가 무엇 위에서 도는지 구성도·데이터·환경 변수로 보여준다. 노드가 쓰는 DB·캐시·검색·LLM 은 분석한 호출 경로에서 찾아 선으로 잇고 확인됨·추정·미확인을 붙인다(정적 분석 모드에서는 연결 없이 정의만). 값은 읽지 않고 이름과 정의 위치만 담는다. 예제는 `examples/travel_infra`.
+
+![Infra 의 데이터 탭](assets/readme-data.webp)
+
+데이터 탭은 테이블마다 읽고 쓰는 노드와 API, 체크포인트에 저장되는 State 필드 중 커질 수 있는 필드를 코드 위치와 함께 보여준다. 실제 크기는 PostgreSQL 용 읽기 전용 쿼리를 복사해 직접 실행하고, 결과를 붙여넣어서 본다. 붙여넣은 내용은 이 컴퓨터 밖으로 나가지 않는다.
 
 ## Ask
 
