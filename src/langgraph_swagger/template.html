@@ -1327,6 +1327,7 @@ td .mono { word-break: break-all; }
 @media (prefers-reduced-motion: reduce) { .rp-tl .seg, .rp-d details > summary svg.i { transition: none; } }
 /*__INFRA_CSS__*/
 /*__REFACTOR_CSS__*/
+/*__SSE_CSS__*/
 </style>
 </head>
 <body>
@@ -1887,7 +1888,7 @@ document.addEventListener("keydown", e => {
 /* ---------- navigation ---------- */
 // screens visited, so Esc / ⌘[ / the mouse back button return to the previous one
 const NAV = [];
-const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, api: S.api, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema });
+const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, api: S.api, sse: S.sse || null, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema });
 // old view names (links, the chat's open_view) -> the sidebar's views
 function upgrade(p) {
   const L = LEGACY[p.tab];
@@ -1897,7 +1898,7 @@ function upgrade(p) {
   delete q.mseg;
   return q;
 }
-const hashNow = () => S.tab === "map" ? mapHash() : history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.tab === "parts" ? { c: S.cseg || "llm" } : {}) }));
+const hashNow = () => S.tab === "map" ? mapHash() : history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.tab === "parts" ? { c: S.cseg || "llm" } : {}), ...(S.tab === "entry" && S.sse ? { sse: S.sse, sit: SSE.sit() || "" } : {}) }));
 // a graph drawn inside another one is not a page of its own: it opens in the right panel of its root
 function toRoot(p) {
   const g = p.graph && G[p.graph];
@@ -1919,9 +1920,10 @@ function go(p) {
   const before = snap();
   dropFind();
   Object.assign(S, p);
+  if (p.tab && !p.sse) S.sse = null;
   if (p.graph && !p.node) S.node = null;
   if (p.node) { S.sub = p.sub ?? null; S.subNode = p.subNode ?? null; }
-  if (before.tab !== S.tab || before.graph !== S.graph || before.cseg !== S.cseg) { NAV.push(before); if (NAV.length > 50) NAV.shift(); }
+  if (before.tab !== S.tab || before.graph !== S.graph || before.cseg !== S.cseg || before.sse !== (S.sse || null)) { NAV.push(before); if (NAV.length > 50) NAV.shift(); }
   if (p.tab && p.tab !== "parts") S.mopen = null;
   closePick();
   hashNow();
@@ -1941,7 +1943,7 @@ function render() {
   document.querySelectorAll(".view").forEach(v => { const on = v.id === "v-" + S.tab; v.classList.toggle("on", on); if (!on) v.innerHTML = ""; });
   renderNavList(); renderTopTitle();
   hideTip();
-  if (shownView !== (shownView = S.tab + "|" + S.graph)) closeFloats("view");
+  if (shownView !== (shownView = S.tab + "|" + S.graph + "|" + (S.sse || ""))) closeFloats("view");
   (({ map: renderMap, state: renderState, parts: renderParts, entry: renderEntry, refactor: renderInspection, infra: renderInfra })[S.tab] || window.lgsHooks.views[S.tab])();
 }
 
@@ -4120,7 +4122,7 @@ function renderApi(head, body) {
   const src = q.source === "code" ? `<p class="qhelp">${M.meta.static ? "프로젝트를 import 하지 못해 코드만 읽었습니다. 라이브러리가 정하는 값은 빠져 있을 수 있습니다." : ep.routes[0].startsWith("WEBSOCKET") ? "WebSocket 은 FastAPI 문서에 나오지 않아 코드에서 읽었습니다." : "FastAPI 문서 정보 없이 코드에서 읽었습니다."}</p>` : "";
   body.innerHTML = `<div class="fp" tabindex="-1">
     ${all.length > 1 && all.includes(ep) ? `<label class="qpick">이 그래프를 부르는 API ${all.length}개<select class="sel" id="apiPick">${all.map(e => `<option value="${esc(apiKey(e))}"${e === ep ? " selected" : ""}>${esc(e.routes[0])}</option>`).join("")}</select></label>` : ""}
-    <div class="frow fdef${jumps([ep.file, ep.line])}"><div class="qadr">${ep.routes.map(r => `<b>${esc(r)}</b>`).join("")}${q.stream ? `<span class="ftag">스트리밍 응답</span>` : ""}</div><div class="fdl"><span>${ep.doc ? esc(ep.doc) : `<span class="muted">설명(docstring) 없음</span>`}</span>${srcBtn([ep.file, ep.line], true)}</div></div>
+    <div class="frow fdef${jumps([ep.file, ep.line])}"><div class="qadr">${ep.routes.map(r => `<b>${esc(r)}</b>`).join("")}${ep.response && SSE.has() ? SSE.cell(ep) : q.stream ? `<span class="ftag">스트리밍 응답</span>` : ""}</div><div class="fdl"><span>${ep.doc ? esc(ep.doc) : `<span class="muted">설명(docstring) 없음</span>`}</span>${srcBtn([ep.file, ep.line], true)}</div></div>
     ${q.path_known ? "" : `<p class="qhelp">주소의 일부는 코드에서 정해지지 않았거나, 이 라우터를 붙인 앱을 찾지 못했습니다. 실제 주소는 앞부분이 다를 수 있습니다.</p>`}${src}
     ${ep.graphs?.length ? "" : `<p class="qhelp">${ep.invokes_graph ? "그래프를 실행하지만, 지도의 어느 그래프인지는 찾지 못했습니다." : "이 API 는 그래프를 부르지 않습니다."}</p>`}
     <section class="fsec"><h3>${icon("lock")}토큰</h3>${q.auth.length ? `<table class="qt" data-terms><tbody>${one(q.auth.map(token).join(""))}</tbody></table>` : `<p class="qhelp">FastAPI 인증 선언이 없습니다.${q.headers.some(h => h.via === "read" && h.where !== "middleware") ? " 직접 만든 인증이 있다면 아래에 그 코드가 읽는 헤더만 나옵니다." : ""}</p>`}</section>
@@ -4142,6 +4144,7 @@ document.addEventListener("click", (e) => {
 
 /* ---------- entry points ---------- */
 function renderEntry() {
+  if (S.sse && SSE.BY.has(S.sse)) { SSE.view(); return; }
   const eps = M.entrypoints, req = API_BY.size > 0, none = `<span class="muted">—</span>`;
   const list = (xs) => xs.length ? `<div class="qlist">${xs.map(x => `<span>${x}</span>`).join("")}</div>` : none;
   const byNeed = (xs) => [["req", x => x.required && !x.unused], ["opt", x => !x.required && !x.unused && (x.required != null || dflt(x))], ["qm", x => x.required == null && !dflt(x) && !x.unused], ["un", x => x.unused]]  // one tag per line, not one per name
@@ -4152,9 +4155,10 @@ function renderEntry() {
   $("#v-entry").innerHTML = `
     <div class="head"><div><h1>Entry points</h1><p>${req ? "그래프를 부르는 API 와 요청에 필요한 정보입니다." + (API_OFF ? "" : " 줄을 누르면 지도와 요청 정보가 열립니다.") : "HTTP routes found in imported modules and how they feed the graph."}</p></div></div>
     ${eps.length ? "" : `<p class="callout warn">${icon("warn")}No routes were imported. Pass <span class="mono">--import your_app.api</span> so routers are loaded. Files with routes that were not imported are listed under Coverage.</p>`}
+    ${SSE.server()}
     <div class="panel" style="flex:1"><div class="panel-h">${icon("entry")}<h2>Routes</h2><span class="chip">${eps.length}</span></div>
-      <div class="scroll"><table${req ? ` class="qreq" data-terms` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
-      ${one(eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r)}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}
+      <div class="scroll"><table${req ? ` class="qreq" data-terms` : ""}><thead><tr><th>Route</th>${req ? "<th>토큰</th><th>헤더</th><th>요청 값</th>" : ""}${SSE.has() ? "<th>응답</th>" : ""}<th>Handler</th><th>Graph call</th><th>State fields set</th></tr></thead><tbody>
+      ${one(eps.map(ep => `<tr${ep.request && !API_OFF ? ` class="qrow" data-api="${esc(apiKey(ep))}"` : ""}><td>${ep.routes.map(r => ep.request && !API_OFF ? `<div><button class="linkbtn mono" data-api="${esc(apiKey(ep))}">${esc(r).replace(/\//g, "/<wbr>")}</button></div>` : `<div class="mono" style="font-weight:600">${esc(r)}</div>`).join("")}${ep.invokes_graph ? `<span class="chip ok">${icon("check")}runs graph</span>` : ""}</td>${cols(ep)}${SSE.has() ? `<td>${SSE.cell(ep)}</td>` : ""}
         <td><span class="mono">${esc(ep.function)}</span><div>${loc(ep.file, ep.line)}</div><div class="muted">${esc(ep.doc)}</div></td>
         <td>${ep.graph_calls.map(c => `<div class="mono">${esc(c.call)}(${esc(Object.entries(c.kwargs).map(([k, v]) => k + "=" + v).join(", "))})</div>`).join("") || none}</td>
         <td>${ep.state_inputs.length ? `<div class="chips">${ep.state_inputs.map(f => `<span class="chip field">${esc(f)}</span>`).join("")}</div>` : none}</td></tr>`).join(""))}
@@ -5133,6 +5137,7 @@ if (RP) {
 
 /*__INFRA_JS__*/
 /*__REFACTOR_JS__*/
+/*__SSE_JS__*/
 
 /* ---------- notices for the app's bell (notify.js): what used to be banners on the map and the views ---------- */
 function mapNotices() {
@@ -5176,6 +5181,7 @@ window.lgsNotifyAct = (a) => {
   if (k === "map") go({ tab: "map", graph: x, node: null });
   else if (k === "node") go({ tab: "map", graph: x.slice(0, cut), node: x.slice(cut + 1) });
   else if (k === "go") { if (x === "refactor" && typeof INS !== "undefined" && IND) INS.cat = "all"; go({ tab: x }); }
+  else if (k === "sse") SSE.open(x.slice(x.indexOf(":") + 1), x.slice(0, x.indexOf(":")));
   else if (k === "insdb") { go({ tab: "refactor" }); setTimeout(() => $("[data-insdb]")?.click(), 50); }
 };
 window.lgsNotifyRefresh = mapNotices;  // the inspection DB header arrives later (inspection_view.js)
@@ -5200,6 +5206,7 @@ if (hp.get("sub") && G[hp.get("sub")]) { S.sub = hp.get("sub"); S.subNode = hp.g
 if (G[S.graph] && graphParent(G[S.graph])) Object.assign(S, toRoot({ graph: S.graph, node: S.node }));
 if (!RP && S.tab === "map" && !S.node && !S.subNode && finder().by.has(hp.get("find"))) S.find = hp.get("find");
 if (!RP && S.tab === "map" && !S.node && !S.sub && !S.find && API_BY.has(hp.get("api"))) S.api = hp.get("api");
+if (S.tab === "entry" && SSE.BY.has(hp.get("sse"))) { S.sse = hp.get("sse"); SSE.V.api = S.sse; SSE.set(hp.get("sit")); }
 if (hp.get("panels") === "focus") { UI.navCollapsed = true; UI.detailCollapsed = true; }
 applyPanels();
 render();

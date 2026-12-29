@@ -160,6 +160,12 @@ The Entry points table lists every route side by side.
 
 ![Entry points: each route with its token, headers, request values and the state fields it sets](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-entry-points.webp)
 
+A route that streams has an **SSE 상황 N** (situations) button. It shows the events the client receives in each way the request can end: the normal end, waiting for the user, an early stop, each error. All of it is read from the code, nothing is run. Text the code fixes is shown as it goes out, a value that is only known at run time is a marked example, and what the code does not show is said to be unknown. Compare the situations in one table, or copy one as text for a frontend developer. File names and conditions stay out of the copied text unless you tick them.
+
+![SSE response: the situations, the events of the normal end and the fields of the picked event](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-sse.webp)
+
+**AI로 예시 채우기** (fill in the examples) asks the Claude or ChatGPT account of the chat for more realistic values, only on a click. The AI cannot change events, fields or fixed values: the app checks the answer and refuses one that does. Its values are marked **AI 추정** (AI guess), in the copied text too.
+
 ### Versions
 
 Every merge on the branch, newest first, each with who wrote it (commit authors and co-authors, not only who pressed merge) and plain sentences such as `ask_clarify 노드 신규 생성` (node created) or `dispatch 노드에 HTTP 호출 POST /api/policies/refund 추가` (HTTP call added). The sentences come from comparing the two maps and the code with Python's `ast`; no AI writes them. One filter bar: merges only or every commit, period, author, and a search by PR, file or node name (a node name finds the merges that changed that node).

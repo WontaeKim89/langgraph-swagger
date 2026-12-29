@@ -57,7 +57,7 @@ from langgraph_swagger import (
     update,
 )
 from langgraph_swagger import explain as explainmod
-from langgraph_swagger import explain_page
+from langgraph_swagger import explain_page, sse_fill
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
 from langgraph_swagger import runs as runsmod
@@ -657,6 +657,8 @@ class App:
         self.remotes: dict[str, codehost.Remote | None] = {}  # code root -> its code host repo
         self.updater = update.Updater(self, version())
         self.explain = explainmod.Explain(self)  # Versions › 상세설명: made on a click only
+        self.fill = sse_fill.Fill(self)  # Entry points › SSE 응답 › AI 예시: the same
+        self.makers = (self.explain, self.fill)  # one job at a time between them
         self.explain_token = secrets.token_urlsafe(24)  # in the map page only; every /api/explain/* request needs it
         self.runs = runsmod.Runs(self)  # the agent run from the app: off until switched on for a project
         self._whatsnew_mark()
@@ -1221,7 +1223,8 @@ class App:
             for d in (self.info, self.cands, self.checks):
                 d.pop(path, None)
             self.save()
-            self.explain.forget(path)  # its 상세설명 documents, and one being made
+            for x in self.makers:  # its 상세설명 documents and AI 예시, and one being made
+                x.forget(path)
             self.chat.forget(path)  # its chat history and Claude Code sessions go with it
             # renamed away at once (same volume): a reopen right after must not find them
             own_clone = Path(path).parent == self.home / "repos"  # opened by URL
@@ -2324,6 +2327,11 @@ class _Handler(BaseHTTPRequestHandler):
                     self._send(200, explain_page.page(rec["doc"], q.get("theme", "")), "text/html; charset=utf-8", {"Content-Security-Policy": explain_page.CSP})
                 else:
                     self._send(404, "문서가 없습니다".encode(), "text/plain; charset=utf-8")
+        elif url.path == "/api/sse/state" and self._known(q.get("path", "")):
+            if self._explain_ok():
+                self._json(self.app.fill.state(q["path"]))
+            else:
+                self._json({"error": "이 앱의 지도 화면에서만 쓸 수 있습니다."}, 403)
         elif url.path == "/map" and q.get("trace") and self._known(q.get("path", "")):
             page = self.app.trace_page(q["path"], q["trace"])
             if page:
@@ -2473,11 +2481,12 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(*app.runs.route(route[9:], path, self.headers.get("X-LGS-Run") or "", body, True))
             else:
                 self._json({"error": "모르는 프로젝트입니다."}, 404)
-        elif route.startswith("/api/explain/"):  # sends a merge to the user's AI: the map page only (its token), known projects only
+        elif route.startswith(("/api/explain/", "/api/sse/")):  # sends code to the user's AI: the map page only (its token), known projects only
             if not self._explain_ok():
                 self._json({"error": "이 앱의 지도 화면에서만 쓸 수 있습니다."}, 403)
             elif self._known(path):
-                self._json(*explainmod.route(app, route[13:], path, body))
+                name = route.rsplit("/", 1)[-1]
+                self._json(*(sse_fill if route.startswith("/api/sse/") else explainmod).route(app, name, path, body))
             else:
                 self._json({"error": "모르는 프로젝트입니다."}, 404)
         elif route == "/api/pick":
@@ -2508,8 +2517,8 @@ class _Handler(BaseHTTPRequestHandler):
                                          bool(body.get("sso")), str(body.get("email") or "")))  # fmt: skip
             elif body.get("edit"):
                 self._json(c.edit_account(aid, str(body.get("label") or ""), str(body.get("color") or "")))
-            elif body.get("remove") and app.explain.uses(aid):
-                self._json({"error": "이 계정으로 상세설명을 만드는 중입니다. 끝난 뒤에 제거할 수 있습니다."})
+            elif body.get("remove") and any(x.uses(aid) for x in app.makers):
+                self._json({"error": "이 계정으로 AI 가 쓰는 중입니다. 끝난 뒤에 제거할 수 있습니다."})
             elif body.get("remove"):
                 self._json(c.remove_account(aid))
             elif body.get("confirm"):
@@ -3241,7 +3250,8 @@ def main(argv: list[str]) -> int:
     if app.job and app.job.running:
         app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
     app.runs.close()  # nor a run of the agent
-    app.explain.close()  # nor an AI call for a 상세설명
+    for x in app.makers:  # nor an AI call for a 상세설명 or AI 예시
+        x.close()
     for r in list(app.chat.repos.values()):  # chat engines (their sessions resume next time)
         if r.engine:
             r.engine.stop()

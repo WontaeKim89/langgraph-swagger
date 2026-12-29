@@ -1,6 +1,38 @@
 {
  "versions": [
   {
+   "version": "1.52.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "스트리밍 API 의 SSE 응답을 상황별로 보기",
+    "en": "What a streaming API sends over SSE, per situation"
+   },
+   "ko": {
+    "new": [
+     "Entry points 에서 스트리밍 API 의 SSE 상황 버튼을 누르면 클라이언트가 받는 이벤트를 정상 종료, 사용자 확인 요청, 중간 종료, 오류별로 보여줍니다. 코드만 읽어서 만들고 서버를 실행하지 않습니다.",
+     "코드에 적힌 값과 예시 값을 구분해서 표시하고, 코드로 알 수 없는 부분은 확인 못함이라고 적습니다. 상황 비교 표에서 이벤트와 값의 차이를 볼 수 있습니다.",
+     "이 상황 복사로 메신저나 문서에 붙여 넣을 수 있습니다. 브랜치와 커밋은 들어가고 파일 이름과 조건 코드는 빠집니다. 옵션에서 바꿀 수 있습니다. 보지 않을 상황은 이 컴퓨터에서만 숨길 수 있습니다.",
+     "AI로 예시 채우기를 누르면 연결된 Claude 나 ChatGPT 가 예시 값과 상황 설명을 씁니다. 이벤트, 필드, 코드에 적힌 값을 바꾼 답은 앱이 쓰지 않습니다. AI 가 쓴 값에는 AI 추정이 붙습니다."
+    ],
+    "improved": [
+     "API 요청 패널의 스트리밍 응답 표시를 누르면 그 API 의 SSE 응답으로 이동합니다."
+    ],
+    "fixed": []
+   },
+   "en": {
+    "new": [
+     "Entry points: the SSE 상황 (situations) button of a streaming route shows the events a client receives at the normal end, when it waits for the user, at an early stop and at each error. It is read from the code; the server is not run.",
+     "Values in the code and example values look different, and what the code does not show is said to be unknown. A comparison table shows which events and values differ.",
+     "이 상황 복사 (copy this situation) gives text for a messenger or a document. Branch and commit are in it, file names and conditions are not; the options change that. A situation can be hidden on this computer only.",
+     "AI로 예시 채우기 (fill in the examples): the connected Claude or ChatGPT writes example values and a sentence about the situation. The app refuses an answer that changes events, fields or values fixed in the code. What the AI wrote is marked AI 추정 (AI guess)."
+    ],
+    "improved": [
+     "The streaming tag in the API request panel leads to the SSE response of that API."
+    ],
+    "fixed": []
+   }
+  },
+  {
    "version": "1.51.1",
    "date": "2026-12-29",
    "title": {

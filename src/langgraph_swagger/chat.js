@@ -350,13 +350,15 @@
     };
     const w = C.want, can = C.pick && ready(C.pick) && (!w || wantReady());
     const why = !C.pick ? "답할 AI 를 선택하세요" : !ps[C.pick]?.logged_in ? `${PROV[C.pick].name} 로그인을 먼저 마치세요` : w && !wantReady() ? "보낼 내용을 선택하세요" : "";
-    if (w) return `<div class="cgate pgate"><span class="badge">${ic("spark")}</span><h3>상세설명을 만들 AI 를 연결하세요</h3>
-      <p>연결하면 <b>${esc(w.label)}</b> 문서를 바로 만들기 시작합니다.</p>
+    const say = w?.say || { h: "상세설명을 만들 AI 를 연결하세요", then: "문서를 바로 만들기 시작합니다.", go: "연결하고 만들기",
+      on: ["바뀐 코드까지 보내기", "원인과 동작 경로를 코드로 확인해서 씁니다. .env·키 파일과 비밀 값, 환경변수 값은 빼고 보냅니다."], off: ["PR 설명과 지도만 보내기", "코드는 나가지 않습니다. 확인 필요 항목이 많아집니다."] };
+    if (w) return `<div class="cgate pgate"><span class="badge">${ic("spark")}</span><h3>${say.h}</h3>
+      <p>연결하면 <b>${esc(w.label)}</b> ${say.then}</p>
       <div class="pcards" role="radiogroup" aria-label="AI 선택">${card("claude")}${card("codex")}</div>
       ${w.ask ? `<div class="srcq" role="radiogroup" aria-label="보낼 내용">
-        <label><input type="radio" name="wsrc" value="on" ${w.src === true ? "checked" : ""}><span><b>바뀐 코드까지 보내기</b><small>원인과 동작 경로를 코드로 확인해서 씁니다. .env·키 파일과 비밀 값, 환경변수 값은 빼고 보냅니다.</small></span></label>
-        <label><input type="radio" name="wsrc" value="off" ${w.src === false ? "checked" : ""}><span><b>PR 설명과 지도만 보내기</b><small>코드는 나가지 않습니다. 확인 필요 항목이 많아집니다.</small></span></label></div>` : ""}
-      <button class="btn primary lg" data-c="connect" ${can ? "" : "disabled"}>${ic("link")}${C.pick ? `${PROV[C.pick].name} 연결하고 만들기` : "연결하고 만들기"}</button>
+        <label><input type="radio" name="wsrc" value="on" ${w.src === true ? "checked" : ""}><span><b>${say.on[0]}</b><small>${say.on[1]}</small></span></label>
+        <label><input type="radio" name="wsrc" value="off" ${w.src === false ? "checked" : ""}><span><b>${say.off[0]}</b><small>${say.off[1]}</small></span></label></div>` : ""}
+      <button class="btn primary lg" data-c="connect" ${can ? "" : "disabled"}>${ic("link")}${C.pick ? `${PROV[C.pick].name} ${say.go}` : say.go}</button>
       ${why ? `<span class="fine">${why}</span>` : ""}
       <span class="fine">이 계정의 구독 사용량에서 차감됩니다. ${w.ask ? "보낼 내용은 채팅의 소스 읽기 설정과 같이 씁니다. " : ""}앱은 CLI 의 토큰을 읽거나 저장하지 않습니다.
         <a href="#" data-c="want-cancel">취소</a> · <a href="#" data-c="recheck">다시 확인</a></span></div>`;
@@ -907,7 +909,7 @@
       if (C.st?.provider !== p) await connect(p);
       return true;
     },
-    // Versions › 상세설명 without a usable AI: this screen, held for that document. null: it was closed there
+    // Versions › 상세설명 (or, with its own words in `say`, SSE 응답 › AI 예시) without a usable AI: this screen, held for it. null: it was closed there
     connectFor(w) {
       if (!w) { if (C.want) { dropWant(false); toggle(false); } return; }
       C.want = { ...w, src: C.st?.public ? true : null }; C.adding = null; C.confirmQ = null; C.pick = null;
