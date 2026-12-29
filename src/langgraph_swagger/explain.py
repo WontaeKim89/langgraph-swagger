@@ -342,14 +342,14 @@ def gather(app, path: str, a: str, b: str, source: bool) -> tuple[dict, dict]:
     return facts, about
 
 
-def prompt(facts: dict, before: dict | None = None, problems: list[str] | None = None) -> str:
+def prompt(facts: dict, before: dict | None = None, problems: list[str] | None = None, what: str = "for this change") -> str:
     """The one user message. ``@`` never appears in it: Claude Code opens a file named ``@path`` in a
     message by itself, tools or not, and the PR text is anyone's. In JSON it can be written as an escape."""
     msg: dict = {"facts": facts}
     if before is not None:
         msg |= {"your_previous_form": before, "problems_found": problems}
     body = json.dumps(msg, ensure_ascii=False).replace("@", "\\u0040").replace("</", "<\\/")
-    ask = "Fill the form for this change." if before is None else "Return the whole form again with the problems in `problems_found` corrected. Change nothing else."
+    ask = f"Fill the form {what}." if before is None else "Return the whole form again with the problems in `problems_found` corrected. Change nothing else."
     return f"{body}\n\n{ask}"
 
 
@@ -528,19 +528,19 @@ class Failed(Exception):
         self.kind, self.text, self.hint = kind, text, hint  # kind: fail | limit | login | install; hint: what to do
 
 
-def command(provider: str, model: str | None, schema: str, system: str) -> list[str]:
+def command(provider: str, model: str | None, schema: str, system: str, form: dict = SCHEMA, rules: str = SYSTEM) -> list[str]:
     """One question, one answer in the form's JSON: no tools, no MCP, no settings, no session left behind."""
     if provider == "claude":
         cmd = [chat.claude_path(), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "",
                "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
-               "--permission-mode", "dontAsk", "--system-prompt-file", system, "--json-schema", json.dumps(SCHEMA, ensure_ascii=False, separators=(",", ":"))]  # fmt: skip
+               "--permission-mode", "dontAsk", "--system-prompt-file", system, "--json-schema", json.dumps(form, ensure_ascii=False, separators=(",", ":"))]  # fmt: skip
         return cmd + (["--model", model] if model else [])
     cmd = [chat.codex_path(), "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
            "-s", "read-only", "--output-schema", schema]  # fmt: skip
     for x in ("shell_tool", "unified_exec", "view_image", "image_generation"):
         cmd += ["--disable", x]
     # medium: with the CLI's default for the small models (no reasoning) a cause came out as its opposite
-    for k, v in {"web_search": "disabled", "model_reasoning_effort": "medium", "developer_instructions": SYSTEM}.items():
+    for k, v in {"web_search": "disabled", "model_reasoning_effort": "medium", "developer_instructions": rules}.items():
         cmd += ["-c", f"{k}={chat._toml(v)}"]
     return cmd + (["-m", model] if model else []) + ["-"]
 
@@ -589,13 +589,18 @@ def _error(provider: str, text: str, code: str = "") -> Failed:
 
 # --------------------------------------------------------------------------- jobs and files
 class Explain:
-    """One document at a time for the whole app; it goes on when the window is closed, not when the app is."""
+    """One document at a time for the whole app; it goes on when the window is closed, not when the app is.
+
+    What a job is (its folder, form, rules and ``_make``) can be set by a class of its own: ``sse_fill`` asks the
+    same AI in the same way for something else."""
+
+    NAME, WHAT, SCHEMA, RULES, STEPS = "explain", "설명자료", SCHEMA, SYSTEM, STEPS
+    lock = threading.RLock()  # one for every kind of job: only one runs at a time
 
     def __init__(self, app) -> None:
         self.app = app
         self.home: Path = app.home
-        self.dir = app.home / "explain"
-        self.lock = threading.RLock()
+        self.dir = app.home / self.NAME
         self.job: dict | None = None
         self.ended: dict[tuple[str, str], dict] = {}  # why the last try of a merge gave no document
 
@@ -696,7 +701,7 @@ class Explain:
 
     def start(self, path: str, a: str, b: str, source: bool | None = None, confirm: bool = False) -> dict:
         """Begin, or say what is missing first: ``need`` = deny | provider | install | login | source."""
-        c, e = self.app.chat, self.app.entry(path)
+        e = self.app.entry(path)
         from langgraph_swagger.app import code_root
 
         rule = self.policy(path)
@@ -706,6 +711,15 @@ class Explain:
         a, b = (changes.git(root, "rev-parse", "--verify", "-q", f"{x}^{{commit}}").strip() if re.fullmatch(r"[0-9a-f]{7,40}", x) else "" for x in (a, b))
         if not (SHA.fullmatch(a) and SHA.fullmatch(b)):
             return {"error": "커밋을 찾지 못했습니다."}
+        need, use = self._gate(path, root, rule, source, confirm)
+        if need:
+            return need
+        pr = pr_text(root, b)
+        return self._begin(path, f"{a}-{b}", use, f"#{pr['number']}" if pr["number"] else b[:7], a=a, b=b)
+
+    def _gate(self, path: str, root: str, rule: str, source: bool | None, confirm: bool) -> tuple[dict | None, dict]:
+        """(what is missing before anything may be sent, or None; the connection to use)"""
+        c = self.app.chat
         r, p = c.repo(path, root), c.provider
         asked = False if rule == "no_source" else r.settings.get("source") if source is None else source
         ask = {"source": asked, "fixed": rule == "no_source", "provider": p, "account": ""}
@@ -713,28 +727,31 @@ class Explain:
         if p and st["installed"] and not st["logged_in"]:
             st = c.auth(fresh=True)[p]  # the login may have come since
         if not p:
-            return {**ask, "error": "AI 연결이 필요합니다.", "need": "provider"}
+            return {**ask, "error": "AI 연결이 필요합니다.", "need": "provider"}, {}
         if not st["installed"]:
-            return {**ask, "error": f"{chat.NAMES[p]} CLI 가 설치돼 있지 않습니다.", "need": "install"}
+            return {**ask, "error": f"{chat.NAMES[p]} CLI 가 설치돼 있지 않습니다.", "need": "install"}, {}
         if not st["logged_in"]:
-            return {**ask, "error": f"{chat.NAMES[p]} 로그인이 필요합니다.", "need": "login"}
+            return {**ask, "error": f"{chat.NAMES[p]} 로그인이 필요합니다.", "need": "login"}, {}
         acct = next((x for x in c.accounts() if x["id"] == c.account), {}) if p == "claude" else {"confirmed": True}
         if asked is None or not (acct.get("confirmed") or confirm):
-            return {**ask, "account": st.get("account") or "", "error": "보낼 내용을 확인해 주세요.", "need": "source"}
+            return {**ask, "account": st.get("account") or "", "error": "보낼 내용을 확인해 주세요.", "need": "source"}, {}
         if source is not None and rule != "no_source":
             r.set(source=source)  # the same answer the chat keeps for this repo
         if p == "claude" and confirm and not acct.get("confirmed"):
             c.confirm_account(c.account)
-        key = f"{a}-{b}"
+        return None, {"r": r, "p": p, "source": bool(asked)}
+
+    def _begin(self, path: str, key: str, use: dict, label: str, **more) -> dict:
+        c, r, p = self.app.chat, use["r"], use["p"]
         with self.lock:
-            if self.job:
-                return {"error": f"{self.job['label']} 설명자료를 만드는 중입니다. 끝난 뒤에 만들 수 있습니다.", "need": "wait"}
-            pr = pr_text(root, b)
+            busy = next((x for x in self.app.makers if x.job), None)
+            if busy:
+                return {"error": f"{busy.job['label']} {busy.WHAT}를 만드는 중입니다. 끝난 뒤에 만들 수 있습니다.", "need": "wait"}
             model = c.model(r, p)
             name = next((m["name"] for m in c.models(p) if m["id"] == model), model or chat.NAMES[p])
-            j = {"path": path, "key": key, "a": a, "b": b, "provider": p, "model_id": model, "model": f"{chat.NAMES[p]} {name}" if p == "claude" else name,
-                 "cfg": c.cfg() if p == "claude" else None, "account": c.account if p == "claude" else None, "source": bool(asked),
-                 "label": f"#{pr['number']}" if pr["number"] else b[:7], "step": 0, "files": None, "fixing": False, "since": time.time(), "began": time.monotonic(), "cli": None, "proc": None, "stop": False}  # fmt: skip
+            j = {"path": path, "key": key, **more, "provider": p, "model_id": model, "model": f"{chat.NAMES[p]} {name}" if p == "claude" else name,
+                 "cfg": c.cfg() if p == "claude" else None, "account": c.account if p == "claude" else None, "source": use["source"],
+                 "label": label, "step": 0, "files": None, "fixing": False, "since": time.time(), "began": time.monotonic(), "cli": None, "proc": None, "stop": False}  # fmt: skip
             self.job = j
             self.ended.pop((path, key), None)
         threading.Thread(target=self._run, args=(j,), daemon=True).start()
@@ -764,13 +781,13 @@ class Explain:
         """How far it got and with what: for the screen and app.log."""
         step = "collect" if j["step"] == 0 else "save" if j["step"] == 3 else "fix" if j["fixing"] else "write"
         old = j["provider"] == "claude" and j["cli"] and j["cli"] < CLAUDE_LOOPS
-        return {"step": STEPS[step], "model": j["model"], "cli": f"{chat.NAMES[j['provider']]} CLI {'.'.join(map(str, j['cli'])) if j['cli'] else '(버전 모름)'}" if j["step"] else "",
+        return {"step": self.STEPS[step], "model": j["model"], "cli": f"{chat.NAMES[j['provider']]} CLI {'.'.join(map(str, j['cli'])) if j['cli'] else '(버전 모름)'}" if j["step"] else "",
                 "sec": round(time.monotonic() - j["began"]), "old": f"Claude CLI {'.'.join(map(str, j['cli']))} 는 오래된 버전입니다. 터미널에서 claude update 를 실행하거나 다시 설치한 다음 다시 만들어 주세요." if old else ""}  # fmt: skip
 
     def _log(self, end: dict) -> None:
         from langgraph_swagger.app import applog
 
-        applog("explain: " + " · ".join([end["kind"], end["step"], end["model"], end["cli"] or "-", f"{end['sec']}s", end["text"].replace("\n", " ")]))
+        applog(f"{self.NAME}: " + " · ".join([end["kind"], end["step"], end["model"], end["cli"] or "-", f"{end['sec']}s", end["text"].replace("\n", " ")]))
 
     def _make(self, j: dict) -> None:
         facts, about = gather(self.app, j["path"], j["a"], j["b"], j["source"])
@@ -804,12 +821,12 @@ class Explain:
                 self._save(j["path"], j["key"], rec)
 
     def _ask(self, j: dict, text: str) -> dict:
-        work = Path(tempfile.mkdtemp(prefix="lgs-explain-"))  # an empty folder: no CLAUDE.md, no AGENTS.md, no project
+        work = Path(tempfile.mkdtemp(prefix=f"lgs-{self.NAME}-"))  # an empty folder: no CLAUDE.md, no AGENTS.md, no project
         try:
             schema = work / "schema.json"
-            schema.write_text(json.dumps(SCHEMA, ensure_ascii=False), "utf-8")
+            schema.write_text(json.dumps(self.SCHEMA, ensure_ascii=False), "utf-8")
             system = work / "system.txt"  # a file: a Windows .cmd cuts an argument at its first line break
-            system.write_text(SYSTEM, "utf-8")
+            system.write_text(self.RULES, "utf-8")
             cwd = work / "empty"
             cwd.mkdir()
             kw: dict = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
@@ -818,7 +835,7 @@ class Explain:
                 if j["stop"]:
                     raise Failed("cancel", "")
                 try:
-                    j["proc"] = p = subprocess.Popen(command(j["provider"], j["model_id"], str(schema), str(system)), cwd=cwd, env=chat._env(j["cfg"]), stdin=subprocess.PIPE,
+                    j["proc"] = p = subprocess.Popen(command(j["provider"], j["model_id"], str(schema), str(system), self.SCHEMA, self.RULES), cwd=cwd, env=chat._env(j["cfg"]), stdin=subprocess.PIPE,
                                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kw)  # fmt: skip
                 except (OSError, TypeError) as ex:  # TypeError: the CLI went away since the check (no path)
                     raise Failed("install", f"{chat.NAMES[j['provider']]} CLI 를 시작하지 못했습니다.") from ex
@@ -926,9 +943,9 @@ class Explain:
         return got, errors
 
 
-def route(app, name: str, path: str, body: dict) -> tuple[dict, int]:
+def route(app, name: str, path: str, body: dict, x: Explain | None = None) -> tuple[dict, int]:
     """POST /api/explain/<name>. The caller has checked Host, Origin and that ``path`` is a known project."""
-    x: Explain = app.explain
+    x = x or app.explain
     key = str(body.get("key") or "")
     if name == "start":
         src = body.get("source")

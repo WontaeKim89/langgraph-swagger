@@ -38,7 +38,7 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain sse sse_fill; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
@@ -148,6 +148,10 @@ jobs:
           "$py" .github/e2e/env_input.py run "$W/envin" 8772 -- lgs app
           # Versions, 상세설명: every state and guard, with stand-ins for the two AI CLIs
           "$py" .github/e2e/explain_ai.py "$W/explain" 8773 -- lgs app
+          # Entry points, SSE 응답: the map against what the example API really sends
+          mkdir -p "$W/sse-real" && "$py" .github/e2e/sse_ai.py real "$W/sse-real"
+          # Entry points, SSE 응답: the example's situations, AI 예시 and every tampered answer
+          "$py" .github/e2e/sse_ai.py "$W/sse" 8774 -- lgs app
           export LGS_APP_DIR="$W/appdir"
           start=$(date +%s%N)
           lgs app --no-open --port 8765 > "$W/app.log" 2>&1 &
@@ -195,6 +199,7 @@ jobs:
           uv pip install --python "$W/envin/.venv" langgraph
           "$W/envin/.venv/bin/python" .github/e2e/env_input.py run "$W/envin" 8772 -- "$(uv tool dir --bin)/lgs" app
           "$W/envin/.venv/bin/python" .github/e2e/explain_ai.py "$W/explain" 8773 -- "$(uv tool dir --bin)/lgs" app
+          "$W/envin/.venv/bin/python" .github/e2e/sse_ai.py "$W/sse" 8774 -- "$(uv tool dir --bin)/lgs" app
 
   # A company TLS proxy whose CA (and forged leaf) has no Authority Key Identifier, put in the
   # OS trust store as IT does. On Python 3.13 v1.22.0's update check fails ("Missing Authority

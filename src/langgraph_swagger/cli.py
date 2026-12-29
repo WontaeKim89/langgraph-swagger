@@ -41,7 +41,8 @@ STATE_DIR = ".langgraph-swagger"
 # 11 = the exact name each place reads a variable by (read_by[].name).
 # 12 = who fills a tool argument is read through shared executors, and says so when it is not known.
 # 13 = which reads of a variable a run can reach, and names taken from lists, tables and arguments (read_by[].side/off/idle/named).
-SCHEMA = 13
+# 14 = what an API answers over SSE, per situation (entrypoints[].response).
+SCHEMA = 14
 
 
 # --------------------------------------------------------------------------- helpers
@@ -267,6 +268,12 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
             toolfill.attach(model, source or Project(root, tuple(args.exclude)))  # who fills each tool argument
         except Exception as exc:
             print(f"lgs: required / default values skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
+        try:  # what each API answers over SSE (AST only); last, it changes the parsed source. Never breaks the map
+            from langgraph_swagger import sse
+
+            sse.attach(model, source or Project(root, tuple(args.exclude)))
+        except Exception as exc:
+            print(f"lgs: SSE responses skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     if inputs is not None and not base:  # what the graph part read (import, analysis, audit)
         graph_inputs = {k: sorted(v) for k, v in inputs.items()}
     try:  # the Infra view: repo files + node links; never breaks the map
