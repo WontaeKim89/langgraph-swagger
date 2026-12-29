@@ -66,15 +66,17 @@
       <ul class="xd-steps">${steps.map(([a, b], i) => `<li class="${i < j.step ? "ok" : i === j.step ? "now" : "wait"}"><span class="m">${i < j.step ? I("okc") : i === j.step ? `<span class="spin sm"></span>` : ""}</span><span>${a}${b ? `<small>${b}</small>` : ""}</span><span class="t"></span></li>`).join("")}</ul>
       <div class="xd-end"><span>창을 닫아도 계속 만듭니다. 끝나면 알림으로 알려드립니다.</span>${B("cancel", "취소")}</div></div></div>`;
   }
+  // how far it got and with what; the same line is in app.log
+  const facts = (x) => x.step ? `<dl class="xd-facts">${[["멈춘 단계", x.step], ["AI", x.model], ["CLI", (x.cli || "").replace(" CLI", "")], ["걸린 시간", x.sec < 60 ? `${x.sec}초` : `${Math.floor(x.sec / 60)}분 ${x.sec % 60}초`]].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${E(v)}</dd></div>`).join("")}</dl>` : "";
   function endHtml(x) {
     if (x.kind === "limit") {
       const u = x.usage || {}, left = u.resetsAt ? Math.max(0, Math.round((u.resetsAt * 1000 - Date.now()) / 3600e3)) : null;
-      return msg("warn", "clock", "이 계정의 사용 한도를 다 썼습니다", `<p>${left != null ? `${u.rateLimitType === "seven_day" ? "주간" : "5시간"} 한도 · ${left < 1 ? "1시간 안에" : `${left}시간 뒤`} 초기화됩니다. ` : ""}설명자료는 저장하지 않았습니다.</p>${x.text ? `<pre>${E(x.text)}</pre>` : ""}`, B("other", "다른 AI 연결", "pri") + B("start", "다시 시도"));
+      return msg("warn", "clock", "이 계정의 사용 한도를 다 썼습니다", `<p>${left != null ? `${u.rateLimitType === "seven_day" ? "주간" : "5시간"} 한도 · ${left < 1 ? "1시간 안에" : `${left}시간 뒤`} 초기화됩니다. ` : ""}설명자료는 저장하지 않았습니다.</p>${x.text ? `<pre>${E(x.text)}</pre>` : ""}${facts(x)}`, B("other", "다른 AI 연결", "pri") + B("start", "다시 시도"));
     }
     if (x.kind === "login") return msg("warn", "linkc", E(x.text), `<p>다시 로그인하면 <b>${E(W.label)}</b> 설명자료를 바로 만들기 시작합니다.</p>`, B("other", "다시 로그인", "pri") + B("close", "닫기"));
     if (x.kind === "install") return msg("bad", "xc", E(x.text), `<p>CLI 를 설치하거나 다른 AI 를 연결한 다음 다시 만들어 주세요.</p>`, B("other", "AI 연결", "pri") + B("close", "닫기"));
     if (x.kind === "cancel") return msg("", "info", "만들기를 취소했습니다", `<p>취소하기 전까지 쓴 AI 사용량은 되돌릴 수 없습니다.</p>`, B("start", "다시 만들기", "pri") + B("close", "닫기"));
-    return msg("bad", "xc", "설명자료를 만들지 못했습니다", `<p>문서를 저장하지 않았습니다.</p><pre>${E(x.text)}</pre><p class="muted">다시 만들면 AI 사용량이 한 번 더 듭니다.</p>`, B("start", "다시 만들기", "pri") + B("close", "닫기"));
+    return msg("bad", "xc", "설명자료를 만들지 못했습니다", `<pre>${E(x.text)}</pre>${[x.hint, x.old].filter(Boolean).map((t) => `<p class="todo">${E(t)}</p>`).join("")}${facts(x)}<p class="muted">문서를 저장하지 않았습니다. 다시 만들면 AI 사용량이 한 번 더 듭니다.</p>`, B("start", "다시 만들기", "pri") + B("close", "닫기"));
   }
   const DENY = () => msg("", "lockc", "이 레포에서는 상세설명을 만들 수 없습니다", `<p>팀 옵션(<span class="mono">.github/langgraph-swagger.yml</span>)에서 AI 사용이 꺼져 있습니다. 코드와 PR 설명을 AI 로 보내지 않습니다.</p>`, B("close", "닫기"));
   function askHtml(n) {  // connected already: what goes out, once per repo (and once per Claude account)

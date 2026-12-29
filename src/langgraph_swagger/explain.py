@@ -14,8 +14,11 @@ Kept apart from every cache (it cost the user's plan): ``<app folder>/explain/<p
 
 from __future__ import annotations
 
+import collections
+import contextlib
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -32,7 +35,14 @@ MAX_DIFF = 120_000  # characters of diff sent; the rest goes as names and line c
 MAX_LINE = 400
 MAX_CALLERS = 5  # places per changed function
 MAX_FUNCS = 20
-CALL_TIMEOUT = 900.0
+JOB_TIMEOUT = 600.0  # the whole job, both calls
+SILENCE = 180.0  # nothing at all from a CLI that shows it is alive
+TURNS = 8  # requests one call may make: the CLI asks again when the form does not fit its schema, five times at most
+# From here on Claude Code passes on that the model is thinking (every 10 s or so) and that it waits to try again.
+# An older one, and Codex, print nothing meanwhile: their silence says nothing, so only JOB_TIMEOUT ends them.
+CLAUDE_ALIVE = (2, 1, 348)
+CLAUDE_LOOPS = (2, 1, 186)  # an older one may never end after an API error when a schema is given
+STEPS = {"collect": "변경 내용 모으기", "write": "AI 가 쓰기", "fix": "AI 가 고쳐 쓰기", "save": "저장"}
 SHA = re.compile(r"[0-9a-f]{40}")
 KEY = re.compile(r"[0-9a-f]{40}-[0-9a-f]{40}")
 DENIED = "팀 옵션(.github/langgraph-swagger.yml)에서 AI 사용이 꺼져 있습니다."
@@ -513,15 +523,15 @@ def compose(raw: dict, about: dict, project: str, unknown: list[str]) -> dict:
 
 # --------------------------------------------------------------------------- one call to the CLI
 class Failed(Exception):
-    def __init__(self, kind: str, text: str) -> None:
+    def __init__(self, kind: str, text: str, hint: str = "") -> None:
         super().__init__(text)
-        self.kind, self.text = kind, text  # kind: fail | limit | login | install
+        self.kind, self.text, self.hint = kind, text, hint  # kind: fail | limit | login | install; hint: what to do
 
 
 def command(provider: str, model: str | None, schema: str, system: str) -> list[str]:
     """One question, one answer in the form's JSON: no tools, no MCP, no settings, no session left behind."""
     if provider == "claude":
-        cmd = [chat.claude_path(), "-p", "--output-format", "stream-json", "--verbose", "--tools", "",
+        cmd = [chat.claude_path(), "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--tools", "",
                "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
                "--permission-mode", "dontAsk", "--system-prompt-file", system, "--json-schema", json.dumps(SCHEMA, ensure_ascii=False, separators=(",", ":"))]  # fmt: skip
         return cmd + (["--model", model] if model else [])
@@ -544,15 +554,37 @@ def _json_in(text: str) -> object:
         return None
 
 
-def _error(provider: str, text: str) -> Failed:
+HINTS = [
+    (r"ip.?address|ip_not_in_allowed|network policy|access restricted", "이 계정은 허용된 네트워크에서만 쓸 수 있습니다. 회사 네트워크나 VPN 에 연결한 다음 다시 만들어 주세요."),
+    (r"ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|connection (refused|error|reset)|unable to connect|error sending request|certificate", "AI 서버에 연결하지 못했습니다. 인터넷 연결, VPN, 프록시 설정을 확인한 다음 다시 만들어 주세요."),
+    (r"\b(500|502|503|504|529)\b|overloaded|internal server error", "AI 서버가 바쁘거나 장애가 있습니다. 잠시 뒤에 다시 만들어 주세요."),
+    (r"model.{0,60}(not found|not exist|not supported|no access|may not)|not_found_error", "이 계정이나 CLI 에서 이 모델을 쓸 수 없습니다. 채팅에서 다른 모델을 고른 다음 다시 만들어 주세요."),
+]
+
+
+def _clean(text: str) -> str:
+    """An error as it may be shown and logged: the sentence out of the API's JSON, without secrets and addresses."""
+    text = re.sub(r"\{.*?\"message\"\s*:\s*\"((?:[^\"\\]|\\.)*)\".*\}", r"\1", text, flags=re.S)
+    text = re.sub(r"[\w.+-]+@[\w-]+(\.[\w-]+)+", "(이메일)", redact.text(text))
+    return re.sub(r"(?i)\b(bearer|token|key)([ =:]+)[\w.~+/-]{12,}=*", rf"\1\2{redact.MASK}", text).strip()[:300]
+
+
+def _own(text: str, sent: str) -> str:
+    """``text`` unless it repeats what was sent: a CLI's crash message may quote the question, which has code in it."""
+    plain = sent.replace("\\n", "\n").replace("\\", "")
+    return "CLI 가 받은 내용을 오류에 그대로 적어서 표시하지 않습니다." if any(text[i : i + 24] in x for x in (sent, plain) for i in range(max(0, len(text) - 23))) else text
+
+
+def _error(provider: str, text: str, code: str = "") -> Failed:
     why = chat._why({"result": text})
-    if why.startswith("이 계정의 사용 한도"):
-        return Failed("limit", redact.text(text)[:200])
-    if re.search(r"not logged in|log ?in|/login|unauthori[sz]ed|\b401\b|credential", text, re.I):
+    if code == "rate_limit" or why.startswith("이 계정의 사용 한도"):
+        return Failed("limit", _clean(text)[:200])
+    hint = next((h for pat, h in HINTS if re.search(pat, text, re.I)), "")
+    if not hint and re.search(r"not logged in|log ?in|/login|unauthori[sz]ed|\b401\b|credential", text, re.I):
         return Failed("login", f"{chat.NAMES[provider]} 로그인이 풀렸습니다.")
     if re.search(r"unknown option|unexpected argument|unrecognized", text, re.I):
         return Failed("fail", f"{chat.NAMES[provider]} CLI 가 오래된 버전입니다. 업데이트한 다음 다시 만들어 주세요.")
-    return Failed("fail", redact.text(text)[:300])
+    return Failed("fail", _clean(text), hint)
 
 
 # --------------------------------------------------------------------------- jobs and files
@@ -702,7 +734,7 @@ class Explain:
             name = next((m["name"] for m in c.models(p) if m["id"] == model), model or chat.NAMES[p])
             j = {"path": path, "key": key, "a": a, "b": b, "provider": p, "model_id": model, "model": f"{chat.NAMES[p]} {name}" if p == "claude" else name,
                  "cfg": c.cfg() if p == "claude" else None, "account": c.account if p == "claude" else None, "source": bool(asked),
-                 "label": f"#{pr['number']}" if pr["number"] else b[:7], "step": 0, "files": None, "fixing": False, "since": time.time(), "proc": None, "stop": False}  # fmt: skip
+                 "label": f"#{pr['number']}" if pr["number"] else b[:7], "step": 0, "files": None, "fixing": False, "since": time.time(), "began": time.monotonic(), "cli": None, "proc": None, "stop": False}  # fmt: skip
             self.job = j
             self.ended.pop((path, key), None)
         threading.Thread(target=self._run, args=(j,), daemon=True).start()
@@ -714,15 +746,31 @@ class Explain:
         try:
             self._make(j)
         except Failed as ex:
-            end = {"kind": ex.kind, "text": ex.text, "usage": j.get("usage")}
+            end = {"kind": ex.kind, "text": ex.text, "hint": ex.hint, "usage": j.get("usage")}
         except Exception as ex:  # an odd repo must not leave the screen waiting for ever
-            end = {"kind": "fail", "text": f"{type(ex).__name__}: {redact.text(str(ex))[:200]}"}
+            end = {"kind": "fail", "text": f"{type(ex).__name__}: {_clean(str(ex))[:200]}"}
+        if end:
+            end |= self._where(j)
         with self.lock:
             if self.job is not j:  # cancelled: that already said so
                 return
             self.job = None
             if end:
                 self.ended[(j["path"], j["key"])] = end
+        if end:
+            self._log(end)
+
+    def _where(self, j: dict) -> dict:
+        """How far it got and with what: for the screen and app.log."""
+        step = "collect" if j["step"] == 0 else "save" if j["step"] == 3 else "fix" if j["fixing"] else "write"
+        old = j["provider"] == "claude" and j["cli"] and j["cli"] < CLAUDE_LOOPS
+        return {"step": STEPS[step], "model": j["model"], "cli": f"{chat.NAMES[j['provider']]} CLI {'.'.join(map(str, j['cli'])) if j['cli'] else '(버전 모름)'}" if j["step"] else "",
+                "sec": round(time.monotonic() - j["began"]), "old": f"Claude CLI {'.'.join(map(str, j['cli']))} 는 오래된 버전입니다. 터미널에서 claude update 를 실행하거나 다시 설치한 다음 다시 만들어 주세요." if old else ""}  # fmt: skip
+
+    def _log(self, end: dict) -> None:
+        from langgraph_swagger.app import applog
+
+        applog("explain: " + " · ".join([end["kind"], end["step"], end["model"], end["cli"] or "-", f"{end['sec']}s", end["text"].replace("\n", " ")]))
 
     def _make(self, j: dict) -> None:
         facts, about = gather(self.app, j["path"], j["a"], j["b"], j["source"])
@@ -735,11 +783,17 @@ class Explain:
         err, warn, unknown = check(raw, about, seen)
         if err or warn:  # once: the same facts, what it wrote, and what is wrong with it
             j["fixing"] = True
-            calls.append(self._ask(j, prompt(facts, raw if isinstance(raw, dict) else {}, (err + warn)[:20])))
-            raw2 = calls[1]["form"]
-            e2, w2, u2 = check(raw2, about, seen)
-            if not e2 or err:  # a second version that broke something does not replace a first that can be shown
-                raw, err, warn, unknown = raw2, e2, w2, u2
+            try:
+                calls.append(self._ask(j, prompt(facts, raw if isinstance(raw, dict) else {}, (err + warn)[:20])))
+            except Failed as ex:
+                if err or j["stop"]:
+                    raise
+                self._log({"kind": ex.kind, "text": ex.text, **self._where(j)})  # the first one can be shown: it is kept
+            else:
+                raw2 = calls[1]["form"]
+                e2, w2, u2 = check(raw2, about, seen)
+                if not e2 or err:  # a second version that broke something does not replace a first that can be shown
+                    raw, err, warn, unknown = raw2, e2, w2, u2
         if err:
             raise Failed("fail", "AI 가 쓴 내용이 정해진 구조와 맞지 않습니다. " + err[0])
         j["step"] = 3
@@ -759,6 +813,7 @@ class Explain:
             cwd = work / "empty"
             cwd.mkdir()
             kw: dict = {"creationflags": 0x08000000} if os.name == "nt" else {"start_new_session": True}
+            j["cli"] = chat.cli_version(chat.claude_path() if j["provider"] == "claude" else chat.codex_path())
             with self.lock:
                 if j["stop"]:
                     raise Failed("cancel", "")
@@ -767,21 +822,70 @@ class Explain:
                                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", **kw)  # fmt: skip
                 except (OSError, TypeError) as ex:  # TypeError: the CLI went away since the check (no path)
                     raise Failed("install", f"{chat.NAMES[j['provider']]} CLI 를 시작하지 못했습니다.") from ex
-            try:
-                out, tail = p.communicate(text, timeout=CALL_TIMEOUT)
-            except subprocess.TimeoutExpired as ex:
-                runner.kill_tree(p.pid)
-                raise Failed("fail", f"{int(CALL_TIMEOUT // 60)}분 안에 끝나지 않아 중단했습니다.") from ex
+            got = self._read(j, p, text)
             if j["stop"]:
                 raise Failed("cancel", "")
-            return self._answer(j, out, tail, p.returncode)
+            return got
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def _answer(self, j: dict, out: str, tail: str, code: int) -> dict:
+    def _read(self, j: dict, p: subprocess.Popen, text: str) -> dict:
+        """The CLI's answer, read as it comes: a real error, a loop or a CLI that hangs ends here, not at the time limit."""
+        lines: queue.SimpleQueue = queue.SimpleQueue()
+        tail: collections.deque = collections.deque(maxlen=20)
+
+        def write() -> None:
+            with contextlib.suppress(OSError, ValueError):  # it ended without reading all of it
+                p.stdin.write(text)
+                p.stdin.close()
+
+        def read() -> None:
+            for line in p.stdout:
+                lines.put(line)
+            lines.put(None)
+
+        ts = [threading.Thread(target=f, daemon=True) for f in (write, read, lambda: tail.extend(p.stderr))]
+        for t in ts:
+            t.start()
+        try:
+            got, errors = self._events(j, p, text, lines)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(5)  # it ends by itself after its last line
+        finally:
+            if p.poll() is None or ts[1].is_alive():  # or something it started still holds its output
+                runner.kill_tree(p.pid)
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    p.wait(10)
+        if "form" not in got and not j["stop"]:
+            ts[2].join(2)
+            said = " / ".join(dict.fromkeys(errors)) or "".join(tail).strip()[-300:]
+            raise _error(j["provider"], _own(said, text) or f"CLI 가 답 없이 끝났습니다 ({p.poll()}).")
+        return got
+
+    def _events(self, j: dict, p: subprocess.Popen, text: str, lines: queue.SimpleQueue) -> tuple[dict, list[str]]:
+        until = j["began"] + JOB_TIMEOUT
+        alive = j["provider"] == "claude" and (j["cli"] or (0,)) >= CLAUDE_ALIVE
+        quiet = time.monotonic() + SILENCE
         got: dict = {}
-        errors = []
-        for line in out.splitlines():
+        errors: list[str] = []
+        turns = gone = 0
+        again = ""  # what the CLI last tried again for
+        while True:
+            end = min(until, quiet) if alive else until
+            if time.monotonic() >= until:  # also while it keeps writing
+                raise Failed("fail", f"{int(JOB_TIMEOUT // 60)}분 안에 끝나지 않아 중단했습니다.{again}", "채팅에서 더 빠른 모델을 고른 다음 다시 만들어 주세요.")
+            try:
+                line = lines.get(timeout=min(1.0, max(0.0, end - time.monotonic())))
+            except queue.Empty:
+                gone += p.poll() is not None
+                if gone > 1:  # the CLI ended, something it started keeps its output open
+                    break
+                if time.monotonic() < end or end == until:
+                    continue
+                raise Failed("fail", f"CLI 가 {int(SILENCE // 60)}분 동안 아무 응답이 없어 중단했습니다.{again}", "인터넷 연결을 확인한 다음 다시 만들어 주세요.") from None
+            if line is None:
+                break
+            quiet = time.monotonic() + SILENCE
             try:
                 ev = json.loads(line)
             except ValueError:
@@ -789,7 +893,17 @@ class Explain:
             if not isinstance(ev, dict):
                 continue
             t, item = ev.get("type"), ev.get("item") or {}
-            if t == "rate_limit_event":  # as the chat does: the account's use, shown in its menu
+            if t == "system" and ev.get("subtype") == "api_retry":  # the CLI waits and tries again by itself
+                quiet += (ev.get("retry_delay_ms") or 0) / 1000
+                again = f" 마지막 오류: {ev.get('error_status') or ''} {ev.get('error') or ''}".rstrip()
+            elif t == "assistant" and ev.get("error") and ev["error"] != "max_output_tokens":  # that one goes on in the next message
+                said = " ".join(c.get("text") or "" for c in (ev.get("message") or {}).get("content") or [] if isinstance(c, dict))
+                raise _error(j["provider"], _own(said or str(ev["error"]), text), str(ev["error"]))
+            elif t == "user":  # what the CLI sends back to the model: one more request
+                turns += 1
+                if turns > TURNS:
+                    raise Failed("fail", f"AI 가 정해진 형식으로 답하지 않아 CLI 가 같은 요청을 {turns}번 반복했습니다.", "채팅에서 다른 모델을 고른 다음 다시 만들어 주세요.")
+            elif t == "rate_limit_event":  # as the chat does: the account's use, shown in its menu
                 j["usage"] = {**(ev.get("rate_limit_info") or {}), "at": time.time()}
                 self.app.chat.save_accounts([{**x, "usage": j["usage"]} if x["id"] == j["account"] else x for x in self.app.chat.accounts()])
             elif t == "result":
@@ -798,17 +912,18 @@ class Explain:
                     errors.append(str(ev.get("result") or ev.get("subtype") or "error"))
                 else:
                     got["form"] = ev.get("structured_output") or _json_in(str(ev.get("result") or ""))
+                break  # its last word: a CLI that does not end after it is ended
             elif t == "item.completed" and item.get("type") == "agent_message":
                 got["form"] = _json_in(item.get("text") or "")
             elif t == "turn.completed":
                 got["usage"] = ev.get("usage")
+                break
             elif t == "turn.failed":
                 errors.append(str((ev.get("error") or {}).get("message") or "error"))
+                break
             elif t == "error" and not re.search(r"reconnect|retry", str(ev.get("message")), re.I):
                 errors.append(str(ev.get("message") or "error"))
-        if "form" not in got:
-            raise _error(j["provider"], " / ".join(errors) or tail.strip()[-300:] or f"CLI 가 답 없이 끝났습니다 ({code}).")
-        return got
+        return got, errors
 
 
 def route(app, name: str, path: str, body: dict) -> tuple[dict, int]:
@@ -829,6 +944,55 @@ def route(app, name: str, path: str, body: dict) -> tuple[dict, int]:
     if name == "clear":
         return x.clear(path, key), 200
     return {"error": "no such route"}, 404
+
+
+def _check_read() -> None:
+    """The reading of a CLI's output, with small programs in its place and short limits."""
+    import sys
+    import types
+    from unittest import mock
+
+    say = "import json,sys,time,subprocess\ndef say(**k): print(json.dumps(k), flush=True)\n"
+    ok = "say(type='result', subtype='success', structured_output={'a': 1})\n"
+    ping = "say(type='stream_event', event={'type': 'ping'})\n"
+    new, old = CLAUDE_ALIVE, (2, 1, 75)
+    kid = "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(40)'])\n"
+    CASES = [  # name, provider, version, program, what comes of it, seconds at most
+        ("thinks longer than the limit, with signs of life", "claude", new, f"for _ in range(8):\n    time.sleep(.5); {ping}{ok}", "", 9),
+        ("nothing at all", "claude", new, "time.sleep(40)", "아무 응답이 없어", 8),
+        ("an old CLI is silent while it works", "claude", old, f"time.sleep(4)\n{ok}", "", 9),
+        ("so is Codex", "codex", (0, 165, 0), "time.sleep(4)\nsay(type='item.completed', item={'type': 'agent_message', 'text': '{}'})\nsay(type='turn.completed')", "", 9),
+        ("waits to try again, then works", "claude", new, f"say(type='system', subtype='api_retry', retry_delay_ms=3000, error_status=529, error='overloaded')\ntime.sleep(4)\n{ok}", "", 9),
+        ("never stops writing", "claude", new, f"while True:\n    time.sleep(.01); {ping}", "안에 끝나지 않아", 14),
+        ("an old one that hangs", "claude", old, "time.sleep(40)", "안에 끝나지 않아", 14),
+        ("answers and does not end", "claude", new, f"{ok}time.sleep(40)", "", 9),
+        ("ends, what it started does not", "claude", new, f"{kid}sys.exit(3)", "답 없이", 12),
+        ("reads nothing and ends", "claude", new, "sys.stdin.close(); print('boom', file=sys.stderr); sys.exit(1)", "boom", 6),
+    ]  # fmt: skip
+    app = types.SimpleNamespace(home=Path("x"), chat=None)
+    bad: list = []
+
+    def one(name: str, provider: str, cli: tuple, program: str, want: str, secs: float) -> None:
+        x, t = Explain(app), time.monotonic()
+        j = {"provider": provider, "cli": cli, "began": t, "stop": False}
+        kw: dict = {} if os.name == "nt" else {"start_new_session": True}
+        p = subprocess.Popen([sys.executable, "-c", say + program], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", **kw)
+        try:
+            x._read(j, p, "q" * 300_000)  # more than a pipe holds
+            said = ""
+        except Failed as ex:
+            said = ex.text
+        took = time.monotonic() - t
+        if (want not in said if want else said) or took > secs or p.poll() is None:
+            bad.append((name, said, round(took, 1), p.poll()))
+
+    with mock.patch.multiple(__name__, SILENCE=2.5, JOB_TIMEOUT=8.0):
+        ts = [threading.Thread(target=one, args=c) for c in CASES]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+    assert not bad, bad
 
 
 def _sample() -> tuple[dict, dict]:
@@ -877,6 +1041,18 @@ if __name__ == "__main__":  # self-check (no CLI, no network). The jobs themselv
         assert "@" not in m and "\\u0040" in m
     assert json.JSONDecoder().raw_decode(prompt({"x": "@a </facts>"}))[0]["facts"]["x"] == "@a </facts>"
 
+    # a real error, as it is shown and logged
+    ip = 'Failed to authenticate. API Error: 403 {"type":"error","error":{"type":"permission_error","message":"Your IP address isn\'t in this organization\'s allowed range.","details":{"error_code":"ip_not_in_allowed_range"}},"request_id":"req_1"}'
+    got = _error("claude", ip, "authentication_failed")
+    assert (got.kind, got.text) == ("fail", "Failed to authenticate. API Error: 403 Your IP address isn't in this organization's allowed range.") and "VPN" in got.hint, (got.kind, got.text)
+    assert _error("claude", "API Error: 401 OAuth token has expired. Please run /login").kind == "login"
+    assert _error("claude", "You've hit your session limit · resets 3pm", "rate_limit").kind == "limit" and "잠시" in _error("claude", "API Error: 529 Overloaded").hint
+    got = _clean("Bearer abcdef0123456789abcdef for demo.user@example.com failed, sk-ant-api03-planted0123456789abcdef")
+    assert not re.search(r"abcdef|example|planted", got), got
+    said = "Traceback: could not parse " + json.dumps('    total = price * "qty"\n    return total')
+    assert "price" not in _own(said, prompt({"diff": '    total = price * "qty"\n    return total'})) and _own("API Error: 400 bad request", "x") == "API Error: 400 bad request"
+
+    _check_read()
     raw, about = _sample()
     seen = "reset route a/g.py def"
     assert check(raw, about, seen) == ([], [], []), check(raw, about, seen)
