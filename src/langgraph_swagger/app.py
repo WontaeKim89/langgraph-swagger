@@ -2422,7 +2422,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path in ("/chat.js", "/chat.css", "/update.js", "/update.css",
                           "/collab.js", "/collab.css", "/changes.js", "/changes.css",
                           "/diffview.js", "/diffview.css", "/loading.js",
-                          "/home.js", "/home.css", "/notify.js", "/notify.css",
+                          "/home.js", "/home.css", "/notify.js", "/notify.css", "/tips.js",
                           "/code_view.js", "/code_view.css",
                           "/explain.js", "/explain.css", "/explain_page.css"):  # fmt: skip
             body = resources.files("langgraph_swagger").joinpath(url.path[1:]).read_bytes()
