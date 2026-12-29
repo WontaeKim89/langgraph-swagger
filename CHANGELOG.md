@@ -4,6 +4,14 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.52.1 · 2026-12-29
+
+**The AI example confirmations can be read again**
+
+### Fixed
+
+- SSE response: the confirmations before the first AI example, before making one again and before deleting one were squashed to a thin strip, so the title, the text and the buttons could not be seen.
+
 ## v1.52.0 · 2026-12-29
 
 **What a streaming API sends over SSE, per situation**

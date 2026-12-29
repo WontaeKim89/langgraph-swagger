@@ -1,6 +1,7 @@
 """Entry points › SSE 응답 (sse.py, sse_fill.py) with stand-ins for the two AI CLIs. No network, no real AI.
 
     python sse_ai.py <empty dir> <port> -- <lgs app>    the example streaming API, every state of AI 예시, every tampered answer
+    python sse_ai.py screen <empty dir> <port> -- <lgs app>    every dialog of the screen can be read (sse_dialogs.mjs, needs Playwright)
     python sse_ai.py make <empty dir>                   only the repo and the stand-ins (for looking at the screens)
     python sse_ai.py real <empty dir>                   what the map says against what the example really sends (needs langgraph, fastapi, httpx)
 
@@ -175,7 +176,7 @@ def fits(ev: dict, name: str, body: dict) -> bool:
 
 
 # --------------------------------------------------------------------------- the states
-def main() -> int:
+def main(screen: bool = False) -> int:
     box, port, cmd = Path(sys.argv[1]).resolve(), int(sys.argv[2]), sys.argv[sys.argv.index("--") + 1 :]
     d = make(box)
     home, url = box / "home", f"http://127.0.0.1:{port}"
@@ -221,6 +222,11 @@ def main() -> int:
         open_project()
         page = raw("GET", f"/map?{here}")[1]
         token = re.search(r"LGS_EXPLAIN = '([\w-]{20,})'", page)[1]  # type: ignore[index]
+        if screen:
+            (box / "auth-claude").write_text("in")
+            chat("chat/auth")
+            chat("chat/connect", provider="claude")
+            return subprocess.call(["node", str(Path(__file__).with_name("sse_dialogs.mjs")), f"{url}/", str(d), str(box / "shots")])
         model = json.loads((d / ".langgraph-swagger/model.json").read_text("utf-8"))
         resp = next(e["response"] for e in model["entrypoints"] if e.get("response"))
         cases = {c["name"]: c for c in resp["cases"]}
@@ -358,5 +364,7 @@ if __name__ == "__main__":
         raise SystemExit(base.cli(sys.argv[2], sys.argv[3:]))
     if sys.argv[1] == "make":
         print(make(Path(sys.argv[2]).resolve()))
+    elif sys.argv[1] == "screen":
+        raise SystemExit(main(bool(sys.argv.pop(1))))
     else:
         raise SystemExit(real(Path(sys.argv[2]).resolve()) if sys.argv[1] == "real" else main())
