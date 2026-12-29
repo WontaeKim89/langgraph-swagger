@@ -47,8 +47,9 @@ for (const { id, name } of await f.evaluate(() => [...lgsSse.BY.values()][0].res
     const { n, rows, whole } = await read(), bad = same(rows);
     step(`${name}, ${width}px: ${n} events, drawn = selected = copied`, rows.length === n && !bad.length, bad);
     if (width !== 1360) continue;
-    const off = rows.filter((r) => r.sure && !(sent[name] || []).some((s) => like(r).test(s)));
-    step(`${name}: every event that always goes out is, byte for byte, one the API sent`, sent[name]?.length && rows.some((r) => r.sure) && !off.length, off);
+    // a map drawn without importing the project names some endings after the last node: those are held against everything it sent
+    const real = sent[name] || Object.values(sent).flat(), off = rows.filter((r) => r.sure && !real.some((s) => like(r).test(s)));
+    step(`${name}: every event that always goes out is, byte for byte, one the API sent`, real.length && rows.some((r) => r.sure) && !off.length, off);
     const lost = rows.filter((r) => r.sure && !whole.includes(`${r.want}\n`));
     step(`${name}: the copied situation has the same texts`, !lost.length, lost);
     await page.screenshot({ path: `${shots}/raw-${id}.png` });
