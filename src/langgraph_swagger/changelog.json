@@ -18,7 +18,9 @@
      "기존 DB 스키마 화면은 데이터 탭의 관계도에 그대로 있습니다.",
      "AI 대화와 MCP 의 Infra 조회에 테이블을 쓰는 노드와 커질 수 있는 필드가 함께 나옵니다. 붙여넣은 크기는 넣지 않습니다."
     ],
-    "fixed": []
+    "fixed": [
+     "AI 가 답을 만드는 중에 프로젝트를 목록에서 빼면 Windows 에서 가끔 실패하던 문제를 고쳤습니다."
+    ]
    },
    "en": {
     "new": [
@@ -31,7 +33,9 @@
      "The former DB schema screen is unchanged, under 관계도 (diagram) in the Data tab.",
      "The Infra answer for the AI chat and MCP includes who uses each table and the fields that may grow. Pasted sizes are never in it."
     ],
-    "fixed": []
+    "fixed": [
+     "On Windows, removing a project from the list while an AI job was running on it could fail."
+    ]
    }
   },
   {

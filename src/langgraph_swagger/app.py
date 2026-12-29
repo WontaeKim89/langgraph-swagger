@@ -2083,7 +2083,15 @@ def _to_trash(home: Path, p: Path) -> Path | None:
         line = ""
     t = home / "trash" / f"{p.name}-{time.time_ns()}"
     t.parent.mkdir(parents=True, exist_ok=True)
-    p.rename(t)
+    for left in range(29, -1, -1):  # Windows holds the folder of a program that was just ended for a moment
+        try:
+            p.rename(t)
+            break
+        except PermissionError as e:
+            if not left:
+                applog(f"could not clear {p}: {e.strerror}")
+                return None
+            time.sleep(0.1)
     admin = Path(line[len("gitdir: ") :]) if line.startswith("gitdir: ") else None
     if admin and admin.parent.name == "worktrees" and admin.is_dir():
         shutil.rmtree(admin, ignore_errors=True)  # = git worktree remove, without the wait
