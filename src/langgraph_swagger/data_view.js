@@ -188,7 +188,7 @@ const DV = (() => {
     const card = (u, k) => {
       const [kl, kc] = KIND_KO[u.k] || KIND_KO.code, at = f && (u.of[k][f] || u.of[k]["*"]) || u.at[k][0], fs = u[k];
       const fc = k === "ag" ? "State 통째로" : fs.has("*") ? "모든 필드" : fs.size ? (fs.size > 1 ? `필드 ${fs.size}${u.part[k] ? "+" : ""}` : [...fs][0]) : u.drop && k === "w" ? "행 삭제" : "필드 모름";
-      return `<div class="dv-u ${k}${X.u === u.id ? " on" : ""}"><span class="dv-kd ${kc}">${kl}</span><span class="tx"><button class="dv-um" data-dv-u="${esc(u.id)}" data-k="${k}" aria-pressed="${X.u === u.id}" title="${esc(label(u))}">${esc(label(u))}</button><span class="at">${lk(at)}${f && u.gs.length > 1 ? `<small title="${esc(u.gs.join(", "))}">그래프 ${u.gs.length}개</small>` : ""}</span></span>${f ? "" : `<span class="fc" title="${esc([...fs].join(", "))}">${esc(fc)}</span>`}${u.k === "node" ? `<button class="dv-go" data-dv-go="${esc(u.n)}" title="지도에서 보기" aria-label="${esc(label(u))} 지도에서 보기">${icon("graph")}</button>` : ""}</div>`;
+      return `<div class="dv-u ${k}${X.u === u.id ? " on" : ""}"><span class="dv-kd ${kc}">${kl}</span><span class="tx"><button class="dv-um" data-dv-u="${esc(u.id)}" data-k="${k}" aria-pressed="${X.u === u.id}" title="${esc(label(u))}">${esc(label(u))}</button><span class="at">${lk(at)}${f ? "" : `<span class="fc" title="${esc([...fs].join(", "))}">${esc(fc)}</span>`}${f && u.gs.length > 1 ? `<small title="${esc(u.gs.join(", "))}">그래프 ${u.gs.length}개</small>` : ""}</span></span>${u.k === "node" ? `<button class="dv-go" data-dv-go="${esc(u.n)}" title="지도에서 보기" aria-label="${esc(label(u))} 지도에서 보기">${icon("graph")}</button>` : ""}</div>`;
     };
     const pick = (k) => l.filter(u => does(u, k) && (!f || (ck ? u[k].has(f) : has(u, k, f))));
     const part = f && !ck ? l.filter(u => ["w", "r"].some(k => does(u, k) && !has(u, k, f) && u.part[k])) : [];
@@ -251,8 +251,11 @@ const DV = (() => {
     const ids = ["dvg", "dvl", "dvf", "dvc"], y = ids.map((i, n) => top && n > 1 ? 0 : $("#" + i)?.scrollTop || 0), a = document.activeElement, typed = a?.id === "dvq" ? a.selectionStart : null, was = a?.closest?.(".dv-box") && [...a.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
     v.outerHTML = html(); bind(); ids.forEach((i, n) => { if (y[n] && $("#" + i)) $("#" + i).scrollTop = y[n]; });
     if (typed != null) { const q = $("#dvq"); q.focus(); q.setSelectionRange(typed, typed); } else if (X.dlg) $(".dv-dlg .icon-btn")?.focus({ preventScroll: true }); else if (was) $(`.dv-box ${was}`)?.focus({ preventScroll: true });
-    wires();
+    wires(); pill();
   }
+  // the app's chat button floats above this page: out of the way while a dialog is open
+  const pill = () => { try { if (IN_APP) parent.document.body.classList.toggle("dv-dlg-on", !!X.dlg); } catch {} };
+  addEventListener("pagehide", () => { X.dlg = ""; pill(); });
   function bind() { ["dvl", "dvf", "dvc"].forEach(i => $("#" + i)?.addEventListener("scroll", wires, { passive: true })); }
   const see = () => { const e = $('.dv-t[aria-current="true"]'), l = $("#dvl"); if (e && l) { const r = e.getBoundingClientRect(), b = l.getBoundingClientRect(); if (r.top < b.top + 42 || r.bottom > b.bottom) l.scrollTop += r.top - b.top - 90; } const f = $('.dv-f[aria-pressed="true"]'); f?.scrollIntoView({ block: "nearest" }); };
   const toMid = () => { const g = $("#dvg"), m = $(".dv-b"); if (g && m && m.offsetLeft < 20) g.scrollTop = m.offsetTop; };  // stacked (a narrow window): on to the fields
@@ -291,7 +294,7 @@ const DV = (() => {
     const f = $$(".dv-dlg :is(button, textarea, pre[tabindex])"), i = f.indexOf(document.activeElement);
     if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); }
   }, true);
-  (window.lgsFloats || []).push((w) => { if (w === "view" && X.dlg) { X.dlg = X.err = X.paste = ""; } });
+  (window.lgsFloats || []).push((w) => { if (w === "view" && X.dlg) { X.dlg = X.err = X.paste = ""; pill(); } });
   document.fonts?.ready.then(wires);
 
   /* ---- ways in: header search, a State field's panel, a node's panel, a table chip of 구성도 ---- */
