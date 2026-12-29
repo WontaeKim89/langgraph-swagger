@@ -44,7 +44,8 @@ STATE_DIR = ".langgraph-swagger"
 # 14 = what an API answers over SSE, per situation (entrypoints[].response).
 # 15 = the map page closes its tooltips itself (tips.js): a map saved before keeps the old page until it is drawn again.
 # 16 = who sends each of its events, which situations run the graph, their names (response.cases[].fr[].w/n, ran, gate, sub).
-SCHEMA = 16
+# 17 = which tables and fields the code reads and writes, and who; which State fields the checkpointer saves (data).
+SCHEMA = 17
 
 
 # --------------------------------------------------------------------------- helpers
@@ -210,7 +211,7 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
     # take its graph part as it is and redo only the repo-wide scans (Infra, Refactoring)
     base = _read_base(env0.get("LGS_REUSE_GRAPH")) if past else None
     if base:
-        scans = ("infra", "gaps", "refactor", "inspection")
+        scans = ("infra", "data", "gaps", "refactor", "inspection")
         model = {k: v for k, v in base.items() if k not in scans}
         model["meta"] = {k: v for k, v in base["meta"].items() if k not in ("inputs", "reused")}
         model["meta"]["git"] = env0.get("LGS_MAP_REF") or model["meta"].get("git")
@@ -285,6 +286,12 @@ def cmd_build(args: argparse.Namespace, raw_argv: list[str]) -> int:
         infra.link(model)
     except Exception as exc:
         print(f"lgs: infra scan skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
+    try:  # which database, table and field the code touches, and who (source text only); never breaks the map
+        from langgraph_swagger import dbmap
+
+        dbmap.attach(model, root, tuple(args.exclude))
+    except Exception as exc:
+        print(f"lgs: database reads / writes skipped ({type(exc).__name__}: {exc})", file=sys.stderr)
     try:  # trace gaps + Refactoring candidates (model.json + AST only); never breaks the map
         from langgraph_swagger import refactor
 

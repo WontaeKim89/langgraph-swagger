@@ -6,7 +6,7 @@ const IXD = M.infra || null;
 // in their published colour on a white tile, only to name the technology. Trademarks belong to their owners.
 // Azure services have no mark here (Microsoft's icon set is not bundled): our own line icons instead.
 const SI = /*__SI__*/{};
-const IX = { sub: "arch", sel: null, node: null, base: null, conf: { confirmed: true, inferred: true, unknown: true }, envf: "all", menu: false, files: false };
+const IX = { sub: "arch", sel: null, node: null, base: null, dbv: "list", conf: { confirmed: true, inferred: true, unknown: true }, envf: "all", menu: false, files: false };
 (() => {  // line icons (Lucide-style strokes) for kinds without a brand mark
   const P = {
     cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5Z"/>',
@@ -88,7 +88,7 @@ function ixVisible() {
   return IXD.resources.filter(r => !b || r.source === b.s || ALWAYS.has(r.source));
 }
 const linksTo = (id) => (IXD?.links || []).filter(l => l.to === id);
-const tableLinks = (name) => linksTo("table." + String(name).toLowerCase());
+const tableLinks = (name) => { const l = linksTo("table." + String(name).toLowerCase()); return l.concat(DV.nodesOf(name).filter(x => !l.some(y => y.graph === x.graph && y.node === x.node))); };
 function dbCard(vis) { return vis.find(r => ["postgres", "mysql", "cosmos", "mongo"].includes(r.kind) && r.category === "data"); }
 function httpHosts() {
   const out = {};
@@ -170,7 +170,7 @@ function renderInfra() {
   const head = `<div class="head mhead"><div class="gsw-wrap"><h1 class="gtitle">Infra</h1></div>
     <div class="head-actions" style="position:relative">${askBtn("lgs://infra/all")}<button class="btn" data-ix-files aria-expanded="${IX.files}">${icon("file")}파일 ${cov.files}</button>${IX.files ? filePop() : ""}</div></div>`;
   const empty = !IXD.resources.length && !IXD.tables.length;
-  if (empty) { v.innerHTML = head + emptyView(); bindInfra(); return; }
+  if (empty && !DV.on) { v.innerHTML = head + emptyView(); bindInfra(); return; }
   const A = ixArch();
   const notes = NOTIFY ? "" : [IXD.static ? `<div class="ix-note">${icon("info")}<span><b>정적 분석 모드</b>라 노드 연결은 없습니다. 파일에서 읽은 정의만 보입니다.</span></div>` : ""].join("");
   const grp = (l, items, body) => `<span class="grp"><span class="l">${l}</span>${items}${body}</span>`;
@@ -179,14 +179,19 @@ function renderInfra() {
   const llmTop = A.llm.length ? grp("LLM", rIcon(A.llm[0], 18), esc(rTitle(A.llm[0])) + (A.llm[1] ? `<span class="ar">→</span>${rIcon(A.llm[1], 18)}${esc(rTitle(A.llm[1]))}` : "")) : "";
   const extTop = A.hosts.length ? grp("외부", lineIc("ext", 18), esc(A.hosts.map(h => h.label).slice(0, 2).join(" · "))) : "";
   const top = `<div class="ix-top">${runTop}${dataTop}${llmTop}${extTop}</div>`;
-  const tabs = [["arch", "구성도", "layers", IXD.resources.length], ["db", "DB 스키마", "db", IXD.tables.length], ["env", "환경 변수", "lock", IXD.env.length]];
+  const tabs = [["arch", "구성도", "layers", IXD.resources.length], ["db", "데이터", "db", DV.on ? DV.total : IXD.tables.length], ["env", "환경 변수", "lock", IXD.env.length]];
   let left, right, act = "";
-  if (IX.sub === "db") { left = dbView(); right = IX.sel?.startsWith("table.") ? tableDrawer(IX.sel.slice(6)) : ""; }
+  if (IX.sub === "db") {
+    const list = DV.on && IX.dbv === "list";
+    if (DV.on && IXD.tables.length) act = `<div class="act" style="margin-left:auto"><span class="ix-seg" role="group" aria-label="보기 방식">${[["list", "테이블"], ["er", "관계도"]].map(([k, l]) => `<button data-ix-dbv="${k}" aria-pressed="${IX.dbv === k}">${l}</button>`).join("")}</span></div>`;
+    left = list ? DV.html() : dbView(); right = !list && IX.sel?.startsWith("table.") ? tableDrawer(IX.sel.slice(6)) : "";
+  }
   else if (IX.sub === "env") {
     const warnN = IXD.env.filter(envWarn).length, secN = IXD.env.filter(e => e.kind === "secret").length;
     act = `<div class="act" style="margin-left:auto"><span class="ix-seg" role="group" aria-label="환경 변수 필터">${[["all", `전체 ${IXD.env.length}`], ["warn", `확인 필요 ${warnN}`], ["secret", `시크릿 ${secN}`]].map(([k, l]) => `<button data-ix-envf="${k}" aria-pressed="${IX.envf === k}">${l}</button>`).join("")}</span></div>`;
     left = envView(); right = IX.sel?.startsWith("env.") ? envDrawer(IX.sel.slice(4)) : "";
-  } else {
+  } else if (empty) { left = emptyView(); right = ""; }
+  else {
     if (!IX.sel && !IX.node) IX.sel = (A.data.find(r => linksTo(r.id).length || (r === A.db && IXD.links.some(l => l.to.startsWith("table.")))) || A.data[0] || A.llm[0] || {}).id || null;
     act = bases.length > 1 || IX.base ? `<div class="act" style="margin-left:auto"><button class="srcsel" data-ix-menu aria-haspopup="menu" aria-expanded="${IX.menu}" title="같은 리소스를 어느 정의로 볼지">${IX.base ? brand(IXSRC[IX.base.s][1], 16) : ""}${esc(IX.base ? IX.base.label : "전체")}${icon("chev")}</button></div>` : "";
     left = archView(A); right = IX.node ? nodeDrawer(IX.node) : IX.sel ? resDrawer(IX.sel, A) : "";
@@ -196,7 +201,7 @@ function renderInfra() {
     <div class="ix-tabs" role="tablist" aria-label="Infra">${tabs.map(([id, l, ic, n]) => `<button role="tab" aria-selected="${IX.sub === id}" data-ix="${id}">${icon(ic)}${l}<span class="n num">${n}</span></button>`).join("")}</div>
     ${act}</div>${menu}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
   bindInfra();
-  requestAnimationFrame(() => IX.sub === "arch" ? wire(A) : IX.sub === "db" ? erWire() : null);
+  requestAnimationFrame(() => IX.sub === "arch" ? !empty && wire(A) : IX.sub !== "db" ? null : DV.on && IX.dbv === "list" ? DV.after() : erWire());
 }
 function filePop() {
   const c = IXD.coverage, KO = { terraform: "Terraform", tfvars: "tfvars", docker: "Dockerfile", compose: "compose", k8s: "k8s", ci: "CI", litellm: "LiteLLM", envtpl: ".env 템플릿", python: "Python" };
@@ -416,7 +421,7 @@ function emptyView() {
   const read = IXD.env.filter(e => e.read_by.length);
   const data = (IXD.links || []).filter(l => !l.to.startsWith("litellm.") && l.via !== "llm");
   const hosts = httpHosts();
-  const look = [["terraform", "Terraform", "*.tf · *.tf.json"], ["docker", "Docker", "Dockerfile · compose"], ["kubernetes", "Kubernetes", "매니페스트 · Kustomize"], ["githubactions", "CI", ".github/workflows"], [null, "DB 스키마", "Alembic · ORM · SQL", "db"], [null, "환경 변수", ".env.example", "lock"]];
+  const look = [["terraform", "Terraform", "*.tf · *.tf.json"], ["docker", "Docker", "Dockerfile · compose"], ["kubernetes", "Kubernetes", "매니페스트 · Kustomize"], ["githubactions", "CI", ".github/workflows"], [null, "데이터", "Alembic · ORM · SQL", "db"], [null, "환경 변수", ".env.example", "lock"]];
   return `<div class="ix-empty"><div class="panel hero"><span class="bigic">${icon("cloud")}</span><h2>인프라 파일이 없습니다</h2><p>아래 파일을 찾지 못했습니다. 코드에서 찾은 연결은 오른쪽에 있습니다.</p>
       <div class="look">${look.map(([b, l, s, ic]) => `<div>${b ? brand(b, 20) : `<span class="li ops" style="width:20px;height:20px">${icon(ic)}</span>`}<span>${l}<small>${s}</small></span></div>`).join("")}</div></div>
     <div class="panel"><div class="panel-h">${icon("code")}<h2>코드에서 찾은 연결</h2>${cfChip("inferred")}</div><div class="ix-d">
@@ -431,6 +436,7 @@ function bindInfra() {
     const t = e.target;
     const q = (s) => t.closest(s);
     if (q("[data-ix]")) { IX.sub = q("[data-ix]").dataset.ix; IX.sel = null; IX.node = null; IX.menu = false; renderInfra(); return; }
+    if (q("[data-ix-dbv]")) { IX.dbv = q("[data-ix-dbv]").dataset.ixDbv; IX.sel = null; renderInfra(); return; }
     if (q("[data-ix-files]")) { IX.files = !IX.files; renderInfra(); return; }
     if (IX.files && !q(".filepop")) { IX.files = false; renderInfra(); }
     if (q("[data-ix-menu]")) { IX.menu = !IX.menu; renderInfra(); return; }
@@ -439,6 +445,7 @@ function bindInfra() {
     if (q("[data-ix-conf]")) { const k = q("[data-ix-conf]").dataset.ixConf; IX.conf[k] = !IX.conf[k]; renderInfra(); return; }
     if (q("[data-ix-envf]")) { IX.envf = q("[data-ix-envf]").dataset.ixEnvf; renderInfra(); return; }
     if (q("[data-ix-close]")) { IX.sel = null; IX.node = null; renderInfra(); return; }
+    if (q("[data-ix-table]") && IX.sub !== "db" && DV.open(q("[data-ix-table]").dataset.ixTable)) return;  // a table chip of 구성도
     if (q("[data-ix-table]") && !q(".loc, .code-btn")) { IX.sub = "db"; IX.sel = "table." + q("[data-ix-table]").dataset.ixTable; renderInfra(); return; }
     if (q("[data-ix-env]") && !q(".loc, .code-btn")) { IX.sub = "env"; IX.sel = "env." + q("[data-ix-env]").dataset.ixEnv; renderInfra(); return; }
     if (q("[data-ix-node]")) { const k = q("[data-ix-node]").dataset.ixNode; IX.node = IX.node === k ? null : k; IX.sel = null; renderInfra(); return; }
@@ -455,9 +462,10 @@ if (IXD) M.graphs.forEach(g => g.nodes.forEach(n => { const c = (IXD.links || []
 function infraNodeSec(g, n) {
   if (!IXD) return "";
   const ls = (IXD.links || []).filter(l => l.graph === g.id && l.node === n.name);
-  if (!ls.length && !(n.env || []).length) return "";
+  const tabs = DV.ofNode(g, n);
+  if (!ls.length && !(n.env || []).length && !tabs) return "";
   const key = g.id + "|" + n.name;
-  return `<div class="sec isec2"><h3>${icon("cloud")}Infra <span class="n num">${ls.length}</span><button class="go" data-ix-open="${esc(key)}">Infra 에서 보기</button></h3>${ixNodeRows(ls)}
+  return `<div class="sec isec2"><h3>${icon("cloud")}Infra <span class="n num">${ls.length}</span><button class="go" data-ix-open="${esc(key)}">Infra 에서 보기</button></h3>${ixNodeRows(ls)}${tabs}
     ${(n.env || []).length ? `<div class="envl">env ${n.env.map(e => `<span class="mono">${esc(e.name)}</span>`).join(", ")}</div>` : ""}</div>`;
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-ix-open]"); if (!b) return; IX.sub = "arch"; IX.node = b.dataset.ixOpen; IX.sel = null; go({ tab: "infra" }); });

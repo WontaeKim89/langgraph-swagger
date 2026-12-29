@@ -67,7 +67,7 @@ Tracing shows what one request did. This shows everything the code can do, inclu
 - LangGraph 1.x (tested on 1.0 and 1.2)
 - macOS 12 or later (Apple silicon and Intel), Windows and Linux. The native app window is macOS only; on Windows and Linux `lgs app` opens the same screens in the browser. Every pull request runs the build and the app end to end on `windows-latest` and `ubuntu-latest` with the network blocked (see [폐쇄망 반입](#폐쇄망-반입-closed-networks-windows-linux-macos)).
 
-The package has one dependency (`truststore`, the OS certificate verifier). The build runs inside your project's environment because it has to import your graph.
+The package has two dependencies, both pure Python: `truststore` (the OS certificate verifier) and `sqlglot` (reads the SQL in your code). The build runs inside your project's environment because it has to import your graph.
 
 ## Install
 
@@ -111,9 +111,9 @@ After the first project, the same panel lists recent projects with their build s
 
 ### 폐쇄망 반입 (closed networks: Windows, Linux, macOS)
 
-**한국어 요약.** 반입할 것은 Release 의 wheel 두 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함)과 유일한 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 하는 순수 Python 패키지, 사내 PyPI 미러에도 있음). 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
+**한국어 요약.** 반입할 것은 Release 의 wheel 세 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함), 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 함)과 `sqlglot-*.whl`(코드 안의 SQL 을 읽음). 의존성 둘은 순수 Python 패키지이고 사내 PyPI 미러에도 있습니다. 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
 
-**github.com reachable, pypi.org not (an internal mirror such as Nexus or Artifactory):** nothing has to be carried in. `lgs` comes from GitHub (git needed), the build tool and `truststore` from the mirror.
+**github.com reachable, pypi.org not (an internal mirror such as Nexus or Artifactory):** nothing has to be carried in. `lgs` comes from GitHub (git needed), the build tool, `truststore` and `sqlglot` from the mirror.
 
 ```bash
 export UV_INDEX_URL=https://nexus.example.com/repository/pypi/simple     # PowerShell: $env:UV_INDEX_URL = "..."
@@ -124,9 +124,9 @@ uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 
 ```bash
 # 1. uv itself: copy the uv binary in, or install it from the internal mirror
-# 2. lgs from the wheel; no index needed with its one dependency (truststore) in the same folder
+# 2. lgs from the wheel; no index needed with its two dependencies (truststore, sqlglot) in the same folder
 uv tool install ./langgraph_swagger-1.22.1-py3-none-any.whl --offline --find-links .
-#    (or take truststore from the mirror: drop --offline --find-links, set UV_INDEX_URL as in step 3)
+#    (or take the two from the mirror: drop --offline --find-links, set UV_INDEX_URL as in step 3)
 # 3. your agent project's packages from the internal mirror (Nexus)
 #    (or set it once in pyproject.toml: [[tool.uv.index]] url = "https://nexus.example.com/repository/pypi/simple", default = true)
 $env:UV_INDEX_URL = "https://nexus.example.com/repository/pypi/simple"   # PowerShell

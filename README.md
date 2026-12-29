@@ -77,9 +77,9 @@ On Windows the folders are `%LOCALAPPDATA%\langgraph-swagger` and `%USERPROFILE%
 
 More: [GUIDE: Troubleshooting](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#troubleshooting).
 
-**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the one dependency (`truststore`) come from there; lgs itself still comes from GitHub.
+**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the two dependencies (`truststore`, `sqlglot`) come from there; lgs itself still comes from GitHub.
 
-**Offline or air-gapped networks, or github.com blocked:** bring the two wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl` and `truststore-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
+**Offline or air-gapped networks, or github.com blocked:** bring the three wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl`, `truststore-*.whl` and `sqlglot-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
 
 Then open a project:
 

@@ -1,6 +1,6 @@
 [project]
 name = "langgraph-swagger"
-version = "1.53.0"
+version = "1.54.0"
 description = "Code-level map of a LangGraph agent: nodes, state I/O, LLM calls, tool calls, hidden sub-graphs and coverage gaps, rendered as one HTML file. No LLM needed."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,7 +24,9 @@ classifiers = [
 # The analyzer runs inside the *target* project's interpreter (it imports the target graph) and
 # uses only the stdlib there. truststore (pure Python) is for the app's own HTTPS calls: it uses
 # the OS certificate verifier, so a company TLS proxy's CA is trusted like curl / git trust it.
-dependencies = ["truststore>=0.10"]
+# sqlglot (pure Python, no dependencies) reads the SQL written in the code for Infra > 데이터; the
+# build borrows it from beside this package (dbmap._sqlglot) and goes on without it.
+dependencies = ["truststore>=0.10", "sqlglot>=26"]
 
 [project.urls]
 Homepage = "https://github.com/WontaeKim89/langgraph-swagger"
