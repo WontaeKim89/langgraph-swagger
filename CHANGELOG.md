@@ -4,6 +4,14 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.55.1 · 2026-12-29
+
+**Versions no longer stops at 준비 중 right after the app starts**
+
+### Fixed
+
+- Right after the app starts, the newest merge in Versions could stay at 문장 준비 중 (preparing) and its 판단 비교 (compare decisions) tab did not open.
+
 ## v1.55.0 · 2026-12-29
 
 **The order of decisions in a function, before and after a merge**
