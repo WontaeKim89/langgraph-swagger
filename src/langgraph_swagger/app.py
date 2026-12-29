@@ -1225,6 +1225,9 @@ class App:
             self.save()
             for x in self.makers:  # its 상세설명 documents and AI 예시, and one being made
                 x.forget(path)
+            from langgraph_swagger import dbsizes
+
+            dbsizes.forget(self.home, path)  # table sizes kept on this computer
             self.chat.forget(path)  # its chat history and Claude Code sessions go with it
             # renamed away at once (same volume): a reopen right after must not find them
             own_clone = Path(path).parent == self.home / "repos"  # opened by URL
@@ -2080,7 +2083,15 @@ def _to_trash(home: Path, p: Path) -> Path | None:
         line = ""
     t = home / "trash" / f"{p.name}-{time.time_ns()}"
     t.parent.mkdir(parents=True, exist_ok=True)
-    p.rename(t)
+    for left in range(29, -1, -1):  # Windows holds the folder of a program that was just ended for a moment
+        try:
+            p.rename(t)
+            break
+        except PermissionError as e:
+            if not left:
+                applog(f"could not clear {p}: {e.strerror}")
+                return None
+            time.sleep(0.1)
     admin = Path(line[len("gitdir: ") :]) if line.startswith("gitdir: ") else None
     if admin and admin.parent.name == "worktrees" and admin.is_dir():
         shutil.rmtree(admin, ignore_errors=True)  # = git worktree remove, without the wait
@@ -2489,6 +2500,13 @@ class _Handler(BaseHTTPRequestHandler):
                 self._json(*(sse_fill if route.startswith("/api/sse/") else explainmod).route(app, name, path, body))
             else:
                 self._json({"error": "모르는 프로젝트입니다."}, 404)
+        elif route == "/api/data/sizes":  # sizes the user pasted and asked to keep (numbers only): the map page only (its token)
+            from langgraph_swagger import dbsizes
+
+            if self._explain_ok() and self._known(path):
+                self._json(*dbsizes.route(app.home, path, body))
+            else:
+                self._json({"error": "이 앱의 지도 화면에서만 쓸 수 있습니다."}, 403)
         elif route == "/api/pick":
             prompt = str(body.get("prompt") or "LangGraph 프로젝트 폴더를 선택하세요")[:200]
             applog("picker (server): open")

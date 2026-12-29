@@ -77,9 +77,9 @@ On Windows the folders are `%LOCALAPPDATA%\langgraph-swagger` and `%USERPROFILE%
 
 More: [GUIDE: Troubleshooting](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#troubleshooting).
 
-**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the one dependency (`truststore`) come from there; lgs itself still comes from GitHub.
+**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the two dependencies (`truststore`, `sqlglot`) come from there; lgs itself still comes from GitHub.
 
-**Offline or air-gapped networks, or github.com blocked:** bring the two wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl` and `truststore-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
+**Offline or air-gapped networks, or github.com blocked:** bring the three wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl`, `truststore-*.whl` and `sqlglot-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
 
 Then open a project:
 
@@ -203,6 +203,10 @@ Each item shows the suggested patch as a diff (unified or side by side): the lin
 What the agent runs on, read from the repo's own files: Terraform, Dockerfile, docker compose, Kubernetes manifests, GitHub Actions deploy steps, LiteLLM config, Alembic migrations and SQLAlchemy/SQLModel models. Nodes are linked to the databases, caches and services they use, marked confirmed, estimated or unconfirmed. Only names and locations are read; values never are.
 
 ![Infra of examples/travel_infra: agent nodes, data stores, LLM and external services, ops](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-infra.webp)
+
+The **데이터** tab lists the tables the agent uses, which nodes and API routes read and write each one, and the State fields that may grow in the checkpoint tables, with the code line for each. For real sizes, copy a read-only PostgreSQL query, run it yourself and paste the result: it stays on your computer.
+
+![Infra, 데이터: the checkpoint table, its State fields with the ones to look at first on top, and the nodes that write them](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
 
 ### Trace replay
 

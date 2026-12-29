@@ -4,6 +4,26 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.54.0 · 2026-12-29
+
+**Infra: the DB schema tab is now Data**
+
+### New
+
+- The Data tab of Infra shows which nodes and API routes read and write each table, with the file and line. It finds SQL statements, SQLAlchemy, SQLModel, MongoDB, Redis, Qdrant and Chroma in the code. When the code does not show a table's name, it says so and why.
+- For the checkpoint tables it shows which State fields are stored and which may grow as a conversation goes on, each with its reason and the code line. What is a guess is marked as a guess.
+- Real sizes come from a query result you paste. Two read-only PostgreSQL queries can be copied. What you paste does not leave this computer; numbers and field names are kept only if you choose to save them. There is no field for a database address or password.
+- The Map's search finds tables and their columns, and the node and State field panels link to the tables they concern.
+
+### Improved
+
+- The former DB schema screen is unchanged, under 관계도 (diagram) in the Data tab.
+- The Infra answer for the AI chat and MCP includes who uses each table and the fields that may grow. Pasted sizes are never in it.
+
+### Fixed
+
+- On Windows, removing a project from the list while an AI job was running on it could fail.
+
 ## v1.53.0 · 2026-12-29
 
 **Entry points and the SSE response, redesigned**

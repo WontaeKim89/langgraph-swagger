@@ -1,6 +1,44 @@
 {
  "versions": [
   {
+   "version": "1.54.0",
+   "date": "2026-12-29",
+   "title": {
+    "ko": "Infra 의 DB 스키마 탭을 데이터 탭으로 확장",
+    "en": "Infra: the DB schema tab is now Data"
+   },
+   "ko": {
+    "new": [
+     "Infra 의 데이터 탭에서 테이블마다 어떤 노드와 API 가 읽고 쓰는지, 그 코드의 파일과 줄을 봅니다. SQL 문, SQLAlchemy, SQLModel, MongoDB, Redis, Qdrant, Chroma 를 코드에서 찾습니다. 코드만으로 테이블 이름을 알 수 없으면 확인 못함과 이유를 적습니다.",
+     "체크포인트 테이블에 저장되는 State 필드와, 대화가 이어질수록 커질 수 있는 필드를 이유와 코드 위치까지 함께 보여줍니다. 코드로 추정한 내용은 추정이라고 표시합니다.",
+     "실제 크기는 DB 에서 실행한 결과를 붙여넣어서 봅니다. PostgreSQL 용 읽기 전용 쿼리 두 개를 복사할 수 있습니다. 붙여넣은 내용은 이 컴퓨터 밖으로 나가지 않고, 이 컴퓨터에 저장을 눌렀을 때만 숫자와 필드 이름이 저장됩니다. DB 주소나 비밀번호는 받지 않습니다.",
+     "지도 검색에서 테이블과 테이블 필드를 찾습니다. 노드와 State 필드 패널에서도 관련 테이블로 이동합니다."
+    ],
+    "improved": [
+     "기존 DB 스키마 화면은 데이터 탭의 관계도에 그대로 있습니다.",
+     "AI 대화와 MCP 의 Infra 조회에 테이블을 쓰는 노드와 커질 수 있는 필드가 함께 나옵니다. 붙여넣은 크기는 넣지 않습니다."
+    ],
+    "fixed": [
+     "AI 가 답을 만드는 중에 프로젝트를 목록에서 빼면 Windows 에서 가끔 실패하던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "The Data tab of Infra shows which nodes and API routes read and write each table, with the file and line. It finds SQL statements, SQLAlchemy, SQLModel, MongoDB, Redis, Qdrant and Chroma in the code. When the code does not show a table's name, it says so and why.",
+     "For the checkpoint tables it shows which State fields are stored and which may grow as a conversation goes on, each with its reason and the code line. What is a guess is marked as a guess.",
+     "Real sizes come from a query result you paste. Two read-only PostgreSQL queries can be copied. What you paste does not leave this computer; numbers and field names are kept only if you choose to save them. There is no field for a database address or password.",
+     "The Map's search finds tables and their columns, and the node and State field panels link to the tables they concern."
+    ],
+    "improved": [
+     "The former DB schema screen is unchanged, under 관계도 (diagram) in the Data tab.",
+     "The Infra answer for the AI chat and MCP includes who uses each table and the fields that may grow. Pasted sizes are never in it."
+    ],
+    "fixed": [
+     "On Windows, removing a project from the list while an AI job was running on it could fail."
+    ]
+   }
+  },
+  {
    "version": "1.53.0",
    "date": "2026-12-29",
    "title": {

@@ -4223,6 +4223,7 @@ function fieldHtml(it) {
   return `${folded(boxes, 3)}<p class="fsum">${sum}</p>${say}${fl.length ? `<div class="nflags">${fl.join("")}</div>` : ""}
     ${it.api.length ? `<section class="fsec"><h3>${icon("entry")}API 에서 채움</h3>${folded(it.api.map(a => `<div class="frow${jumps(a.at)}"><span class="fwho"><b class="mono">${esc(a.route)}</b></span>${srcText(a.at, a.at ? a.at.join(":") : "")}<span class="fbt">${IN_APP ? srcBtn(a.at) : ""}</span></div>`))}</section>` : ""}
     ${siteSec("write", "Output 으로 내는 곳", W)}${siteSec("read", "읽는 곳", R)}${siteSec("dec", "분기 조건", B)}${siteSec(it.kind === "out" ? "llm" : "tool", it.kind === "out" ? "이 형식으로 답하는 Call" : "부르거나 LLM 에 넘기는 Call", C)}
+    ${S_ ? lgsData.ofState(it) : ""}
     ${same.length ? `<section class="fsec"><h3>${icon("tokens")}이름이 같은 항목 <span class="muted">이름만 같습니다. 값이 이어진다는 뜻은 아닙니다</span></h3>${folded(same.map(x => `<button class="fsame" data-find="${esc(x.id)}"><span class="mono">${esc(x.kind === "state" && x.defs.length > 1 ? x.name : `${x.defs[0].x?.name || x.owner}.${x.name}`)}</span><span class="mono muted">${esc(shortT(x.type) || "")}</span><span class="ftag">${FK[x.kind]}</span></button>`))}</section>` : ""}`;
 }
 function schemaHtml(x) {
@@ -4356,7 +4357,7 @@ function search(raw) {
     return k === n ? 0 : k.startsWith(n) ? 1 : k.includes(n) || norm(x.more).includes(n) ? 2 : norm(x.desc).includes(n) ? 3 : 9;
   };
   const pick = (t, list) => list.map(x => ({ t, x, r: own && !n ? 0 : rank(x) })).filter(h => h.r < 9).sort((a, b) => a.r - b.r || (own && !n ? 0 : a.x.name.length - b.x.name.length));
-  const groups = [pick("필드", own ? [...own] : X.fields), ...(own ? [] : [pick("스키마", X.schemas), pick("노드", NODE_IX), pick("Tool", TOOL_IX)])].filter(g => g.length);
+  const groups = [pick("필드", own ? [...own] : X.fields), ...(own ? [] : [pick("스키마", X.schemas), pick("노드", NODE_IX), pick("Tool", TOOL_IX), pick("테이블", lgsData.index()[0]), pick("테이블 필드", lgsData.index()[1])])].filter(g => g.length);
   groups.sort((a, b) => a[0].r - b[0].r);  // the group with the best match first; equal ones keep this order
   return { n, hits: groups.flatMap(g => g.slice(0, 40).map((h, i) => ({ ...h, head: i ? 0 : g.length }))) };
 }
@@ -4466,7 +4467,7 @@ function takeHit(h) {
   $("#q").value = "";
   if (h.f) { if (S.tab === "map") { S.res = null; renderRight(); lgsCode.dock(h.f, null, true); } else lgsCode.open(h.f); return; }
   closeRecv();
-  h.h.x.go ? go(h.h.x.go) : showFind(h.h.x.id);
+  h.h.x.run ? h.h.x.run() : h.h.x.go ? go(h.h.x.go) : showFind(h.h.x.id);
 }
 $("#q").addEventListener("input", () => { Q.at = 0; drawHits(); });
 $("#q").addEventListener("focus", () => { if (hasCode() || $("#q").value.trim()) drawHits(); });
