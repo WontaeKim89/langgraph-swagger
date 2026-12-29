@@ -18,7 +18,9 @@
      "코드로 확인하지 못한 호출, 단계로 표시하지 않은 조건은 그 화면에 개수와 줄 번호로 알려줍니다.",
      "좁은 창에서 Versions 와 Code 화면이 위아래로 나옵니다."
     ],
-    "fixed": []
+    "fixed": [
+     "좁은 창에서 업데이트 내역 창의 닫기와 확인 버튼이 화면 밖으로 나가던 문제를 고쳤습니다."
+    ]
    },
    "en": {
     "new": [
@@ -31,7 +33,9 @@
      "Calls the code does not explain, and conditions not shown as a step, are listed on the same screen with their lines.",
      "In a narrow window Versions and Code stack from top to bottom."
     ],
-    "fixed": []
+    "fixed": [
+     "In a narrow window, the close and confirm buttons of the What's new window were off the screen."
+    ]
    }
   },
   {

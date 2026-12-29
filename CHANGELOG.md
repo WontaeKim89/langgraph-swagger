@@ -20,6 +20,10 @@ entries in Korean (click the version at the bottom of the sidebar).
 - Calls the code does not explain, and conditions not shown as a step, are listed on the same screen with their lines.
 - In a narrow window Versions and Code stack from top to bottom.
 
+### Fixed
+
+- In a narrow window, the close and confirm buttons of the What's new window were off the screen.
+
 ## v1.54.0 · 2026-12-29
 
 **Infra: the DB schema tab is now Data**
