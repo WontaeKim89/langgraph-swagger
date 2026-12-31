@@ -60,7 +60,7 @@ EVERY = float(os.environ.get("LGS_UPDATE_EVERY", "3600"))
 STALE = float(os.environ.get("LGS_UPDATE_STALE", "600"))  # window focus re-checks at most this often
 APP_PROC = os.environ.get("LGS_APP_PROC", "LangGraph ?Swagger.app/Contents/MacOS/")  # pkill -f
 FIRST = float(os.environ.get("LGS_UPDATE_FIRST", "4"))  # after launch, once the window is up
-SHELL = 2  # the app window this version needs (Shell.swift, lgsNative.version)
+SHELL = 3  # the app window this version needs (Shell.swift, lgsNative.version)
 STEPS = (  # install.sh's "==> " lines, in order
     ("installing uv", "uv 설치"),
     ("installing langgraph-swagger", "langgraph-swagger 설치"),
@@ -289,7 +289,7 @@ class Updater:
         latest = self.latest if self.newer else None
         if latest and vtuple(latest["version"]) == vtuple(self.current):
             latest = {**latest, "title": "앱 창 업데이트", "notes": [
-                "앱 창이 예전 버전이라 음성 입력 같은 기능을 쓸 수 없습니다. 업데이트하면 앱을 새로 내려받습니다."]}  # fmt: skip
+                "앱 창이 예전 버전이라 음성 입력처럼 앱 창이 하는 일에 새 기능과 수정이 빠져 있습니다. 업데이트하면 앱을 새로 내려받습니다."]}  # fmt: skip
         if j:
             seen = " ".join(x for x in j.log if x.startswith("==> ")).lower()
             i = max((i for i, (k, _) in enumerate(STEPS) if k in seen), default=0)
