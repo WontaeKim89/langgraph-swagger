@@ -1887,7 +1887,7 @@ document.addEventListener("keydown", e => {
 /* ---------- navigation ---------- */
 // screens visited, so Esc / ⌘[ / the mouse back button return to the previous one
 const NAV = [];
-const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, api: S.api, sse: S.sse || null, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema });
+const snap = () => ({ tab: S.tab, graph: S.graph, node: S.node, sub: S.sub, subNode: S.subNode, find: S.find, api: S.api, sse: S.sse || null, cseg: S.cseg, gfilter: S.gfilter, flowFilter: S.flowFilter, auditSeg: S.auditSeg, schema: S.schema, ix: S.ix });
 // old view names (links, the chat's open_view) -> the sidebar's views
 function upgrade(p) {
   const L = LEGACY[p.tab];
@@ -1897,7 +1897,7 @@ function upgrade(p) {
   delete q.mseg;
   return q;
 }
-const hashNow = () => S.tab === "map" ? mapHash() : history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.tab === "parts" ? { c: S.cseg || "llm" } : {}), ...(S.tab === "entry" && S.sse ? { sse: S.sse, sit: SSE.sit() || "" } : {}) }));
+const hashNow = () => S.tab === "map" ? mapHash() : history.replaceState(null, "", "#" + new URLSearchParams({ tab: S.tab, graph: S.graph || "", node: S.node || "", ...(S.tab === "parts" ? { c: S.cseg || "llm" } : {}), ...(S.tab === "infra" && S.ix ? { ix: S.ix } : {}), ...(S.tab === "entry" && S.sse ? { sse: S.sse, sit: SSE.sit() || "" } : {}) }));
 // a graph drawn inside another one is not a page of its own: it opens in the right panel of its root
 function toRoot(p) {
   const g = p.graph && G[p.graph];
@@ -1922,7 +1922,7 @@ function go(p) {
   if (p.tab && !p.sse) S.sse = null;
   if (p.graph && !p.node) S.node = null;
   if (p.node) { S.sub = p.sub ?? null; S.subNode = p.subNode ?? null; }
-  if (before.tab !== S.tab || before.graph !== S.graph || before.cseg !== S.cseg || before.sse !== (S.sse || null)) { NAV.push(before); if (NAV.length > 50) NAV.shift(); }
+  if (before.tab !== S.tab || before.graph !== S.graph || before.cseg !== S.cseg || before.sse !== (S.sse || null) || S.tab === "infra" && before.ix !== S.ix) { NAV.push(before); if (NAV.length > 50) NAV.shift(); }
   if (p.tab && p.tab !== "parts") S.mopen = null;
   closePick();
   hashNow();
@@ -4357,7 +4357,7 @@ function search(raw) {
     return k === n ? 0 : k.startsWith(n) ? 1 : k.includes(n) || norm(x.more).includes(n) ? 2 : norm(x.desc).includes(n) ? 3 : 9;
   };
   const pick = (t, list) => list.map(x => ({ t, x, r: own && !n ? 0 : rank(x) })).filter(h => h.r < 9).sort((a, b) => a.r - b.r || (own && !n ? 0 : a.x.name.length - b.x.name.length));
-  const groups = [pick("필드", own ? [...own] : X.fields), ...(own ? [] : [pick("스키마", X.schemas), pick("노드", NODE_IX), pick("Tool", TOOL_IX), pick("테이블", lgsData.index()[0]), pick("테이블 필드", lgsData.index()[1])])].filter(g => g.length);
+  const groups = [pick("필드", own ? [...own] : X.fields), ...(own ? [] : [pick("스키마", X.schemas), pick("노드", NODE_IX), pick("Tool", TOOL_IX), pick("테이블", lgsData.index()[0]), pick("테이블 필드", lgsData.index()[1]), pick("모델, API", lgsData.index()[2])])].filter(g => g.length);
   groups.sort((a, b) => a[0].r - b[0].r);  // the group with the best match first; equal ones keep this order
   return { n, hits: groups.flatMap(g => g.slice(0, 40).map((h, i) => ({ ...h, head: i ? 0 : g.length }))) };
 }
@@ -5120,6 +5120,7 @@ const hp = new URLSearchParams(location.hash.slice(1));
 // first screen: the Map (a link with #tab=… wins)
 Object.assign(S, upgrade({ tab: hp.get("tab") || "map" }));
 if (hp.get("c")) S.cseg = hp.get("c");
+if (hp.get("ix")) S.ix = hp.get("ix");
 if (hp.get("graph")) {
   const want = hp.get("graph");
   const hit = G[want] || M.graphs.find(g => displayName(g) === want);

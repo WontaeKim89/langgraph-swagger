@@ -1,4 +1,4 @@
-"""Table sizes the user pasted into Infra › 데이터 and asked to keep on this computer.
+"""Table sizes the user pasted into Infra › Storage and asked to keep on this computer.
 
 Only numbers and field names, checked again here, in the app's own folder (never in the project, a map, an export or a log).
 The pasted text itself never comes to the server. One file per project; it goes away with "지우기" or when the project is

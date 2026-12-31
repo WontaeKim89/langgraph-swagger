@@ -4,6 +4,29 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.57.0 · 2026-12-31
+
+**Infra rebuilt around stores, models and APIs**
+
+### New
+
+- Infra now has the tabs Storage, Models, APIs, By node and Disconnected. Stores are grouped by type (Relational, Document, Key-value, Vector, Object); click one for its tables, and a table for its page.
+- A table page states the purpose first, then for every column the nodes, API routes and functions that write and read it, with the code line. Click a column to filter the code, or a place in the code to mark its columns.
+- Purposes come from what the code says (docstrings, SQL comments), with the source shown. When there is none, the page says so.
+- Models lists LLM, Decision and Embedding models with the client, endpoint variable, parameters, callers, tools and output schema or labels.
+- By node shows the tables and columns, models and APIs one node or API endpoint uses. The node panel on the Map opens it.
+- Disconnected lists services in the deployment files that the agent's code does not connect to. It does not mean an outage.
+
+### Improved
+
+- Also read: tables and comments in .sql files, CREATE TABLE and ALTER TABLE inside code, Elasticsearch and OpenSearch.
+- Tabs were renamed: 데이터 is Storage, 환경 변수 is Environment, 구성도 is Deployment. Old links open the new tabs. The checkpoint fields that may grow, the database size check and the relation diagram (Relations) are inside Storage.
+- A map drawn by an earlier version opens as before; 다시 분석 (analyse again) adds purposes, models and APIs.
+
+### Fixed
+
+- A SELECT alias (AS name) could show as a table column, and system tables such as sqlite_master could appear in the list.
+
 ## v1.56.1 · 2026-12-31
 
 **An empty chat answer no longer looks like a finished one**

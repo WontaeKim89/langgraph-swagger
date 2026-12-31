@@ -1,9 +1,12 @@
-/* ---------- Infra › 데이터: every table the code reads or writes, its fields, and who does it (model.data, dbmap.py) ----------
-   Three columns: stores and tables, fields, who. The tables LangGraph keeps the State in list the State fields and why one may
-   grow, each reason with its place in the code. Real sizes only ever come from a query result the user pastes: read here, kept in
-   this page (or on this computer when the user asks), never sent anywhere. */
+/* ---------- Infra › Storage, Models, APIs, By node, Disconnected (model.data: dbmap.py, resources.py) ----------
+   Storage: a list by type, then the tables of one storage, then one table: what it is for, its columns, who writes and reads each.
+   The tables LangGraph keeps the State in also list the State fields and why one may grow, each reason with its place in the code.
+   Real sizes only ever come from a query result the user pastes: read here, kept in this page (or on this computer when the user
+   asks), never sent anywhere. The place on the screen is one string, S.ix ("db/<storage>/<table>", "md/<n>", "nd/<node>"). */
 const DV = (() => {
-  const D = M.data || null;
+  const OLD = !M.data || !(M.data.v >= 2);  // a map an older version made: no models, APIs, purposes
+  const TYPES = { mongo: "Document", cosmos: "Document", redis: "Key-value", blob: "Object", qdrant: "Vector", chroma: "Vector", pinecone: "Vector", milvus: "Vector", elastic: "Vector", search: "Vector", weaviate: "Vector", mem0: "Vector" };
+  const D = M.data ? { models: [], apis: [], off: [], ...M.data, stores: M.data.stores.map(s => ({ kind: s.id, type: TYPES[s.id] || "Relational", ...s })), tables: M.data.tables.map(t => ({ s: t.db, ...t })) } : null;
   // the checkpointer keeps a field by its name: the same name in two State classes is one row
   const CK = (() => {
     const m = new Map(), add = (a, b, k) => { b.forEach(x => { if (!a.some(y => k(y) === k(x))) a.push(x); }); return a; };
@@ -13,54 +16,42 @@ const DV = (() => {
   const ic = (d, w = 15) => `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const I = { find: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', warn: '<path d="M12 4 2.8 20h18.4zM12 10v4.5M12 17.4v.1"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', chev: '<path d="m9 6 6 6-6 6"/>', rul: '<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>' };
   const MARK = { postgres: "postgresql", mysql: "mysql", sqlite: "sqlite", mongo: "mongodb", redis: "redis", qdrant: "qdrant", elastic: "elasticsearch" };
-  const LINE = { blob: "storage", search: "search", ck: "database" };
-  const mark = (id, w = 24) => MARK[id] ? brand(MARK[id], w) : lineIc(IXK[LINE[id]] ? LINE[id] : "database", w);
-  const KIND_KO = { node: ["노드", "agent"], tool: ["Tool", "tool"], api: ["API", "http"], lib: ["LangGraph", "llm"], code: ["코드", "code"] };
+  const LINE = { blob: "storage", search: "search", storage: "storage", observability: "observability" };
+  const mark = (id, w = 30) => MARK[id] ? brand(MARK[id], w) : lineIc(IXK[LINE[id]] ? LINE[id] : "database", w);
+  const KIND = { node: "Node", tool: "Tool", api: "API", start: "Start", lib: "Auto", fn: "Function" };
   const base = (f) => String(f || "").split("/").pop();
-  const X = { s: "", t: "", f: "", u: "", rw: "", q: "", more: false, dlg: "", big: false, paste: "", err: "", open: new Set(), sizes: null, grow: null, saved: "", made: 0 };
+  const X = { f: "", u: "", ty: "All", more: false, dlg: "", big: false, paste: "", err: "", sizes: null, grow: null, saved: "", made: 0 };
 
   /* ---- the model as this screen needs it ---- */
   const savers = (D?.savers || []).filter(s => s.how !== "store"), live = savers.filter(s => s.how !== "memory"), pg = live.some(s => s.kind === "postgres");
   const whole = live.length && live.every(s => s.how === "whole");
-  const isCk = (t) => !!t.lib && t.lib !== "store";
-  const rowOf = (a) => a.who.length ? a.who : [["code", a.fn ? `${a.fn}()` : base(a.at[0])]];
-  function stores() {
-    if (!D) return [];
-    const lib = D.tables.filter(t => t.lib), out = [];
-    if (lib.length || CK.length) {
-      const t = lib.length ? lib.map(t => ({ ...t })) : [{ db: "ck", n: "State", cols: [], acc: [], lib: "none" }];
-      const kinds = [...new Set(lib.map(t => D.stores.find(s => s.id === t.db)?.label || t.db))];
-      out.push({ id: "ck", mk: lib[0]?.db || "ck", label: "LangGraph 저장", sub: kinds.join(", ") || (savers.length ? "메모리에만 저장" : "체크포인터 찾지 못함"), conn: [...lib.length ? D.stores.filter(s => lib.some(t => t.db === s.id)).flatMap(s => s.conn.filter(c => /Saver|Store/.test(c.what))) : []], t });
-    }
-    for (const o of D.stores) { const s = lib.length ? { ...o, conn: o.conn.filter(c => !/Saver|Store$/.test(c.what)) } : o; const t = D.tables.filter(t => t.db === s.id && !t.lib); if (t.length || !lib.some(x => x.db === s.id)) out.push({ ...s, mk: s.id, sub: s.conn.map(c => c.what).filter((x, i, a) => a.indexOf(x) === i).slice(0, 2).join(", ") || "연결 코드 찾지 못함", t }); }
-    return out;
-  }
-  const ST = stores(), TOTAL = ST.reduce((a, s) => a + s.t.length, 0);
-  if (TOTAL <= 40) ST.forEach(s => X.open.add(s.id));
-  const st = () => ST.find(s => s.id === X.s) || ST[0], tb = () => st()?.t.find(t => t.n === X.t) || st()?.t[0];
-  const state = (t) => isCk(t) && t.lib !== "checkpoints" || t.lib === "none" || isCk(t) && !tableSplit(t);  // which tables list State fields
-  function tableSplit(t) { return ["postgres", "mysql"].includes(t.db); }
+  const isCk = (t) => !!t.lib && t.lib !== "store" && !/migrations$|^vectors$/.test(t.lib);
+  const STATE = { n: "State", lib: "none", cols: [], acc: [], s: "ck", db: "ck" };  // no database keeps the State: its fields still have a page
+  const split = (t) => ["postgres", "mysql"].includes(t.db);
+  const state = (t) => t === STATE || isCk(t) && (t.lib !== "checkpoints" || !split(t));  // which tables list State fields
+  const ST = (D?.stores || []).map(s => ({ ...s, t: D.tables.filter(t => t.s === s.id) })).filter(s => s.t.length || s.conn.length);
+  const saved = D?.tables.find(t => isCk(t) && state(t));  // where the State fields are listed
+  const TOTAL = (D?.tables || []).length;
 
   // one node function drawn in several graphs is one row (its graphs in `gs`), the main graph's name first
   const FID = new Map();
   const nodeId = (full) => { if (!FID.has(full)) { const [g, n] = full.split(" › "), f = G[g]?.nodes.find(x => x.name === n)?.func; FID.set(full, f?.file ? `node|${n}|${f.file}:${f.line}` : `node|${full}`); } return FID.get(full); };
-  // who touches a table: kind|name -> { k, n, w: fields, r: fields, at: [[file, line]], part: some fields are not known }
-  const UC = new Map();
-  function users(t) {
-    if (UC.has(t)) return UC.get(t);
-    const m = new Map(), get = (k, n) => { const id = k === "node" ? nodeId(n) : `${k}|${n}`, u = m.get(id); if (u) { if (k === "node" && !u.gs.includes(n)) { u.gs.push(n); if (G[n.split(" › ")[0]]?.kind === "main") u.n = n; } return u; } return m.set(id, { id, k, n, gs: [n], w: new Set(), r: new Set(), ag: new Set(), at: { w: [], r: [], ag: [] }, of: { w: Object.create(null), r: Object.create(null), ag: Object.create(null) }, part: { w: false, r: false }, drop: false, conf: null }).get(id); };
-    if (state(t)) {
-      for (const c of CK) for (const [key, list] of [["w", c.w], ["r", c.r], ["ag", c.again]]) for (const x of list) { const u = get("node", x.who); u[key].add(c.n); u.at[key].push(x.at); u.of[key][c.n] ||= x.at; }
-    } else for (const a of t.acc) for (const [k, n] of rowOf(a)) for (const key of a.rw === "both" ? ["w", "r"] : [a.rw[0]]) {
-      const u = get(k, n); a.cols.forEach(c => { u[key].add(c); u.of[key][c] ||= a.at; }); u.at[key].push(a.at); if (!a.cols.length || a.some) u.part[key] = true; if (a.drop) u.drop = true; if (a.conf) u.conf = a.conf;
-    }
-    const out = [...m.values()]; UC.set(t, out); return out;
+  // one row of who: "main › book" drawn in three graphs is one name
+  const label = (k, n) => k === "node" ? (() => { const [g, x] = n.split(" › "); return [gLabel(g), x].filter(Boolean).join(" › ") || n; })() : n;
+  const WC = new Map();
+  function people(a) {  // who does this access: [{ k, n, gs }]
+    if (WC.has(a)) return WC.get(a);
+    const m = new Map();
+    for (const [k, n] of a.who) { const id = k === "node" ? nodeId(n) : `${k}|${n}`, u = m.get(id); if (!u) m.set(id, { k, n, gs: [n] }); else if (!u.gs.includes(n)) { u.gs.push(n); if (G[n.split(" › ")[0]]?.kind === "main") u.n = n; } }
+    const l = m.size ? [...m.values()] : [{ k: "fn", n: a.fn || base(a.at[0]), gs: [] }];
+    WC.set(a, l); return l;
   }
-  const does = (u, k) => u.at[k].length > 0;
-  const has = (u, k, c) => u[k].has(c) || u[k].has("*");
-  const cnt = (t) => { const u = users(t); return state(t) ? [u.filter(x => does(x, "w") || does(x, "ag")).length, u.filter(x => does(x, "r")).length] : [u.filter(x => does(x, "w")).length, u.filter(x => does(x, "r")).length]; };
-  const names = (t) => state(t) ? CK.map(c => c.n) : t.cols.map(c => c.name);
-  const hit = (t, s) => { const q = X.q.trim().toLowerCase(); if (X.u && !users(t).some(x => x.id === X.u)) return false; if (X.rw && !cnt(t)[X.rw === "w" ? 0 : 1]) return false; return !q || t.n.toLowerCase().includes(q) || `${s.label} ${s.sub}`.toLowerCase().includes(q) || names(t).some(n => n.toLowerCase().includes(q)); };
+  const rwOf = (a) => a.rw === "both" ? ["write", "read"] : [a.rw];
+  const uniq = (l, key = (x) => x) => { const m = new Map(); for (const x of l) if (!m.has(key(x))) m.set(key(x), x); return [...m.values()]; };
+  const who = (acc) => uniq(acc.flatMap(people), u => u.k === "node" ? nodeId(u.n) : `${u.k}|${u.n}`);
+  // which accesses touch a column: a write by what it sets, a read by what it gets back or filters on
+  const hits = (a, rw, c) => rw === "write" ? rwOf(a).includes("write") && (a.cols.includes(c) || a.cols.includes("*")) : rwOf(a).includes("read") && (a.cols.includes(c) || a.cols.includes("*")) || !!a.cond?.includes(c);
+  const unsure = (a) => a.some || !a.cols.length && !a.drop && !a.op;
 
   /* ---- why a State field is worth a look: what the code shows, with the place. Never a size. ---- */
   const WHY = {
@@ -69,6 +60,7 @@ const DV = (() => {
     messages: () => "대화 메시지가 계속 쌓이는 필드", docs: () => "검색한 문서 본문이 들어가는 타입", table: () => "표 전체가 들어가는 타입", bytes: () => "파일 바이트가 들어가는 타입", api: () => "API 응답 전체를 넣는 코드" };
   const why = (w) => (WHY[w.k] || (() => w.k))(w);
   const lk = (at) => at?.[0] ? epLink(at) : "";
+  const LONG = (at) => !at?.[0] ? "" : IN_APP ? `<button class="ep-src" data-sites="${esc(JSON.stringify([at]))}" aria-label="코드 보기 ${esc(at.join(":"))}">${esc(`${at[0]}${at[1] ? ":" + at[1] : ""}`)}</button>` : `<span class="ep-src">${esc(`${at[0]}${at[1] ? ":" + at[1] : ""}`)}</span>`;
   const at0 = (at) => at?.[0] ? `${base(at[0])}${at[1] ? ":" + at[1] : ""}` : "";
 
   /* ---- sizes from a pasted result ---- */
@@ -131,82 +123,224 @@ const DV = (() => {
   const known = new Set(CK.map(c => c.n));
   const sizesOf = (t) => { const m = X.sizes?.tables[t.n]; if (!m) return null; const sum = Object.values(m).reduce((a, c) => a + c.b, 0) || 1; return { m, sum, other: Object.entries(m).filter(([k]) => !known.has(k)) }; };
 
-  /* ---- columns ---- */
-  const tag = (t, title, cls = "") => `<span class="dv-tag ${cls}" title="${esc(title)}">${t}</span>`;
-  function tree() {
-    const q = X.q.trim().toLowerCase(); let shown = 0;
-    const body = ST.map(s => {
-      const l = s.t.filter(t => hit(t, s)); shown += l.length; if (!l.length) return X.q || X.u || X.rw || s.t.length ? "" : `<section class="dv-s"><div class="dv-sh flat">${mark(s.mk)}<span class="tx"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></span></div><p class="dv-none in">읽고 쓰는 코드를 찾지 못했습니다</p></section>`;
-      const open = q || X.u || X.rw || s === st() || X.open.has(s.id);
-      return `<section class="dv-s"><button class="dv-sh" data-dv-s="${esc(s.id)}" aria-expanded="${!!open}">${mark(s.mk)}<span class="tx"><b>${esc(s.label)}</b><small>${esc(s.sub)}</small></span><span class="n num">${l.length}</span><i class="cv">${ic(I.chev, 13)}</i></button>${open ? l.map(t => {
-        const [w, r] = cnt(t), m = q && !t.n.toLowerCase().includes(q) ? names(t).find(n => n.toLowerCase().includes(q)) : "", red = state(t) && t.lib !== "checkpoint_writes" && CK.some(c => c.lv === 2);
-        return `<button class="dv-t" data-dv-t="${esc(t.n)}" data-of="${esc(s.id)}" aria-current="${s === st() && t === tb()}" title="${esc(t.n)}"><span class="nm">${esc(t.lib === "none" ? "State 필드" : t.n)}${m ? `<small>${esc(m)}</small>` : ""}</span>${red ? `<i class="al" title="먼저 확인할 필드가 있습니다">${ic(I.warn, 14)}</i>` : ""}<span class="c w${w ? "" : " z"}">${w || "·"}</span><span class="c r${r ? "" : " z"}">${r || "·"}</span></button>`; }).join("") : ""}</section>`;
-    }).join("");
-    const u = X.u && ST.flatMap(s => s.t).flatMap(users).find(x => x.id === X.u);
-    return `<aside class="dv-a"><div class="dv-find">${ic(I.find)}<input id="dvq" value="${esc(X.q)}" placeholder="테이블, 필드 찾기" aria-label="테이블, 필드 찾기" autocomplete="off">${X.q ? `<button data-dv="clr" aria-label="지우기">${ic(I.x, 13)}</button>` : ""}</div>
-      <div class="dv-seg" role="group" aria-label="쓰기, 읽기로 거르기">${[["", "전체"], ["w", "쓰기"], ["r", "읽기"]].map(([k, l]) => `<button data-dv-rw="${k}" aria-pressed="${X.rw === k}">${l}</button>`).join("")}<span class="hd" aria-hidden="true"><span>쓰기</span><span>읽기</span></span></div>
-      ${u ? `<div class="dv-by"><b title="${esc(label(u))}">${esc(label(u))}</b><span>테이블 ${shown}개</span><button data-dv="u0" aria-label="거르기 해제">${ic(I.x, 13)}</button></div>` : ""}
-      <div class="dv-list" id="dvl">${body || `<p class="dv-none">맞는 테이블이 없습니다.</p>`}</div>
-      <div class="dv-foot">저장소 ${ST.length} · 테이블 ${ST.reduce((a, s) => a + s.t.filter(t => t.lib !== "none").length, 0)}${D.unknown.length ? `<button data-dv-dlg="un">확인 못함 ${D.unknown.length}</button>` : ""}</div></aside>`;
+  /* ---- what LangGraph's own tables and columns are for: fixed text, the same in every project ---- */
+  const LG = "LangGraph 기본 설명";
+  const LGT = {
+    checkpoints: "단계마다 남기는 저장 기록. 중단된 실행을 이 시점부터 다시 시작", blobs: "State 필드의 실제 값. 필드가 바뀔 때마다 새 행이 쌓임",
+    writes: "각 노드가 돌려준 값. 중단됐을 때 끝난 노드를 다시 실행하지 않게 함", migrations: "테이블 구조의 버전 번호. 대화 내용은 없음",
+    store: "대화가 바뀌어도 유지할 기억", store_migrations: "테이블 구조의 버전 번호", vectors: "store의 기억을 의미로 찾기 위한 임베딩", vector_migrations: "임베딩 테이블 구조의 버전 번호" };
+  const LGC = {
+    thread_id: "대화를 구분하는 값", checkpoint_ns: "서브 그래프 구분", checkpoint_id: "저장 시점", parent_checkpoint_id: "바로 앞 저장 시점", type: "값을 저장한 형식",
+    checkpoint: (t) => split(t) ? "작은 값과 필드별 버전 번호" : "State 전체", metadata: "몇 번째 단계인지 등", channel: "State 필드 이름", version: "필드가 바뀔 때마다 증가",
+    blob: (t) => t.lib === "writes" ? "노드가 돌려준 값" : "State 필드의 값", task_id: "노드 실행 1건", task_path: "노드 실행의 위치", idx: "저장 순서", v: "버전 번호",
+    prefix: "기억의 구분 (namespace)", key: "기억 이름", value: (t) => t.lib === "store" ? "기억 내용" : "노드가 돌려준 값", field_name: "임베딩한 필드", embedding: "임베딩", created_at: "만든 시각", updated_at: "고친 시각", expires_at: "지울 시각", ttl_minutes: "유지 시간 (분)" };
+  const lgCol = (t, c) => { const x = LGC[c]; return typeof x === "function" ? x(t) : x || ""; };
+  const AUTO = { checkpoints: () => whole ? "LangGraph가 단계마다 State 전체를 저장" : "LangGraph가 단계마다 저장", blobs: () => "LangGraph가 바뀐 필드만 저장", writes: () => "LangGraph가 노드마다 저장" };
+
+  /* ---- small pieces ---- */
+  const none = '<span class="rs-mu">—</span>';
+  const chip = (cls, t, title = "") => `<span class="rs-chip ${cls}"${title ? ` title="${esc(title)}"` : ""}>${t}</span>`;
+  const RW = { read: () => chip("r", "Read"), write: () => chip("w", "Write"), call: () => chip("c", "Call") };
+  const why1 = (w) => w?.t ? esc(w.t) : chip("u", "설명 없음", "코드에서 용도를 적은 글을 찾지 못했습니다");
+  const from = (w) => w?.t ? `<span class="rs-src">출처: ${w.at ? LONG(w.at) : LG}</span>` : "";
+  const cap = (l, f, n = 4) => l.length ? `<span class="rs-ns" ${l.length > n ? `title="${esc(l.map(u => label(u.k, u.n)).join("\n"))}"` : ""}>${l.slice(0, n).map(f).join("")}${l.length > n ? `<span class="rs-mu">외 ${l.length - n}</span>` : ""}</span>` : none;
+  const nm = (u) => `<span class="mono">${esc(label(u.k, u.n))}</span>`;
+  const go1 = '<span class="rs-go" aria-hidden="true">' + ic(I.chev, 14) + "</span>";
+  const pos = (...p) => p.map(encodeURIComponent).join("/");
+  const at = () => String(S.ix || "db").split("/").map(x => { try { return decodeURIComponent(x); } catch { return x; } });
+  const seg = (l) => { const t = uniq(l.map(x => x.type)); if (X.ty !== "All" && !t.includes(X.ty)) X.ty = "All"; return `<span class="ix-seg rs-seg" role="group" aria-label="종류">${["All", ...t].map(k => `<button data-rs-ty="${esc(k)}" aria-pressed="${X.ty === k}">${esc(k)} <span class="num">${k === "All" ? l.length : l.filter(x => x.type === k).length}</span></button>`).join("")}</span>`; };
+  const ORDER = ["Relational", "Document", "Key-value", "Vector", "Object", "LLM", "Decision", "Embedding", "External API", "Observability"];
+  const SUB = { Relational: "SQL", Document: "NoSQL", "Key-value": "NoSQL", Vector: "Search", Object: "Files" };
+  const groups = (l, row) => uniq(l.map(x => x.type)).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).filter(t => X.ty === "All" || X.ty === t).map(t => `<h3 class="rs-gh">${esc(t)}${SUB[t] ? `<small>${SUB[t]}</small>` : ""}</h3>${l.filter(x => x.type === t).map(row).join("")}`).join("");
+  const crumb = (...p) => `<nav class="rs-cr" aria-label="위치">${p.map(([t, k], i) => i < p.length - 1 ? `<button data-rs="${esc(k)}">${t}</button>${ic(I.chev, 13)}` : `<b aria-current="page">${t}</b>`).join("")}</nav>`;
+  const kv = (l) => `<dl class="rs-kv">${l.filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  const envB = (n) => IXD?.env?.some(e => e.name === n) ? `<button class="rs-env mono" data-rs="${esc(pos("env", n))}" title="Environment에서 보기">${esc(n)}</button>` : `<span class="mono">${esc(n)}</span>`;
+  const list = (cls, head, rows) => `<div class="rs-ls ${cls}"><div class="rs-r rs-hd" aria-hidden="true">${head.map(h => `<span>${h}</span>`).join("")}</div>${rows}</div>`;
+  const empty = (b, p, more = "") => `<div class="dv-empty"><b>${b}</b><p>${p}</p>${more}</div>`;
+
+  /* ---- Storage ---- */
+  const UNIT = { Relational: ["Tables", "Table"], Document: ["Collections", "Collection"], "Key-value": ["Keys", "Key"], Vector: ["Collections", "Collection"], Object: ["Containers", "Container"] };
+  const unit = (s, n) => (UNIT[s.type] || UNIT.Relational)[n === 1 ? 1 : 0];
+  const envs = (s) => uniq(s.conn.map(c => c.env[0]).filter(Boolean));
+  const key = (t) => t.unk ? "~" : t.n;
+  const purposeS = (s) => s.lib ? { t: [s.t.some(isCk) ? "대화 상태(checkpoint)" : "", s.t.some(t => t.lib === "store") ? "장기 기억(store)" : ""].filter(Boolean).join("와 ") + (s.t.some(t => t.lib === "store") ? "을" : "를") + " 저장" } : s.why;
+  const purposeT = (t) => t.lib && LGT[t.lib] ? { t: t.lib === "checkpoints" && !split(t) ? "단계마다 State 전체를 남기는 저장 기록. 중단된 실행을 이 시점부터 다시 시작" : LGT[t.lib] } : t.why;
+  const usedBy = (acc) => {  // "Node 3, API 2"
+    const l = who(acc), n = (k) => l.filter(u => u.k === k).length, all = l.some(u => u.k === "lib");
+    return [all ? "모든 노드" : n("node") ? `Node ${n("node")}` : "", n("tool") ? `Tool ${n("tool")}` : "", n("api") ? `API ${n("api")}` : "", n("start") ? `Start ${n("start")}` : "", !all && !n("node") && !n("tool") && !n("api") && n("fn") ? `Function ${n("fn")}` : ""].filter(Boolean).join(", ") || none;
+  };
+  const connOf = (s) => { const e = envs(s); return e.length ? `<span class="mono">${e.slice(0, 2).map(esc).join(", ")}${e.length > 2 ? ` <span class="rs-mu">외 ${e.length - 2}</span>` : ""}</span>` : `<span class="rs-mu">${s.conn[0] ? "접속 변수 찾지 못함" : "연결 코드 찾지 못함"}</span>`; };
+  const more = () => `${D.unknown.length ? `<button class="btn sm" data-dv-dlg="un">확인 못함 ${D.unknown.length}</button>` : ""}${IXD?.tables?.length ? `<button class="btn sm" data-rs="${pos("db", "~rel")}">Relations</button>` : ""}`;
+  function storeRow(s) {
+    const acc = s.t.flatMap(t => t.acc), real = s.t.filter(t => !t.unk);
+    return `<button class="rs-r" data-rs="${esc(pos("db", s.id))}">${mark(s.kind)}<span class="rs-n"><b>${esc(s.label)}</b>${connOf(s)}</span><span class="rs-w">${why1(purposeS(s))}</span><span data-h="Contains">${real.length ? `${real.length} ${unit(s, real.length)}` : ""}${s.t.some(t => t.unk) ? chip("u", "이름 확인 못함") : ""}${!s.t.length ? `<span class="rs-mu">쓰는 코드 못 찾음</span>` : ""}</span><span data-h="Used by">${acc.length ? usedBy(acc) : none}</span><span data-h="Access">${["read", "write"].filter(k => acc.some(a => rwOf(a).includes(k))).map(k => RW[k]()).join("") || none}</span>${go1}</button>`;
   }
-  const label = (u) => u.k === "node" ? (() => { const [g, n] = u.n.split(" › "); return ([gLabel(g), n].filter(Boolean).join(" › ") || u.n); })() : u.n;
-  const rwTag = (k, n) => `<span class="dv-rw ${k}${n ? "" : " z"}">${k === "w" ? "쓰기" : "읽기"}<b class="num">${n}</b></span>`;
-  function saySaver() {
-    if (!savers.length) return "코드에서 체크포인터를 찾지 못했습니다. 아래는 저장된다면 들어갈 State 필드입니다.";
-    if (!live.length) return "체크포인터가 메모리에만 저장합니다. 프로그램이 꺼지면 사라집니다.";
-    if (D.ck.exit.length) return "실행이 끝날 때 한 번만 저장하는 설정(durability=\"exit\")이 있습니다.";
-    return "";
+  const stateNote = () => live.length || !CK.length ? "" : `<div class="rs-note">${icon("db")}<span>${esc(saySaver())}</span><button class="btn sm" data-rs="${pos("db", "ck", "State")}">State 필드 보기</button></div>`;
+  function storage(p) {
+    if (p[1] === "ck") return tablePage({ id: "ck", label: "LangGraph", conn: [], type: "" }, STATE);
+    const s = ST.find(x => x.id === p[1]);
+    if (!s) return ST.length ? `<div class="rs-bar">${seg(ST)}<span class="rs-more">${more()}</span></div>${stateNote()}${list("rs-st", ["", "Storage", "Purpose", "Contains", "Used by", "Access", ""], groups(ST, storeRow))}`
+      : `${D.unknown.length || IXD?.tables?.length ? `<div class="rs-bar"><span class="rs-more">${more()}</span></div>` : ""}${stateNote()}${empty("코드에서 저장소를 찾지 못했습니다", "SQL, SQLAlchemy, SQLModel, MongoDB, Redis, 벡터 DB, Blob Storage, LangGraph 체크포인터를 찾아봤습니다.")}`;
+    const t = p[2] && s.t.find(x => key(x) === p[2]);
+    return t ? tablePage(s, t) : storePage(s);
   }
-  function fields(s, t) {
-    const ck = state(t), z = ck && sizesOf(t), [w, r] = cnt(t);
-    const head = `<header><div class="ti"><h2 title="${esc(t.n)}">${esc(t.lib === "none" ? "State 필드" : t.n)}</h2>${ck ? "" : rwTag("w", w) + rwTag("r", r)}${t.guess ? tag("추정", "코드에 저장 방식의 이름만 글자로 적혀 있습니다") : ""}${t.soft ? tag("이름이 바뀔 수 있음", "환경 변수의 기본값이거나, 코드가 여러 이름 중에서 고릅니다") : ""}${!t.lib && t.infra && !t.acc.length && !t.cols.length ? tag("추정", "SQL 문자열에서만 봤습니다") : ""}
-        ${ck && pg && t.db === "postgres" ? `<button class="btn dv-sz" data-dv-dlg="${X.dlg || "size"}">${ic(I.rul)}${X.sizes ? "크기 다시 확인" : "DB에서 크기 확인"}</button>` : ""}</div>
-      ${(() => { const c = s.conn, env = [...new Set(c.flatMap(x => x.env))], say = ck || t.lib ? saySaver() : ""; return say || env.length || c.length ? `<p>${say ? `<span>${esc(say)}</span>` : ""}${D.ck.exit.length && ck ? lk(D.ck.exit[0]) : ""}${env.slice(0, 4).map(e => `<span class="dv-ev" title="연결에 쓰는 환경 변수 이름">${esc(e)}</span>`).join("")}${c[0] ? lk(c[0].at) : ""}${t.def ? `<span>만드는 곳</span>${lk([t.def.file, t.def.line])}` : ""}</p>` : ""; })()}
-      ${ck && whole ? `<p>${esc(s.sub)} 체크포인터는 단계마다 State 전체를 한 행에 넣습니다. 바뀌지 않은 필드도 매번 다시 저장됩니다.</p>` : ""}</header>`;
-    let l = ck ? [...CK] : t.cols, cold = [];
-    if (z) l.sort((a, b) => (z.m[b.n]?.b || 0) - (z.m[a.n]?.b || 0)); else if (ck) { cold = l.filter(c => !c.lv && c.n !== X.f); l = X.more ? [...l.filter(c => !cold.includes(c)), ...cold] : l.filter(c => !cold.includes(c)); }
-    const seen = (c) => X.u && !users(t).some(x => x.id === X.u && (has(x, "w", c) || has(x, "r", c) || x.ag.has(c)));
+  const sName = (s) => `${esc(s.label)}${envs(s)[0] ? ` <span class="mono">${esc(envs(s)[0])}</span>` : ""}`;
+  function storePage(s) {
+    const mix = s.t.some(t => t.lib) && s.t.some(t => !t.lib), e = envs(s), ck = s.t.some(isCk) && saySaver();
+    const part = (t) => !t.lib ? "" : /^store|^vector/.test(t.lib) ? "Store" : "Checkpoint";
+    const row = (t) => `<button class="rs-r" data-rs="${esc(pos("db", s.id, key(t)))}"><b class="rs-n ${t.unk ? "" : "mono"}">${t.unk ? chip("u", "이름 확인 못함", "실행할 때 정해지는 이름입니다") : esc(t.n)}${flags(t)}</b><span class="rs-w">${t.unk ? `<span class="rs-mu">실행할 때 정해지는 이름</span>` : why1(purposeT(t))}</span><span data-h="${s.type === "Relational" ? "Columns" : "Fields"}" class="num">${t.cols.length || none}</span><span data-h="Written by">${cap(who(t.acc.filter(a => rwOf(a).includes("write"))), nm)}</span><span data-h="Read by">${cap(who(t.acc.filter(a => rwOf(a).includes("read"))), nm)}</span>${go1}</button>`;
+    const rows = uniq(s.t.map(part)).sort().map(g => `${g ? `<h3 class="rs-gh">${g}<small>LangGraph가 만드는 테이블</small></h3>` : mix ? `<h3 class="rs-gh">${unit(s, 2)}</h3>` : ""}${s.t.filter(t => part(t) === g).map(row).join("")}`).join("");
+    return `${crumb(["Storage", "db"], [sName(s)])}<header class="rs-top"><div><h2>${esc(s.label)}${chip("n", [s.type, SUB[s.type]].filter(Boolean).join(" · "))}</h2><p>${why1(purposeS(s))}</p>${from(purposeS(s))}${ck ? `<p class="rs-mu">${esc(ck)}</p>` : ""}</div>${kv([["Connection", e.map(envB).join("<br>") || `<span class="rs-mu">접속 변수 찾지 못함</span>`], ["Connected at", s.conn.slice(0, 5).map(c => LONG(c.at)).join("<br>") + (s.conn.length > 5 ? `<br><span class="rs-mu">외 ${s.conn.length - 5}</span>` : "") || `<span class="rs-mu">연결 코드 찾지 못함</span>`]])}</header>
+      ${e.length > 1 ? `<div class="rs-note">${icon("info")}<span>접속 변수가 ${e.length}개입니다. 어느 테이블이 어느 쪽에 있는지는 코드만으로 확인하지 못했습니다.</span></div>` : ""}
+      ${s.t.length ? list("rs-tb", [unit(s, 2), "Purpose", s.type === "Relational" ? "Columns" : "Fields", "Written by", "Read by", ""], rows) : empty("읽고 쓰는 코드를 찾지 못했습니다", "연결하는 코드는 있지만, 어떤 테이블을 쓰는지는 찾지 못했습니다.")}`;
+  }
+  const flags = (t) => `${t.guess ? chip("u", "추정", "코드에 저장 방식의 이름만 글자로 적혀 있습니다") : ""}${t.soft ? chip("u", "이름이 바뀔 수 있음", "환경 변수의 기본값이거나, 코드가 여러 이름 중에서 고릅니다") : ""}${!t.lib && t.infra && !t.acc.length && !t.cols.length ? chip("u", "추정", "SQL 문자열에서만 봤습니다") : ""}`;
+
+  /* one table: its columns on the left, the code that uses it on the right */
+  const cards = (t) => {  // one function that touches the table the same way in two lines is one card
+    const m = new Map();
+    for (const a of t.acc) for (const rw of rwOf(a)) { const k = [rw, a.fn, a.at[0], a.drop, a.op, a.fn ? a.cols.join() : a.at[1], JSON.stringify(a.who)].join("|"), c = m.get(k); if (c) { c.ats.push(a.at); c.as.push(a); } else m.set(k, { id: k, rw, a, as: [a], ats: [a.at] }); }
+    return [...m.values()];
+  };
+  function person(u) {
+    return `<span class="rs-p"><span class="k">${KIND[u.k] || "Function"}</span><b title="${esc(u.gs?.length > 1 ? u.gs.join("\n") : label(u.k, u.n))}">${u.k === "lib" ? "모든 노드" : esc(label(u.k, u.n))}</b>${u.gs?.length > 1 ? `<small>그래프 ${u.gs.length}개</small>` : ""}${u.k === "node" ? `<button class="rs-map" data-dv-go="${esc(u.n)}" title="지도에서 보기" aria-label="${esc(label(u.k, u.n))} 지도에서 보기">${icon("graph")}</button>` : ""}</span>`;
+  }
+  function card(c, t) {
+    const a = c.a, l = people(a), lost = !a.who.length, sel = X.u === c.id, said = l[0].k === "lib" ? AUTO[t.lib]?.() || "LangGraph가 저장" : a.op === "graph" ? "대화를 이어서 실행할 때 읽음" : a.op && a.op !== "setup" ? `<span class="mono">${esc(a.op)}()</span>` : a.fn && !lost ? `<span class="mono">${esc(a.fn)}()</span>` : a.op === "setup" ? "테이블을 만들거나 구조를 바꿈" : "";
+    const cols = a.cols.includes("*") ? `모든 ${t.cols.some(x => !x.seen) ? "컬럼" : "필드"}` : inOrder(t, a.cols).join(", ");
+    return `<div class="rs-use${sel ? " on" : ""}"><button class="rs-hit" data-rs-u="${esc(c.id)}" aria-pressed="${sel}" aria-label="${esc(l.map(u => label(u.k, u.n)).join(", "))}${a.cols.length ? " 컬럼 표시" : ""}"></button>
+      <div class="rs-who"><div>${l.slice(0, 5).map(person).join("")}</div>${a.drop ? chip("w", "Delete") : ""}${lost ? chip("u", "No caller found", "노드, Tool, API에서 이 함수를 부르는 길을 찾지 못했습니다") : ""}${a.conf && a.conf !== "confirmed" ? chip("u", "추정") : ""}</div>${l.length > 5 ? `<details class="rs-fold"><summary>외 ${l.length - 5}</summary>${l.slice(5).map(person).join("")}</details>` : ""}
+      <div class="rs-l">${said}${said ? " · " : ""}${c.ats.slice(0, 3).map(LONG).join(" ")}${c.ats.length > 3 ? ` <span class="rs-mu">외 ${c.ats.length - 3}</span>` : ""}</div>${cols ? `<div class="rs-c">${esc(cols)}${a.some ? " 외 확인 못한 이름" : ""}</div>` : ""}${a.cond?.length ? `<div class="rs-c">조건: ${esc(a.cond.join(", "))}</div>` : ""}</div>`;
+  }
+  const inOrder = (t, l) => { const o = new Map(t.cols.map((c, i) => [c.name.toLowerCase(), i])), n = (x) => o.get(x.toLowerCase()) ?? 1e6; return [...l].sort((a, b) => n(a) - n(b)); };
+  const NOTDEL = "다른 서비스가 쓰거나 이름을 실행할 때 정할 수 있어, 이 결과만 보고 삭제하면 안 됩니다.";
+  function tablePage(s, t) {
+    const ck = state(t), z = ck && sizesOf(t), all = cards(t), sf = ck && CK.find(c => X.f === "state:" + c.n), col = !sf && t.cols.find(c => c.name === X.f)?.name;
+    if (!sf && !col) X.f = ""; if (!all.some(c => c.id === X.u)) X.u = "";
+    const picked = all.find(c => c.id === X.u);
+    const def = !t.lib && t.cols.some(c => !c.seen), known = t.cols.filter(c => !def || !c.seen), extra = def ? t.cols.filter(c => c.seen) : [];
+    const word = s.type === "Relational" || def || t.lib ? "Column" : "Field";
     const row = (c) => {
-      const n = ck ? c.n : c.name, us = users(t), pw = us.some(x => does(x, "w") && has(x, "w", n)) ? " w" : "", pr = us.some(x => does(x, "r") && has(x, "r", n)) ? " r" : "";
-      const right = z ? (() => { const q = z.m[n], sh = q ? q.b / z.sum * 100 : 0; return `<span class="dv-real"><span class="bar"><i style="width:${q ? Math.max(sh, .6) : 0}%"></i></span><b class="num">${!q ? "" : sh < 1 ? "<1%" : Math.round(sh) + "%"}</b><small>${q ? `최대 ${size(q.max)}` : "표본에 없음"}</small></span>`; })()
-        : ck ? `<span class="why">${c.why.map((x, i) => `<span class="${c.lv === 2 && !i ? "bad" : ""}">${c.lv === 2 && !i ? ic(I.warn, 13) : ""}<span>${esc(why(x))} <small>${esc(at0(x.at))}</small></span></span>`).join("")}</span>`
-        : `<span class="ty">${esc(c.type || (c.seen ? "타입 모름" : ""))}${c.null === false && !c.pk ? " <small>NOT NULL</small>" : ""}</span>`;
-      return `<button class="dv-f${ck ? " ck" : ""}${seen(n) ? " dim" : ""}" data-dv-f="${esc(n)}" aria-pressed="${X.f === n}"><span class="nm">${c.pk ? `<i class="k">PK</i>` : c.fk ? `<i class="k fk" title="${esc(c.fk)}">FK</i>` : ""}${esc(n)}${ck && c.t ? `<small title="${esc(c.t)}">${esc(shortT(c.t))}</small>` : ""}</span>${right}<span class="dv-pt${pw}${pr}"></span></button>`;
+      const n = c.name, w = t.acc.filter(a => hits(a, "write", n)), r = t.acc.filter(a => hits(a, "read", n)), lit = picked && picked.as.some(a => hits(a, "write", n) || hits(a, "read", n));
+      return `<button class="rs-r${t.lib ? " d" : ""}${lit ? " lit" : picked && !t.lib ? " dim" : ""}" ${t.lib ? "disabled" : `data-rs-c="${esc(n)}" aria-pressed="${X.f === n}"`}><span class="rs-cn"><b class="mono">${esc(n)}</b>${c.pk ? chip("k", "PK") : ""}${c.fk ? chip("k", "FK") : ""}${c.fk ? `<small>→ ${esc(c.fk)}</small>` : ""}</span><span class="rs-ty" data-h="Type">${c.type ? `<span class="mono">${esc(c.type)}</span>` : '<span class="rs-mu">타입 없음</span>'}</span>${t.lib ? `<span class="rs-de">${esc(lgCol(t, n)) || none}</span>` : !w.length && !r.length ? `<span class="rs-2">${chip("n", "Not found in code", `이 이름을 쓰는 코드를 찾지 못했습니다. ${NOTDEL}`)}</span>` : `<span data-h="Written by">${cap(who(w), nm)}</span><span data-h="Read by">${cap(who(r), nm)}</span>`}</button>`;
     };
-    const rest = ck && !z && (cold.length || X.more) ? `<button class="dv-more" data-dv="more" aria-expanded="${X.more}">${X.more ? "접기" : `나머지 필드 ${cold.length}개`}<small>${X.more ? "" : "커질 이유를 코드에서 찾지 못했습니다"}</small></button>` : "";
-    const none = !l.length && !rest ? `<p class="dv-none">${ck ? "State 필드를 찾지 못했습니다." : "코드에 필드 이름이 나오지 않습니다."}</p>` : ck && !z && !CK.some(c => c.lv) ? `<p class="dv-none">코드에서 크게 늘어날 이유가 있는 필드를 찾지 못했습니다. 실제 크기는 DB에서만 알 수 있습니다.</p>` : "";
-    const other = z && z.other.length ? `<p class="dv-none">State 필드가 아닌 항목 ${z.other.length}개, ${Math.round(z.other.reduce((a, [, c]) => a + c.b, 0) / z.sum * 100)}% <span class="muted">(LangGraph가 다음 노드를 정할 때 쓰는 값이거나, 지도가 모르는 필드)</span></p>` : "";
+    const head = `<div class="rs-r rs-hd${t.lib ? " d" : ""}" aria-hidden="true"><span>${word}</span><span>Type</span>${t.lib ? "<span>Description</span>" : "<span>Written by</span><span>Read by</span>"}</div>`;
+    const e = envs(s), sizeB = ck && pg && t.db === "postgres" ? `<button class="btn sm" data-dv-dlg="size">${ic(I.rul)}${X.sizes ? "크기 다시 확인" : "DB에서 크기 확인"}</button>` : "";
+    const say = t === STATE || isCk(t) ? saySaver() : "";
+    return `${t === STATE ? crumb(["Storage", "db"], ["State 필드"]) : crumb(["Storage", "db"], [sName(s), pos("db", s.id)], [t.unk ? "이름 확인 못함" : `<span class="mono">${esc(t.n)}</span>`])}
+      <header class="rs-top"><div><h2>${t === STATE ? "State 필드" : t.unk ? "이름 확인 못함" : `<span class="mono">${esc(t.n)}</span>`}${t.lib && t !== STATE ? chip("n", "Created by LangGraph") : ""}${flags(t)}</h2><p>${t === STATE ? "체크포인터를 연결하면 저장되는 값" : t.unk ? "실행할 때 정해지는 이름입니다." : why1(purposeT(t))}</p>${t === STATE || t.unk ? "" : from(purposeT(t))}${say ? `<p class="rs-mu">${esc(say)} ${D.ck.exit.length ? lk(D.ck.exit[0]) : ""}</p>` : ""}</div>${t === STATE ? "" : kv([["Storage", esc(s.label)], ["Connection", e.length === 1 ? envB(e[0]) : e.length ? `<span class="rs-mu">${e.length}개 중 확인 못함</span>` : ""], ["Defined in", t.def ? LONG([t.def.file, t.def.line]) : ""], ["Size", sizeB]])}</header>
+      <div class="rs-two"><section class="rs-a" id="rsa">${t === STATE ? "" : `<div class="rs-ph"><h3>Schema</h3><small>${known.length ? def || t.lib ? `${known.length} columns` : `${word === "Column" ? "Columns" : "Fields"} seen in code ${known.length}` : ""}</small></div>${t.cols.length ? head + known.map(row).join("") + (extra.length ? `<h3 class="rs-gh">Not in the definition<small>코드에는 나오지만 테이블 정의에 없는 이름</small></h3>${extra.map(row).join("")}` : "") : `<p class="rs-none">코드에서 구조를 찾지 못했습니다.</p>`}`}${ck ? stateRows(t, z) : ""}</section>
+      <aside class="rs-b" id="rsb"><div class="rs-ph"><h3>Used in</h3><small${col || sf ? ' class="mono"' : ""}>${esc(sf ? sf.n : col || "code")}</small>${X.f || X.u ? `<button class="rs-clr" data-rs-clr>Show all</button>` : ""}</div>${sf ? stateUse(sf) : codeUse(t, all, col)}${ck && !sf ? deletes() : ""}</aside></div>`;
+  }
+  function codeUse(t, all, col) {
+    const l = all.filter(c => !col || t.lib || c.as.some(a => hits(a, c.rw, col) || c.rw === "write" && a.cond?.includes(col)));
+    const part = col ? all.filter(c => !l.includes(c) && c.as.some(unsure)) : [];
+    const sec = (rw, h) => { const x = l.filter(c => c.rw === rw); return x.length ? `<h4>${h} <span class="num">${x.length}</span></h4>${x.map(c => card(c, t)).join("")}` : ""; };
+    if (t === STATE) return `<p class="rs-none">필드를 고르면 값을 바꾸는 노드와 읽는 노드가 나옵니다.</p>`;
+    return `${sec("write", "Write")}${sec("read", "Read")}${l.length ? "" : `<div class="rs-none"><b>${col ? "이 이름을 쓰는 코드를 찾지 못했습니다." : "쓰는 코드를 찾지 못했습니다."}</b><p>${NOTDEL}</p></div>`}${part.length ? `<h4>Not sure <span class="num">${part.length}</span></h4><p class="rs-none in">이 테이블을 쓰지만 어떤 컬럼인지 확인하지 못한 코드입니다.</p>${part.map(c => card(c, t)).join("")}` : ""}`;
+  }
+
+  /* the State fields a checkpointer keeps: sizes when pasted, else why one may grow, and who changes it */
+  const bySize = (z) => z ? [...CK].sort((a, b) => (z.m[b.n]?.b || 0) - (z.m[a.n]?.b || 0)) : CK;
+  function stateRows(t, z) {
+    const L = bySize(z), cut = !z && !X.more && L.length > 24 && !X.f.startsWith("state:") ? Math.max(24, L.filter(c => c.lv).length) : L.length;
+    const right = (c) => { const q = z?.m[c.n], sh = q ? q.b / z.sum * 100 : 0; return z ? `<span class="dv-real"><span class="bar"><i style="width:${q ? Math.max(sh, .6) : 0}%"></i></span><b class="num">${!q ? "" : sh < 1 ? "<1%" : Math.round(sh) + "%"}</b><small>${q ? `최대 ${size(q.max)}` : "표본에 없음"}</small></span>` : ""; };
+    const row = (c) => `<button class="rs-r d" data-rs-c="${esc("state:" + c.n)}" aria-pressed="${X.f === "state:" + c.n}"><span class="rs-cn"><b class="mono">${esc(c.n)}</b></span><span class="rs-ty" data-h="Type"><span class="mono" title="${esc(c.t || "")}">${esc(shortT(c.t || ""))}</span></span><span class="rs-de">${right(c)}${c.w.length ? `<span class="rs-cb"><span class="rs-mu">Changed by</span> ${cap(uniq(c.w, x => nodeId(x.who)).map(x => ({ k: "node", n: x.who })), nm, 3)}</span>` : c.api ? '<span class="rs-mu">API 요청이 채우는 필드</span>' : none}${c.why.map((x, i) => `<span class="rs-y${c.lv === 2 && !i ? " bad" : ""}">${c.lv === 2 && !i ? ic(I.warn, 13) : ""}<span>${esc(why(x))}</span></span>`).join("")}</span></button>`;
+    const other = z?.other.length ? `<p class="rs-none">State 필드가 아닌 항목 ${z.other.length}개, ${Math.round(z.other.reduce((a, [, c]) => a + c.b, 0) / z.sum * 100)}% (LangGraph가 다음 노드를 정할 때 쓰는 값이거나, 지도가 모르는 필드)</p>` : "";
     const note = z ? `<div class="dv-note"><span>${X.sizes.total[t.n] ? `테이블 전체 약 ${size(X.sizes.total[t.n])}. ` : ""}비중은 표본으로 계산했습니다. 표본에는 드문 큰 행이 빠질 수 있습니다.${X.sizes.first ? ` 표본에서 가장 오래된 체크포인트는 ${esc(X.sizes.first)} 주입니다.` : ""}${X.sizes.bad ? ` 읽지 못한 줄 ${X.sizes.bad}개는 뺐습니다.` : ""}</span><button class="btn sm" data-dv-dlg="big">가장 큰 행 찾기</button></div>
       <div class="dv-keep"><span>${X.saved ? `이 컴퓨터에 저장됨 · ${esc(X.saved)}` : "붙여넣은 결과는 이 화면에만 있습니다"}</span>${canSave() && !X.saved ? `<button class="btn sm" data-dv="save">이 컴퓨터에 저장</button>` : ""}<button class="btn sm" data-dv="drop">지우기</button></div>` : "";
-    const del = ck && live.length ? `<footer>${ic(I.trash)}${D.ck.deletes.length ? `<b>지우는 곳 ${D.ck.deletes.length}</b>${D.ck.deletes.slice(0, 4).map(d => lk([d.file, d.line])).join("")}<span>기간이 지난 대화를 지우는지는 이 코드에서 확인하세요</span>` : `<b>체크포인트를 지우는 코드를 찾지 못했습니다</b><span>DB나 배치 작업에서 지울 수도 있습니다</span>`}</footer>` : "";
-    return `<section class="dv-b"${z ? " data-private" : ""}>${head}<div class="dv-fh${ck ? " ck" : ""}">${ck ? `<span>State 필드 <b class="num">${CK.length}</b></span><span>${z ? "저장 크기 비중 (붙여넣은 표본)" : "먼저 볼 이유 (코드로 추정)"}</span>` : `<span>필드 <b class="num">${l.length}</b></span><span>타입</span>`}</div>
-      <div class="dv-fl" id="dvf">${none}${l.map(row).join("")}${rest}${other}</div>${note}${del}</section>`;
+    return `<div${z ? " data-private" : ""}><h3 class="rs-gh">Stored State fields <span class="num">${CK.length}</span><small>${z ? "저장 크기 비중 (붙여넣은 표본)" : t.lib === "blobs" || t.lib === "writes" ? "blob에 들어가는 값" : t === STATE ? "체크포인터가 저장할 값" : "checkpoint에 들어가는 값"}</small></h3>${note}${whole ? `<p class="rs-none">이 체크포인터는 단계마다 State 전체를 한 행에 넣습니다. 바뀌지 않은 필드도 매번 다시 저장됩니다.</p>` : ""}${CK.length ? "" : `<p class="rs-none">State 필드를 찾지 못했습니다.</p>`}${L.slice(0, cut).map(row).join("")}${cut < L.length ? `<button class="rs-rest" data-dv="more">나머지 필드 ${L.length - cut}개</button>` : ""}${other}</div>`;
   }
   const bars = (b) => { const m = Math.max(...b, 1), mb = m >= 1048576, v = b.map(x => mb ? +(x / 1048576).toFixed(1) : Math.round(x / 1024)), up = b.length > 2 && b.slice(1).every((x, i) => x / b[i] > 1.9 && x / b[i] < 2.1); return `<div class="dv-gr"><span>가장 큰 대화에서 이 필드, 최근 ${b.length}단계</span><div>${v.map((x, i) => `<i style="height:${Math.max(4, b[i] / m * 54)}px"><b class="num">${x}</b></i>`).join("")}</div><small>단위 ${mb ? "MB" : "KB"}${up ? ", 단계마다 약 2배" : ""}</small></div>`; };
-  function who(t) {
-    const ck = state(t), l = users(t), f = X.f, c = ck && f && CK.find(x => x.n === f);
-    const card = (u, k) => {
-      const [kl, kc] = KIND_KO[u.k] || KIND_KO.code, at = f && (u.of[k][f] || u.of[k]["*"]) || u.at[k][0], fs = u[k];
-      const fc = k === "ag" ? "State 통째로" : fs.has("*") ? "모든 필드" : fs.size ? (fs.size > 1 ? `필드 ${fs.size}${u.part[k] ? "+" : ""}` : [...fs][0]) : u.drop && k === "w" ? "행 삭제" : "필드 모름";
-      return `<div class="dv-u ${k}${X.u === u.id ? " on" : ""}"><span class="dv-kd ${kc}">${kl}</span><span class="tx"><button class="dv-um" data-dv-u="${esc(u.id)}" data-k="${k}" aria-pressed="${X.u === u.id}" title="${esc(label(u))}">${esc(label(u))}</button><span class="at">${lk(at)}${f ? "" : `<span class="fc" title="${esc([...fs].join(", "))}">${esc(fc)}</span>`}${f && u.gs.length > 1 ? `<small title="${esc(u.gs.join(", "))}">그래프 ${u.gs.length}개</small>` : ""}</span></span>${u.k === "node" ? `<button class="dv-go" data-dv-go="${esc(u.n)}" title="지도에서 보기" aria-label="${esc(label(u))} 지도에서 보기">${icon("graph")}</button>` : ""}</div>`;
-    };
-    const pick = (k) => l.filter(u => does(u, k) && (!f || (ck ? u[k].has(f) : has(u, k, f))));
-    const part = f && !ck ? l.filter(u => ["w", "r"].some(k => does(u, k) && !has(u, k, f) && u.part[k])) : [];
-    const grp = (cls, title, a) => a.length ? `<div class="dv-g ${cls}"><h3>${title}<b class="num">${a.length}</b></h3>${a.map(u => card(u, cls)).join("")}</div>` : "";
-    const w = pick("w"), ag = ck ? pick("ag") : [], r = pick("r");
-    const facts = c ? `<div class="dv-fact${c.lv === 2 ? " bad" : ""}"><h3>${esc(c.n)}<button data-dv-f="${esc(c.n)}" aria-label="선택 해제">${ic(I.x, 13)}</button></h3><ul>${c.why.map(x => `<li>${esc(why(x))} ${lk(x.at)}</li>`).join("") || `<li>크게 늘어날 이유를 코드에서 찾지 못했습니다.</li>`}${c.red ? `<li>합치는 함수 <code>${esc(c.red)}</code></li>` : ""}${c.sites.some(x => x?.[0]) ? `<li>정의 ${c.sites.map(lk).join(" ")}</li>` : ""}</ul>${c.lv ? `<p>코드만 보고 고른 후보입니다. 실제 크기는 DB에서 확인하세요.</p>` : ""}${X.grow?.f === c.n ? `<div data-private>${bars(X.grow.b)}</div>` : ""}</div>` : "";
-    const empty = !w.length && !ag.length && !r.length;
-    return `<aside class="dv-c" id="dvc">${facts}${c?.api ? `<p class="dv-none in">API 요청이 채우는 필드입니다.</p>` : ""}${grp("w", ck ? "값을 바꾸는 노드" : "쓰는 곳", w)}${grp("ag", "바꾸지 않고 다시 저장하는 노드", ag)}${grp("r", ck ? "State에서 읽는 노드" : "읽는 곳", r)}${part.length ? `<div class="dv-g un"><h3>이 필드를 쓰는지 확인 못한 곳<b class="num">${part.length}</b></h3>${part.map(u => card(u, does(u, "w") ? "w" : "r")).join("")}</div>` : ""}
-      ${empty && !part.length && !c?.api ? `<p class="dv-none">${f ? "이 필드를 쓰거나 읽는 코드를 찾지 못했습니다." : "이 테이블을 쓰거나 읽는 코드를 찾지 못했습니다."}</p>` : ""}</aside>`;
+  function stateUse(c) {
+    const sec = (h, l) => { const m = new Map(); for (const x of l) { const id = nodeId(x.who), u = m.get(id); if (u) u.gs.push(x.who); else m.set(id, { k: "node", n: x.who, gs: [x.who], at: x.at }); } return m.size ? `<h4>${h} <span class="num">${m.size}</span></h4>${[...m.values()].map(u => `<div class="rs-use">${person(u)}<div class="rs-l">${LONG(u.at)}</div></div>`).join("")}` : ""; };
+    return `<div class="rs-fact${c.lv === 2 ? " bad" : ""}"><ul>${c.why.map(x => `<li>${esc(why(x))} ${lk(x.at)}</li>`).join("") || `<li>크게 늘어날 이유를 코드에서 찾지 못했습니다.</li>`}${c.red ? `<li>합치는 함수 <code>${esc(c.red)}</code></li>` : ""}${c.sites.some(x => x?.[0]) ? `<li>정의 ${c.sites.map(lk).join(" ")}</li>` : ""}</ul>${c.lv ? `<p>코드만 보고 고른 후보입니다. 실제 크기는 DB에서 확인하세요.</p>` : ""}${X.grow?.f === c.n ? `<div data-private>${bars(X.grow.b)}</div>` : ""}</div>${c.api ? `<p class="rs-none in">API 요청이 채우는 필드입니다.</p>` : ""}${sec("Changed by", c.w)}${sec("Saved again unchanged", c.again)}${sec("Read by", c.r)}`;
   }
+  const deletes = () => !live.length ? "" : `<div class="rs-del"><h4>${ic(I.trash, 13)}Deleted at <span class="num">${D.ck.deletes.length}</span></h4>${D.ck.deletes.length ? `<div class="rs-l">${D.ck.deletes.slice(0, 6).map(d => LONG([d.file, d.line])).join("<br>")}</div><p>기간이 지난 대화를 지우는지는 이 코드에서 확인하세요.</p>` : `<p>체크포인트를 지우는 코드를 찾지 못했습니다. DB나 배치 작업에서 지울 수도 있습니다.</p>`}</div>`;
+  function saySaver() {
+    if (!savers.length) return "코드에서 체크포인터를 찾지 못했습니다. 저장된다면 들어갈 State 필드입니다.";
+    if (!live.length) return "체크포인터가 메모리에만 저장합니다. 프로그램이 꺼지면 사라집니다.";
+    return D.ck.exit.length ? "실행이 끝날 때 한 번만 저장하는 설정(durability=\"exit\")이 있습니다." : "";
+  }
+
+  /* ---- Models ---- */
+  const ids = (l, f) => { const n = {}; return l.map(x => { const k = f(x); n[k] = (n[k] || 0) + 1; return { ...x, id: n[k] > 1 ? `${k}#${n[k]}` : k }; }); };
+  const MD = ids(D?.models || [], m => `${m.type}:${m.n || m.envn || m.cls || "?"}`), AP = ids(D?.apis || [], a => a.n || "?");
+  const callers = (calls) => who(calls);
+  const mName = (m) => m.n ? `<b class="mono">${esc(m.n)}</b>` : m.envn ? `<b class="mono">${esc(m.envn)}</b>` : chip("u", "이름 확인 못함", m.unset ? "모델 이름을 넘기는 코드가 없습니다" : "실행할 때 정해지는 이름입니다");
+  const mSub = (m) => m.envn ? `<span class="rs-mu">${m.n ? `<span class="mono">${esc(m.envn)}</span>로 바꿀 수 있음` : "이름은 환경 변수로 지정"}</span>` : "";
+  const endp = (m) => m.env?.[0] ? envB(m.env[0]) : m.url ? `<span class="mono">${esc(m.url)}</span>` : "";
+  const endt = (m) => m.env?.[0] || m.url ? `<span class="mono">${esc(m.env?.[0] || m.url)}</span>` : "";
+  const cut2 = (l) => l?.length ? `<span title="${esc(l.join(", "))}">${esc(l.slice(0, 4).join(", "))}${l.length > 4 ? ` 외 ${l.length - 4}` : ""}</span>` : none;
+  function models(p) {
+    const m = p[1] && MD.find(x => x.id === p[1]);
+    if (!m) return MD.length ? `<div class="rs-bar">${seg(MD)}</div>${list("rs-md", ["", "Model", "Purpose", "Connection", "Called by", ""], groups(MD, x => `<button class="rs-r" data-rs="${esc(pos("md", x.id))}">${lineIc("llm", 30)}<span class="rs-n">${mName(x)}${mSub(x)}</span><span class="rs-w">${why1(x.why)}</span><span data-h="Connection">${esc(x.cls || "")}${endt(x) ? `<br>${endt(x)}` : ""}</span><span data-h="Called by">${cap(callers(x.calls), nm)}</span>${go1}</button>`))}`
+      : empty("코드에서 모델을 찾지 못했습니다", "LangChain 모델, OpenAI·Anthropic·Google 등 공급사 SDK, LiteLLM, 판단 모델을 부르는 코드를 찾아봤습니다.");
+    const L = m.type === "LLM", h = L ? ["Tools", "Output schema"] : m.type === "Decision" ? ["Labels", ""] : ["Used for", ""];
+    const row = (c) => `<div class="rs-r"><span class="rs-cn">${people(c).slice(0, 6).map(person).join("")}${people(c).length > 6 ? `<details class="rs-fold"><summary>외 ${people(c).length - 6}</summary>${people(c).slice(6).map(person).join("")}</details>` : ""}${c.who.length ? "" : chip("u", "No caller found")}<span class="rs-l">${LONG(c.at)}</span></span><span data-h="Method" class="mono">${esc(c.m)}</span>${L ? `<span data-h="Tools">${cut2(c.tools)}</span><span data-h="Output schema">${c.out ? `<span class="mono">${esc(c.out)}</span>` : none}</span>` : `<span class="rs-2" data-h="${h[0]}">${m.type === "Decision" ? esc((c.labels || []).join(", ")) || none : c.used ? `<span class="mono">${esc(c.used)}</span> 검색에 사용` : none}</span>`}</div>`;
+    return `${crumb(["Models", "md"], [m.type, "md"], [mName(m)])}<header class="rs-top"><div><h2>${mName(m)}${chip("n", m.type)}</h2>${mSub(m)}<p>${why1(m.why)}</p>${from(m.why)}</div>${kv([["Client", esc(m.cls || "") || `<span class="rs-mu">확인 못함</span>`], ["Endpoint", endp(m) || `<span class="rs-mu">${m.type === "Decision" || !m.at?.length ? "확인 못함" : "코드에 없음 (라이브러리 기본값)"}</span>`], ["Created at", (m.at || []).slice(0, 4).map(LONG).join("<br>")]])}</header>
+      <div class="rs-two"><section class="rs-a" id="rsa"><div class="rs-ph"><h3>Called by</h3><small class="num">${m.calls.length}</small></div>${m.calls.length ? `<div class="rs-r rs-hd" aria-hidden="true"><span>Caller</span><span>Method</span><span>${h[0]}</span><span>${h[1]}</span></div>${m.calls.map(row).join("")}` : `<p class="rs-none">이 모델을 부르는 코드를 찾지 못했습니다.</p>`}</section>
+      <aside class="rs-b" id="rsb"><div class="rs-ph"><h3>Parameters</h3><small>코드에 적힌 값</small></div>${(m.prm || []).length ? `<dl class="rs-kv rs-pr">${m.prm.map(([k, v, t]) => `<dt class="mono">${esc(k)}</dt><dd>${t === "env" ? envB(v) : `<span class="${t === "code" ? "mono" : ""}">${esc(v)}</span>`}</dd>`).join("")}</dl>` : `<p class="rs-none">코드에 적힌 값이 없습니다.</p>`}</aside></div>`;
+  }
+
+  /* ---- APIs ---- */
+  const aName = (a) => a.n ? `<b class="${a.type === "Observability" ? "" : "mono"}">${esc(a.n)}</b>` : chip("u", "주소 확인 못함", "실행할 때 정해지는 주소입니다");
+  const aIc = (a) => lineIc(a.type === "Observability" ? "observability" : "ext", 30);
+  function apis(p) {
+    const a = p[1] && AP.find(x => x.id === p[1]);
+    if (!a) return AP.length ? `<div class="rs-bar">${seg(AP)}</div>${list("rs-md", ["", "API", "Purpose", "Endpoints", "Called by", ""], groups(AP, x => { const e = uniq(x.calls.map(c => c.ep)); return `<button class="rs-r" data-rs="${esc(pos("ap", x.id))}">${aIc(x)}<span class="rs-n">${aName(x)}</span><span class="rs-w">${why1(x.why)}</span><span data-h="Endpoints"><span class="rs-ns" ${e.length > 5 ? `title="${esc(e.join("\n"))}"` : ""}>${e.slice(0, 5).map(y => `<span class="mono">${esc(y)}</span>`).join("")}${e.length > 5 ? `<span class="rs-mu">외 ${e.length - 5}</span>` : ""}</span></span><span data-h="Called by">${cap(callers(x.calls), nm)}</span>${go1}</button>`; }))}`
+      : empty("코드에서 외부 API 호출을 찾지 못했습니다", "httpx, requests, aiohttp로 부르는 주소와 Langfuse, LangSmith 같은 추적 도구를 찾아봤습니다.");
+    return `${crumb(["APIs", "ap"], [a.type, "ap"], [aName(a)])}<header class="rs-top"><div><h2>${aName(a)}${chip("n", a.type)}</h2><p>${why1(a.why)}</p>${from(a.why)}</div>${kv([["Address", a.env ? envB(a.n) : a.n && a.type !== "Observability" ? `<span class="mono">${esc(a.n)}</span>` : ""], ["Endpoints", String(uniq(a.calls.map(c => c.ep)).length)]])}</header>
+      ${list("rs-ap", ["Endpoint", "Tool / function", "Called by", "Code"], a.calls.map(c => `<div class="rs-r"><b class="mono rs-n">${esc(c.ep)}</b><span data-h="Function" class="mono">${esc(c.fn || "—")}</span><span data-h="Called by"><span class="rs-ns">${c.who.length ? people(c).slice(0, 6).map(person).join("") + (people(c).length > 6 ? `<span class="rs-mu">외 ${people(c).length - 6}</span>` : "") : chip("u", "No caller found")}</span></span><span data-h="Code">${LONG(c.at)}</span></div>`).join(""))}`;
+  }
+
+  /* ---- By node: everything one node or one endpoint uses ---- */
+  const runOrder = (g) => {  // as a run meets them: from the start, breadth first; what no edge reaches comes last
+    const nx = {}; for (const e of g.edges || []) (nx[e.source] ||= []).push(e.target);
+    const seen = new Set(), q = ["__start__", "START"]; while (q.length) { const x = q.shift(); if (seen.has(x)) continue; seen.add(x); q.push(...(nx[x] || [])); }
+    const at = [...seen]; return [...g.nodes].sort((a, b) => (at.indexOf(a.name) + 1 || 1e6) - (at.indexOf(b.name) + 1 || 1e6));
+  };
+  const UM = new Map();
+  function usesOf(k, n) {
+    const id = `${k}|${n}`; if (UM.has(id)) return UM.get(id);
+    const tools = new Set(k === "node" ? (() => { const [g, x] = n.split(" › "); return (G[g]?.nodes.find(y => y.name === x)?.events || []).filter(e => e.kind === "tool").map(e => e.extra?.tool || e.label); })() : []);
+    const mine = (a) => a.who.some(([x, y]) => x === k && y === n) ? "" : (a.who.find(([x, y]) => x === "tool" && tools.has(y)) || [])[1] ?? null;
+    const st = [], md = [], ap = [];
+    for (const s of ST) for (const t of s.t) for (const c of cards(t)) { if (c.a.op === "graph") continue; const v = mine(c.a); if (v !== null) st.push({ s, t, c, v }); }
+    for (const m of MD) for (const c of m.calls) { const v = mine(c); if (v !== null) md.push({ m, c, v }); }
+    for (const a of AP) for (const c of a.calls) { if (k === "node" && a.type === "Observability") continue; const v = mine(c); if (v !== null) ap.push({ a, c, v }); }
+    const out = { st, md, ap, n: st.length + md.length + ap.length }; UM.set(id, out); return out;
+  }
+  const NG = [...M.graphs].sort((a, b) => (b.kind === "main") - (a.kind === "main")).filter(g => g.nodes.length);
+  const EPS = uniq([...(M.entrypoints || []).flatMap(e => e.routes || []), ...(D ? [...D.tables.flatMap(t => t.acc), ...MD.flatMap(m => m.calls), ...AP.flatMap(a => a.calls)].flatMap(a => a.who.filter(w => w[0] === "api").map(w => w[1])) : [])]);
+  function byNode(p) {
+    const first = NG.flatMap(g => runOrder(g).map(n => `${g.id} › ${n.name}`)).find(n => usesOf("node", n).n) || (NG[0] && `${NG[0].id} › ${runOrder(NG[0])[0].name}`);
+    const [k, n] = p[1] && p[2] ? [p[1], p[2]] : first ? ["node", first] : ["api", EPS[0]];
+    if (!n) return empty("노드와 API를 찾지 못했습니다", "");
+    const b = (kk, full, text) => { const c = usesOf(kk, full).n, on = k === kk && n === full; return `<button class="rs-nb" data-rs="${esc(pos("nd", kk, full))}" aria-current="${on}"><span class="mono" title="${esc(text)}">${esc(text)}</span><small class="num${c ? "" : " z"}">${c}</small></button>`; };
+    const u = usesOf(k, n), via = (v) => v ? `<span class="rs-mu">tool ${esc(v)}</span>` : "";
+    const row = (i, a, rw, w, f) => `<div class="rs-r">${i}<span class="rs-n">${a}</span><span>${RW[rw]()}</span><span class="rs-w">${w || none}</span><span class="rs-l">${f}</span></div>`;
+    const sec = (h, l) => l.length ? `<h3 class="rs-gh">${h} <span class="num">${l.length}</span></h3>${l.join("")}` : "";
+    const obs = AP.filter(a => a.type === "Observability").map(a => a.n), auto = [live.length ? "checkpoint 저장" : "", ...obs.map(o => `${esc(o)} 전송`)].filter(Boolean);
+    const gn = (g) => NG.length > 1 ? gLabel(g.id) || displayName(g) : "";
+    return `<div class="rs-bn"><nav class="rs-side" id="rsa" aria-label="노드와 API">${NG.map(g => `<h3 class="rs-gh">${esc(gn(g) || "Nodes")}<small>실행 순서</small></h3>${runOrder(g).map(x => b("node", `${g.id} › ${x.name}`, x.name)).join("")}`).join("")}${EPS.length ? `<h3 class="rs-gh">API endpoints</h3>${EPS.map(x => b("api", x, x)).join("")}` : ""}</nav>
+      <section class="rs-main rs-un" id="rsb"><div class="rs-ph"><h3 class="mono">${esc(k === "node" ? label("node", n) : n)}</h3><small>이 코드가 쓰는 리소스 <span class="num">${u.n}</span></small>${k === "node" ? `<button class="btn sm" data-dv-go="${esc(n)}">${icon("graph")}지도에서 보기</button>` : ""}</div>
+      ${sec("Storage", u.st.map(({ s, t, c, v }) => row(mark(s.kind), `<button class="rs-o" data-rs="${esc(pos("db", s.id, key(t)))}">${t.unk ? "이름 확인 못함" : `<b class="mono">${esc(t.n)}</b>`}</button><span class="rs-mu">${esc(s.label)}</span>`, c.rw, [c.a.cols.includes("*") ? "모든 컬럼" : esc(inOrder(t, c.a.cols).join(", ")), c.a.drop ? "행 삭제" : "", c.a.cond?.length ? `<span class="rs-mu">조건 ${esc(c.a.cond.join(", "))}</span>` : "", via(v)].filter(Boolean).join("<br>"), `${c.a.fn ? `<span class="mono">${esc(c.a.fn)}</span><br>` : ""}${LONG(c.a.at)}`)))}
+      ${sec("Models", u.md.map(({ m, c, v }) => row(lineIc("llm", 30), `<button class="rs-o" data-rs="${esc(pos("md", m.id))}">${mName(m)}</button><span class="rs-mu">${esc(m.type)}${m.cls ? ` · ${esc(m.cls)}` : ""}</span>`, "call", [c.tools?.length ? `tool ${esc(c.tools.join(", "))}` : "", c.out ? `출력 <span class="mono">${esc(c.out)}</span>` : "", c.labels?.length ? esc(c.labels.join(", ")) : "", via(v)].filter(Boolean).join("<br>") || `<span class="mono">${esc(c.m)}</span>`, LONG(c.at))))}
+      ${sec("APIs", u.ap.map(({ a, c, v }) => row(aIc(a), `<button class="rs-o" data-rs="${esc(pos("ap", a.id))}"><b class="mono">${esc(c.ep)}</b></button><span class="rs-mu">${esc(a.n || "주소 확인 못함")}</span>`, "call", v ? via(v) : `<span class="mono">${esc(c.fn || "")}</span>`, LONG(c.at))))}
+      ${u.n ? "" : `<p class="rs-none">이 코드가 쓰는 저장소, 모델, API를 찾지 못했습니다.</p>`}${k === "node" && auto.length ? `<p class="rs-none">${auto.join("과 ")}은 모든 노드에서 자동으로 일어나므로 여기서 제외합니다.</p>` : ""}</section></div>`;
+  }
+
+  /* ---- Disconnected: in the deployment files, never reached by this code ---- */
+  const disc = () => `<div class="rs-note"><span><b>배포 파일에는 있지만 에이전트 코드에 접속하는 곳이 없습니다.</b> 연결이 끊긴 장애 상태를 뜻하지 않습니다.</span></div>${D.off.length ? list("rs-di", ["", "Resource", "Used by", "Defined in"], D.off.map(o => `<div class="rs-r">${o.label === "MinIO" ? brand("minio", 30) : mark(o.kind)}<span class="rs-n"><b>${esc(o.label)}</b><span class="rs-mu">${esc(o.type)}${o.n ? ` · <span class="mono">${esc(o.n)}</span>` : ""}</span></span><span data-h="Used by">${o.users.length ? `${o.users.map(u => `<span class="mono">${esc(u)}</span>`).join(", ")} 서비스` : `<span class="rs-mu">쓰는 서비스 확인 못함</span>`}</span><span data-h="Defined in">${LONG(o.at)}</span></div>`).join("")) : empty("해당하는 리소스가 없습니다", "배포 파일에 정의된 저장소는 모두 코드에서 접속하거나, 접속 여부를 확인하지 못했습니다.")}`;
 
   /* ---- dialogs ---- */
   const Q1 = /*__DV_SIZE__*/"", Q2 = /*__DV_BIG__*/"";
-  const UN = { sql: "실행할 때 만들어지는 SQL", name: "테이블 이름이 실행할 때 정해짐", llm: "LLM이 SQL을 만듦", parse: "SQL을 해석하지 못함", lib: "라이브러리는 있지만 읽고 쓰는 코드를 찾지 못함" };
+  const UN = { sqlfile: "해석하지 못한 .sql 파일", sql: "실행할 때 만들어지는 SQL", name: "테이블 이름이 실행할 때 정해짐", llm: "LLM이 SQL을 만듦", parse: "SQL을 해석하지 못함", lib: "라이브러리는 있지만 읽고 쓰는 코드를 찾지 못함" };
   function dialog() {
     if (!X.dlg) return "";
     const top = (t, cls) => `<div class="dv-dim" data-dv="shut"></div><div class="dv-dlg ${cls || ""}" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${t}</h2><button class="icon-btn" data-dv="shut" aria-label="닫기">${ic(I.x)}</button></header>`;
-    if (X.dlg === "un") return `${top(`확인 못함 ${D.unknown.length}`, "s")}<p class="dv-say">코드만 보고는 어떤 테이블인지 알 수 없는 곳입니다. 왼쪽 목록에는 없습니다.</p><ul class="ul">${D.unknown.map(u => `<li><span>${UN[u.why] || esc(u.why)}${u.kind ? ` <small>${esc(D.stores.find(s => s.id === u.kind)?.label || u.kind)}</small>` : ""}</span>${lk([u.file, u.line])}</li>`).join("")}</ul></div>`;
+    if (X.dlg === "un") return `${top(`확인 못함 ${D.unknown.length}`, "s")}<p class="dv-say">코드만 보고는 어떤 테이블인지 알 수 없는 곳입니다. 목록에는 없습니다.</p><ul class="ul">${D.unknown.map(u => `<li><span>${UN[u.why] || esc(u.why)}${u.kind ? ` <small>${esc(D.stores.find(s => s.kind === u.kind)?.label || u.kind)}</small>` : ""}</span>${lk([u.file, u.line])}</li>`).join("")}</ul></div>`;
     const B = X.dlg === "big", cost = B ? [["읽는 양", "본문을 뺀 테이블 전체"], ["제한 시간", "쿼리마다 30초"], ["실행 시점", "사용이 적은 시간"], ["결과에 없는 것", "대화 내용, thread_id 원래 값"]] : [["읽는 양", "테이블마다 약 16 MB"], ["제한 시간", "쿼리마다 5초"], ["잠금 대기", "0.5초"], ["결과에 없는 것", "대화 내용, thread_id"]];
     return `${top("DB에서 크기 확인")}<div class="ix-seg dv-qs" role="group" aria-label="쿼리 종류"><button data-dv-dlg="size" aria-pressed="${!B}">필드별 비중</button><button data-dv-dlg="big" aria-pressed="${B}">가장 큰 행</button></div>
       <ol><li><div class="h"><b>쿼리 복사</b><span>읽기 전용입니다. 앱은 DB에 접속하지 않으니, DB를 볼 수 있는 사람이 실행하세요.</span></div><div class="cost">${cost.map(([a, b]) => `<span><b>${a}</b>${b}</span>`).join("")}</div><pre tabindex="0" aria-label="쿼리">${esc(B ? Q2 : Q1)}</pre><button class="btn" data-dv="copy">${ic(I.copy)}<span>쿼리 복사</span></button></li>
@@ -222,101 +356,95 @@ const DV = (() => {
   async function load() { if (!canSave() || !pg) return; const j = await call({ do: "load" }); if (!j.sizes || X.sizes) return; X.sizes = { bad: 0, first: "", total: {}, ...j.sizes }; X.grow = j.grow || null; X.saved = day(j.made); if (on()) draw(); }
   if (API) addEventListener("DOMContentLoaded", load);
 
-  /* ---- lines from the chosen field (or the chosen node) to the other side ---- */
-  function wires() {
-    const g = $("#dvw"), box = $(".dv"); if (!g || !box) return; g.innerHTML = "";
-    const fe = $("#dvf"), ce = $("#dvc"); if (!fe || !ce || !(X.f || X.u)) return;
-    const B = box.getBoundingClientRect(), F = fe.getBoundingClientRect(), C = ce.getBoundingClientRect(); if (C.left < F.right - 2) return;  // stacked: no room for lines
-    const t = tb(), us = users(t), mid = (r) => (r.top + r.bottom) / 2, vis = (r, a) => mid(r) > a.top + 2 && mid(r) < a.bottom - 2; let h = ""; const seen = new Set();
-    for (const f of $$(".dv-f", fe)) {
-      const n = f.dataset.dvF; if (X.f && n !== X.f) continue; const a = f.getBoundingClientRect(); if (!vis(a, F)) continue;
-      for (const e of $$(".dv-u .dv-um", ce)) {
-        const u = us.find(x => x.id === e.dataset.dvU), k = e.dataset.k; if (!u || X.u && u.id !== X.u || !(k === "ag" ? u.ag.has(n) : has(u, k, n))) continue;
-        const b = e.closest(".dv-u").getBoundingClientRect(); if (!vis(b, C)) continue;
-        const x1 = C.left - B.left - 1, x2 = b.left - B.left, sp = x1 + { w: 14, ag: 21, r: 28 }[k], y1 = mid(a) - B.top + { w: -6, ag: 0, r: 6 }[k], y2 = mid(b) - B.top, q = Math.min(6, Math.abs(y2 - y1) / 2), s = y2 > y1 ? 1 : -1;
-        h += `<path class="${k}" d="M${x1 + (k === "r" ? 0 : 7)} ${y1} H${sp - q} Q${sp} ${y1} ${sp} ${y1 + s * q} V${y2 - s * q} Q${sp} ${y2} ${sp + q} ${y2} H${x2 - (k === "r" ? 7 : 0)}"/>`;
-        const p = k === "r" ? `M${x2 - 8} ${y2 - 4.5} L${x2 - 1} ${y2} L${x2 - 8} ${y2 + 4.5}z` : `M${x1 + 8} ${y1 - 4.5} L${x1 + 1} ${y1} L${x1 + 8} ${y1 + 4.5}z`; if (!seen.has(p)) { seen.add(p); h += `<path class="h ${k}" d="${p}"/>`; }
-      }
-    }
-    g.innerHTML = h;
-  }
-
   /* ---- draw ---- */
-  const on = () => !!$("#v-infra .dv");
-  const notes = () => [D.parser ? "" : "SQL을 읽는 부품(sqlglot)을 불러오지 못해 SQL 문자열 안의 테이블과 필드는 빠져 있습니다. 앱을 업데이트하거나 다시 설치하면 돌아옵니다.", D.partial ? "코드가 많아 시간 안에 다 읽지 못했습니다. 빠진 테이블이 있을 수 있습니다." : ""].filter(Boolean).map(t => `<div class="dv-note top">${icon("warn")}<span>${t}</span></div>`).join("");
-  const html = () => !TOTAL ? `<div class="ix-canvas"><div class="dv-empty"><b>코드에서 테이블을 찾지 못했습니다</b><p>SQL, SQLAlchemy, SQLModel, MongoDB, Redis, 벡터 DB, LangGraph 체크포인터를 찾아봤습니다.${D.unknown.length ? ` 어떤 테이블인지 알 수 없는 곳은 ${D.unknown.length}곳 있습니다.` : ""}</p>${D.unknown.length ? `<button class="btn" data-dv-dlg="un">확인 못한 곳 보기</button>` : ""}</div>${dialog()}</div>`
-    : `<div class="dv-box">${notes()}<div class="dv" id="dvg">${tree()}${fields(st(), tb())}${who(tb())}<svg class="dv-w" id="dvw" aria-hidden="true"></svg></div>${dialog()}</div>`;
-  function draw(top) {
-    const v = $("#v-infra .dv-box, #v-infra .ix-canvas"); if (!v) return;
-    const ids = ["dvg", "dvl", "dvf", "dvc"], y = ids.map((i, n) => top && n > 1 ? 0 : $("#" + i)?.scrollTop || 0), a = document.activeElement, typed = a?.id === "dvq" ? a.selectionStart : null, was = a?.closest?.(".dv-box") && [...a.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
-    v.outerHTML = html(); bind(); ids.forEach((i, n) => { if (y[n] && $("#" + i)) $("#" + i).scrollTop = y[n]; });
-    if (typed != null) { const q = $("#dvq"); q.focus(); q.setSelectionRange(typed, typed); } else if (X.dlg) $(".dv-dlg .icon-btn")?.focus({ preventScroll: true }); else if (was) $(`.dv-box ${was}`)?.focus({ preventScroll: true });
-    wires(); pill();
+  const on = () => !!$("#v-infra .rs");
+  const notes = () => [D.parser ? "" : "SQL을 읽는 부품(sqlglot)을 불러오지 못해 SQL 문자열 안의 테이블과 필드는 빠져 있습니다. 앱을 업데이트하거나 다시 설치하면 돌아옵니다.", D.partial ? "코드가 많아 시간 안에 다 읽지 못했습니다. 빠진 항목이 있을 수 있습니다." : ""].filter(Boolean).map(t => `<div class="dv-note top">${icon("warn")}<span>${t}</span></div>`).join("");
+  const canBuild = () => NOTIFY?.acts?.rebuild || BR.enabled && BR.rebuild;
+  const oldNote = () => OLD ? `<div class="dv-note top">${icon("info")}<span>이전 버전으로 만든 지도라 용도, 모델, API 정보가 없습니다.${canBuild() ? " 다시 분석하면 보입니다." : ' <span class="mono">lgs build</span> 로 다시 만들면 보입니다.'}</span>${canBuild() ? `<button class="btn sm" data-dv="rebuild">다시 분석</button>` : ""}</div>` : "";
+  let was = "";
+  function html() {
+    const p = at(); if (was !== (S.ix || "db")) { was = S.ix || "db"; X.u = ""; if (!X.keep) X.f = ""; X.keep = false; }
+    const f = { db: storage, md: models, ap: apis, nd: byNode, di: disc }[p[0]] || storage;
+    return `<div class="rs">${oldNote()}${D ? notes() + `<div class="rs-pg">${f(p)}</div>${dialog()}` : ""}</div>`;
+  }
+  function draw(keep = true) {
+    const v = $("#v-infra .rs"); if (!v) return;
+    const box = [".rs-pg", "#rsa", "#rsb", ".rs-ls"], y = box.map(i => keep ? $("#v-infra " + i)?.scrollTop || 0 : 0), a = document.activeElement, was = a?.closest?.(".rs") && [...a.attributes].filter(x => x.name.startsWith("data-")).map(x => `[${x.name}="${CSS.escape(x.value)}"]`).join("");
+    v.outerHTML = html(); box.forEach((i, n) => { if (y[n] && $("#v-infra " + i)) $("#v-infra " + i).scrollTop = y[n]; });
+    if (X.dlg) $(".dv-dlg .icon-btn")?.focus({ preventScroll: true }); else if (was) $(`.rs ${was}`)?.focus({ preventScroll: true });
+    pill();
   }
   // the app's chat button floats above this page: out of the way while a dialog is open
   const pill = () => { try { if (IN_APP) parent.document.body.classList.toggle("dv-dlg-on", !!X.dlg); } catch {} };
   addEventListener("pagehide", () => { X.dlg = ""; pill(); });
-  function bind() { ["dvl", "dvf", "dvc"].forEach(i => $("#" + i)?.addEventListener("scroll", wires, { passive: true })); }
-  const see = () => { const e = $('.dv-t[aria-current="true"]'), l = $("#dvl"); if (e && l) { const r = e.getBoundingClientRect(), b = l.getBoundingClientRect(); if (r.top < b.top + 42 || r.bottom > b.bottom) l.scrollTop += r.top - b.top - 90; } const f = $('.dv-f[aria-pressed="true"]'); f?.scrollIntoView({ block: "nearest" }); };
-  const toMid = () => { const g = $("#dvg"), m = $(".dv-b"); if (g && m && m.offsetLeft < 20) g.scrollTop = m.offsetTop; };  // stacked (a narrow window): on to the fields
-  let from = null;  // the control a dialog was opened from: focus goes back to it
+  // scrolls the nearest scrolling box only: scrollIntoView also shifts the page itself inside the app's frame
+  const into = (el, top) => {
+    let b = el?.parentElement; while (b && !(/auto|scroll/.test(getComputedStyle(b).overflowY) && b.scrollHeight > b.clientHeight)) b = b.parentElement;
+    if (!b || b === document.body || b === document.documentElement) return;
+    const r = el.getBoundingClientRect(), v = b.getBoundingClientRect();
+    if (top || r.top < v.top) b.scrollTop += r.top - v.top; else if (r.bottom > v.bottom) b.scrollTop += Math.min(r.bottom - v.bottom, r.top - v.top);
+  };
+  const see = () => { for (const q of ['.rs-nb[aria-current="true"]', '.rs-r[aria-pressed="true"]']) into($("#v-infra " + q)); };
+  let from1 = null;  // the control a dialog was opened from: focus goes back to it
   document.addEventListener("click", (e) => {
-    const b = e.target.closest?.("#v-infra [data-dv], #v-infra [data-dv-s], #v-infra [data-dv-t], #v-infra [data-dv-f], #v-infra [data-dv-u], #v-infra [data-dv-rw], #v-infra [data-dv-dlg], #v-infra [data-dv-go]"); if (!b) return;
+    const b = e.target.closest?.("#v-infra :is([data-dv], [data-rs], [data-rs-ty], [data-rs-c], [data-rs-u], [data-rs-clr], [data-dv-dlg], [data-dv-go])"); if (!b) return;
     const d = b.dataset;
     if (d.dvGo) { const [g, n] = d.dvGo.split(" › "); go({ tab: "map", graph: g, node: n }); return; }
-    if (d.dvT) { X.s = d.of; X.t = d.dvT; X.f = ""; X.more = false; }
-    else if (d.dvS) { if (d.dvS === st().id) { X.open.delete(d.dvS); return; } X.open.has(d.dvS) ? X.open.delete(d.dvS) : X.open.add(d.dvS); }
-    else if (d.dvF !== undefined) { X.f = X.f === d.dvF ? "" : d.dvF; X.u = ""; }
-    else if (d.dvU !== undefined) { X.u = X.u === d.dvU ? "" : d.dvU; X.f = ""; }
-    else if (d.dvRw !== undefined) X.rw = d.dvRw;
-    else if (d.dvDlg) { if (!X.dlg) from = d.dvDlg; X.paste = X.dlg && X.dlg !== d.dvDlg ? "" : $("#dvp")?.value || ""; X.err = ""; X.dlg = d.dvDlg; }
+    if (d.rs) { const y = $("#v-infra .rs-side")?.scrollTop; go({ tab: "infra", ix: d.rs }); if (y && $("#v-infra .rs-side")) $("#v-infra .rs-side").scrollTop = y; if (b.classList.contains("rs-nb") && matchMedia("(max-width:900px)").matches) into($("#rsb"), 1); return; }
+    if (d.rsTy) X.ty = d.rsTy;
+    else if (d.rsC !== undefined) { X.f = X.f === d.rsC ? "" : d.rsC; X.u = ""; }
+    else if (d.rsU !== undefined) { X.u = X.u === d.rsU ? "" : d.rsU; }
+    else if ("rsClr" in d) X.f = X.u = "";
+    else if (d.dvDlg) { if (!X.dlg) from1 = d.dvDlg; X.paste = X.dlg && X.dlg !== d.dvDlg ? "" : $("#dvp")?.value || ""; X.err = ""; X.dlg = d.dvDlg; }
     else if (d.dv === "shut") { shut(); return; }
-    else if (d.dv === "clr") X.q = ""; else if (d.dv === "u0") X.u = ""; else if (d.dv === "more") X.more = !X.more;
+    else if (d.dv === "rebuild") { if (NOTIFY?.acts?.rebuild) NOTIFY.acts.rebuild(); else $("#rebuildBtn")?.click(); return; }
+    else if (d.dv === "more") X.more = true;
     else if (d.dv === "copy") { copyQ(b); return; }
     else if (d.dv === "save") { save(); return; }
     else if (d.dv === "drop") { X.sizes = X.grow = null; if (X.saved) call({ do: "drop" }); X.saved = ""; }
     else if (d.dv === "apply") {
       X.paste = $("#dvp").value;
-      try { if (X.dlg === "big") { X.grow = readGrow(X.paste); if (known.has(X.grow.f)) X.f = X.grow.f; else toast("가장 큰 행의 필드가 이 지도의 State에 없습니다"); } else { X.sizes = readSizes(X.paste); if (!X.sizes.tables[tb().n]) { const n = Object.keys(X.sizes.tables)[0]; if (ST[0].t.some(t => t.n === n)) { X.s = "ck"; X.t = n; } } } X.err = X.paste = X.dlg = ""; X.saved = ""; X.u = ""; }
+      try { if (X.dlg === "big") { X.grow = readGrow(X.paste); if (known.has(X.grow.f)) X.f = "state:" + X.grow.f; else toast("가장 큰 행의 필드가 이 지도의 State에 없습니다"); } else { X.sizes = readSizes(X.paste); const p = at(); if (!X.sizes.tables[p[2]]) { const n = Object.keys(X.sizes.tables)[0]; if (ST.some(s => s.id === p[1] && s.t.some(t => t.n === n))) S.ix = was = pos("db", p[1], n); } } X.err = X.paste = X.dlg = ""; X.saved = ""; X.u = ""; hashNow(); }
       catch (x) { X.err = x instanceof Bad ? x.message : "결과를 읽지 못했습니다."; }
     }
-    draw(d.dvT !== undefined);
-    if (d.dvT || d.dv === "apply" && !X.err) toMid();
+    draw(d.rsTy === undefined);
+    if (X.f && matchMedia("(max-width:900px)").matches && d.rsC !== undefined) into($("#rsb"), 1);
     if (X.err) $("#dvp")?.focus();
   });
   function copyQ(b) { const t = X.dlg === "big" ? Q2 : Q1, ok = () => { $("span", b).textContent = "복사됨"; }; (navigator.clipboard?.writeText(t) || Promise.reject()).then(ok).catch(() => { const a = Object.assign(document.createElement("textarea"), { value: t }); a.style.cssText = "position:fixed;left:-99px"; b.after(a); a.select(); document.execCommand("copy") ? ok() : toast("복사하지 못했습니다. 쿼리를 직접 선택해 복사하세요."); a.remove(); }); }
-  function shut() { X.dlg = X.err = X.paste = ""; draw(); $(`[data-dv-dlg="${from}"]`)?.focus({ preventScroll: true }); }
-  document.addEventListener("input", (e) => { if (e.target.id === "dvq") { X.q = e.target.value; draw(true); } });
+  function shut() { X.dlg = X.err = X.paste = ""; draw(); $(`#v-infra [data-dv-dlg="${from1}"]`)?.focus({ preventScroll: true }); }
   addEventListener("keydown", (e) => {  // before the map's own keys
-    if (!X.dlg || !on() && !$("#v-infra .dv-dlg")) return;
+    if (!X.dlg || !$("#v-infra .dv-dlg")) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); shut(); return; }
     if (e.key !== "Tab") return;
     const f = $$(".dv-dlg :is(button, textarea, pre[tabindex])"), i = f.indexOf(document.activeElement);
     if (e.shiftKey ? i <= 0 : i === f.length - 1 || i < 0) { e.preventDefault(); f.at(e.shiftKey ? -1 : 0).focus(); }
   }, true);
   (window.lgsFloats || []).push((w) => { if (w === "view" && X.dlg) { X.dlg = X.err = X.paste = ""; pill(); } });
-  document.fonts?.ready.then(wires);
 
-  /* ---- ways in: header search, a State field's panel, a node's panel, a table chip of 구성도 ---- */
-  function open(table, field = "", db = "") {
-    const s = ST.find(s => (!db || s.id === db) && s.t.some(t => t.n.toLowerCase() === table.toLowerCase())); if (!s) return false;
-    Object.assign(X, { s: s.id, t: s.t.find(t => t.n.toLowerCase() === table.toLowerCase()).n, f: field, u: "", q: "", rw: "", dlg: "", more: false });
-    IX.sub = "db"; IX.dbv = "list"; IX.sel = IX.node = null; go({ tab: "infra" }); requestAnimationFrame(() => { see(); toMid(); wires(); }); return true;
+  /* ---- ways in: header search, a State field's panel, a node's panel, a table chip of Deployment ---- */
+  function open(table, field = "", sid = "") {
+    const low = String(table).toLowerCase(), s = ST.find(s => (!sid || s.id === sid) && s.t.some(t => t.n.toLowerCase() === low)); if (!s) return false;
+    Object.assign(X, { f: field, u: "", dlg: "", keep: true }); was = "";
+    IX.sel = IX.node = null; go({ tab: "infra", ix: pos("db", s.id, s.t.find(t => t.n.toLowerCase() === low).n) }); requestAnimationFrame(see); return true;
   }
   let ix = null;
-  const index = () => ix ||= [ST.flatMap(s => s.t.filter(t => t.lib !== "none").map(t => ({ name: t.n, sub: s.label, ic: "db", more: "", desc: "", run: () => open(t.n, "", s.id) }))),
-    ST.flatMap(s => s.t.filter(t => !state(t)).flatMap(t => t.cols.map(c => ({ name: c.name, sub: `${t.n} · ${s.label}`, ic: "db", more: `${t.n}.${c.name}`, desc: "", run: () => open(t.n, c.name, s.id) }))))];
+  const index = () => ix ||= [ST.flatMap(s => s.t.filter(t => !t.unk).map(t => ({ name: t.n, sub: s.label, ic: "db", more: purposeT(t)?.t || "", desc: "", run: () => open(t.n, "", s.id) }))),
+    ST.flatMap(s => s.t.filter(t => !t.lib).flatMap(t => t.cols.map(c => ({ name: c.name, sub: `${t.n} · ${s.label}`, ic: "db", more: `${t.n}.${c.name}`, desc: "", run: () => open(t.n, c.name, s.id) })))),
+    [...MD.filter(m => m.n || m.envn).map(m => ({ name: m.n || m.envn, sub: `${m.type}${m.cls ? " · " + m.cls : ""}`, ic: "llm", more: m.env?.[0] || "", desc: "", run: () => go({ tab: "infra", ix: pos("md", m.id) }) })), ...AP.filter(a => a.n).map(a => ({ name: a.n, sub: a.type, ic: "http", more: a.calls.map(c => c.ep).join(" "), desc: "", run: () => go({ tab: "infra", ix: pos("ap", a.id) }) }))]];
   function ofState(it) {  // the State field's own panel: how the checkpointer keeps it
-    const c = CK.find(c => c.n === it.name); if (!c || !live.length) return "";
-    const t = ST[0].t.find(state); if (!t) return "";
-    return `<section class="fsec"><h3>${icon("db")}체크포인트 저장${c.lv ? ` <span class="ftag warn">먼저 볼 필드</span>` : ""}</h3><div class="dv-in">${c.why.map(w => `<p>${esc(why(w))} ${lk(w.at)}</p>`).join("") || `<p class="muted">크게 늘어날 이유를 코드에서 찾지 못했습니다.</p>`}<button class="btn sm" data-dv-open="${esc(t.n)}" data-f="${esc(c.n)}">${icon("db")}데이터에서 보기</button></div></section>`;
+    const c = CK.find(c => c.n === it.name); if (!c || !live.length || !saved) return "";
+    return `<section class="fsec"><h3>${icon("db")}체크포인트 저장${c.lv ? ` <span class="ftag warn">먼저 볼 필드</span>` : ""}</h3><div class="dv-in">${c.why.map(w => `<p>${esc(why(w))} ${lk(w.at)}</p>`).join("") || `<p class="muted">크게 늘어날 이유를 코드에서 찾지 못했습니다.</p>`}<button class="btn sm" data-dv-open="${esc(saved.n)}" data-sid="${esc(saved.s)}" data-f="${esc("state:" + c.n)}">${icon("db")}Storage에서 보기</button></div></section>`;
   }
-  function ofNode(g, n) {  // tables this node reaches
-    const id = nodeId(`${g.id} › ${n.name}`), l = ST.flatMap(s => s.t.filter(t => !t.lib).map(t => [t, users(t).find(u => u.id === id)])).filter(x => x[1]);
-    return l.length ? `<div class="dv-in dv-tabs"><span class="muted">데이터에서 열기</span>${l.map(([t, u]) => `<button class="chip" data-dv-open="${esc(t.n)}">${icon("db")}${esc(t.n)} <span class="muted">${does(u, "w") ? does(u, "r") ? "쓰기·읽기" : "쓰기" : "읽기"}</span></button>`).join("")}</div>` : "";
+  function ofNode(g, n) {  // the tables, models and APIs this node reaches
+    if (!D) return "";
+    const u = usesOf("node", `${g.id} › ${n.name}`), t = uniq(u.st, x => x.t).filter(x => !x.t.unk), rw = (x) => { const k = new Set(u.st.filter(y => y.t === x.t).map(y => y.c.rw)); return k.size > 1 ? "Read, Write" : k.has("write") ? "Write" : "Read"; };
+    const m = uniq(u.md.map(x => x.m)), a = uniq(u.ap.map(x => x.a)).filter(x => x.n);
+    return t.length || m.length || a.length ? `<div class="dv-in dv-tabs">${t.map(x => `<button class="chip" data-dv-open="${esc(x.t.n)}" data-sid="${esc(x.s.id)}">${icon("db")}${esc(x.t.n)} <span class="muted">${rw(x)}</span></button>`).join("")}${m.map(x => `<button class="chip" data-rs-open="${esc(pos("md", x.id))}">${icon("spark")}${esc(x.n || x.envn || x.cls || x.type)}</button>`).join("")}${a.map(x => `<button class="chip" data-rs-open="${esc(pos("ap", x.id))}">${icon("globe")}${esc(x.n)}</button>`).join("")}</div>` : "";
   }
-  document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-dv-open]"); if (b) open(b.dataset.dvOpen, b.dataset.f || ""); });
-  const nodesOf = (name) => ST.flatMap(s => s.t).filter(t => !t.lib && t.n.toLowerCase() === String(name).toLowerCase()).flatMap(users).filter(u => u.k === "node").flatMap(u => u.gs.map(n => [u, n])).map(([u, n]) => { const [graph, node] = n.split(" › "), a = u.at.w[0] || u.at.r[0]; return { graph, node, rw: does(u, "w") ? does(u, "r") ? "read+write" : "write" : "read", file: a[0], line: a[1], conf: u.conf || "inferred" }; });
-  return { on: !!D, nodesOf, total: ST.reduce((a, s) => a + s.t.filter(t => t.lib !== "none").length, 0), any: !!D && (TOTAL > 0 || D.unknown.length > 0), html, after: () => { bind(); see(); wires(); }, open, index, ofState, ofNode, wires, read: { sizes: readSizes, grow: readGrow } };
+  document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-dv-open], [data-rs-open]"); if (!b) return; if (b.dataset.rsOpen) go({ tab: "infra", ix: b.dataset.rsOpen }); else open(b.dataset.dvOpen, b.dataset.f || "", b.dataset.sid || ""); });
+  const nodesOf = (name) => { const m = new Map(); for (const t of D?.tables || []) if (!t.lib && t.n.toLowerCase() === String(name).toLowerCase()) for (const a of t.acc) for (const [k, n] of a.who) if (k === "node") { const u = m.get(n) || m.set(n, { rw: new Set(), at: a.at, conf: a.conf }).get(n); rwOf(a).forEach(x => u.rw.add(x)); } return [...m].map(([n, u]) => { const [graph, node] = n.split(" › "); return { graph, node, rw: u.rw.size > 1 ? "read+write" : [...u.rw][0], file: u.at[0], line: u.at[1], conf: u.conf || "inferred" }; }); };
+  const nodePos = (g, n) => pos("nd", "node", `${g} › ${n}`);
+  return { on: !!D, old: OLD, nodesOf, nodePos, count: { db: ST.length, md: MD.length, ap: AP.length, di: D?.off.length || 0 }, total: TOTAL, html, after: see, open, index, ofState, ofNode, crumb, read: { sizes: readSizes, grow: readGrow } };
 })();
 window.lgsData = DV;
