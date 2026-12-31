@@ -705,7 +705,7 @@ def unknown(thing):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["serve"]:
-        threading.stack_size(256 * 1024 * 1024 if sys.maxsize > 2**32 else 0)  # jedi recurses deeply
+        threading.stack_size((128 if sys.maxsize > 2**32 else 16) << 20)  # jedi recurses deeply (Windows takes less than 256 MB)
         t = threading.Thread(target=_serve)
         t.start()
         t.join()
