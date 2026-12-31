@@ -140,7 +140,7 @@ class Reader:
         except Exception:  # jedi gives up on some code (RecursionError, ...)
             names = []
         out = {(t["path"], t["line"], t["col"]): t for t in map(self.place, self._bound(names, q["file"], s))}
-        targets = [t for t in out.values() if t["path"]]
+        targets = sorted((t for t in out.values() if t["path"]), key=lambda t: (t["path"] != q["file"], t["path"], t["line"]))
         r: dict = {"targets": targets}
         if not targets:
             leaf = s._module_node.get_name_of_position((q["line"], col))
