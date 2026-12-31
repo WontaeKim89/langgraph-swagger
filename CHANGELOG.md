@@ -4,6 +4,23 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.60.0 · 2027-01-01
+
+**Connect to your databases in Infra: rows and queries**
+
+### New
+
+- Infra › Storage can connect to the PostgreSQL and MongoDB databases your project uses. It connects only when you press the button, with the address from your project's settings or one you type in. The driver is installed the first time (PostgreSQL about 4.5 MB, MongoDB about 1.4 MB).
+- Once connected, a table's Data tab shows its rows, 100 at a time, and Query runs SQL or a MongoDB call: at most 500 rows, 10 seconds, and it can be stopped.
+- A connection starts read-only. With the data-change switch on, inserts, updates and deletes show how many rows they change and are saved only when you apply them; after 60 seconds they are rolled back. MongoDB cannot roll back an applied change.
+- Passwords and rows are not written to files or logs and are not given to the AI chat. For a production database, an account that may only read is the safest.
+- Azure Database for PostgreSQL also works with az login. This has not been tried on a real Azure server yet.
+
+### Improved
+
+- The table page is new: the tables stay on the left and the chosen one is on the right, in the tabs Schema, State fields and Used in. A column opens to the code that writes and reads it.
+- Columns show their description, read from COMMENT ON COLUMN and end-of-line comments in SQL and from comment, doc and description in models.
+
 ## v1.59.0 · 2026-12-31
 
 **⌘+click goes to the definition in the Code view**

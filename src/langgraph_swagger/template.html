@@ -4623,7 +4623,7 @@ window.lgsMap = {
       if (S.field && sc) selected = { kind: "state field", name: `${sc.name}.${S.field}` };
     } else {
       if (S.tab === "parts") s.component = CSEGS.find(([id]) => id === S.cseg)?.[1];
-      visible = $$(`#v-${S.tab} tbody tr`).map(tr => tr.innerText.split("\t").slice(0, 2).join(" · ").trim()).filter(Boolean);
+      visible = $$(`#v-${S.tab} tbody tr`).filter(tr => !tr.closest("[data-private]")).map(tr => tr.innerText.split("\t").slice(0, 2).join(" · ").trim()).filter(Boolean);
       filter = S.gfilter ? { graph: displayName(G[S.gfilter] || { name: S.gfilter }) } : null;
     }
     if (RP) s.trace_replay = rpSnapshot();

@@ -212,18 +212,26 @@ Each item shows the suggested patch as a diff (unified or side by side): the lin
 
 ### Infra
 
-What the agent uses and what each thing is for, read from the repo's code and its infra files (Terraform, Dockerfile, docker compose, Kubernetes, GitHub Actions, LiteLLM config, Alembic, `.sql` files, SQLAlchemy / SQLModel models). There is no database connection and no AI call, and only the names of environment variables are read, not their values.
+What the agent uses and what each thing is for, read from the repo's code and its infra files (Terraform, Dockerfile, docker compose, Kubernetes, GitHub Actions, LiteLLM config, Alembic, `.sql` files, SQLAlchemy / SQLModel models). Drawing the map connects to no database and calls no AI, and it reads only the names of environment variables, not their values.
 
 ![Infra, Storage: databases, caches and file stores by type, each with its purpose and who uses it](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-infra.webp)
 
-- **Storage**: databases by type (Relational, Document, Key-value, Vector, Object). Open one for its tables, and a table for its purpose, its columns and the code that writes and reads each column.
+- **Storage**: databases by type (Relational, Document, Key-value, Vector, Object). Open one for its tables. A table has its purpose, a line for each column that opens to the code writing and reading it (**Schema**), and every place that uses it (**Used in**).
 - **Models**: LLM, Decision and Embedding models with the client, endpoint variable, parameters, callers, tools and output schema or labels.
 - **APIs**: outside services the code calls. **By node**: choose a node or an API endpoint and see everything it uses.
 - **Disconnected**: services in the deployment files that the agent's code does not connect to. **Environment** and **Deployment** show the variables and the diagram.
 
-![A table: purpose, schema with Written by and Read by for each column, and the code that uses it](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
+![A table: its purpose, and its columns with the number of places that write and read each one](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
 
 A purpose is shown only when the code states it (a docstring or an SQL comment), together with its file and line. For the checkpoint tables the page also lists the State fields that may grow. To see real sizes, copy a read-only PostgreSQL query, run it yourself and paste the result: it stays on your computer.
+
+**Connect to a database.** The app can also open the project's own PostgreSQL and MongoDB databases, only when you press **연결**. It uses the address in your project's settings or one you type in, and Azure Database for PostgreSQL also works with `az login`. Once connected, a table shows its rows (**Data**), and **Query** runs SQL or a MongoDB call: at most 500 rows, 10 seconds, and it can be stopped.
+
+![Query on a connected database: a SQL query and its result](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-query.webp)
+
+- A connection starts read-only. Every query is checked before it is sent, and the database's own read-only mode is on as well.
+- To change data, switch on **데이터 수정 허용** for that connection. An INSERT, UPDATE, DELETE or MERGE then shows how many rows it changes and is saved only when you press **적용** (after 60 seconds it is rolled back). MongoDB cannot roll back, so the app counts the documents first and runs the change on **적용**. Statements that change tables or rights stay blocked.
+- Passwords and rows are kept in memory only. They are not written to files or logs and are not given to the AI chat or the MCP server. An account that may only read is still the safest choice.
 
 ### Trace replay
 

@@ -1,0 +1,266 @@
+/* ---------- Infra › Storage: a person's own connection to a PostgreSQL or MongoDB of the project (dbconn.py) ----------
+   The connection bar, the connect dialog, a table's rows (Data), the Query screen and the change that waits for 적용.
+   Only in the app and only on a click. Queries, rows and addresses live in this page's memory: every part of the screen
+   that shows them is marked data-private, which the AI chat's screen context, 의견 and AI에게 질문하기 leave out. */
+const DBV = (() => {
+  const Q0 = new URLSearchParams(location.search), PATH = Q0.get("path"), APP = IN_APP && !Q0.get("ver") && !Q0.get("trace");
+  const PAGE = Array.from(crypto.getRandomValues(new Uint8Array(12)), x => x.toString(16).padStart(2, "0")).join("");  // whose change it is
+  const LIVE = { postgres: 1, mongo: 1 }, NAME = { postgres: "PostgreSQL", mongo: "MongoDB" };
+  const C = {}, T = {}, Q = {}, D = {}, W = {}, N = {};  // by storage: the connection, its tables, the query, rows of a table, the waiting change, what to tell
+  let H = null, F = null, asked = false, timer = 0, copied = "";  // H: what data_view.js lends (draw, X, name, pos, ic, I)
+  const P = { plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>', play: '<path d="M7 5v14l11-7z"/>', stop: '<path d="M7 7h10v10H7z"/>', lock: '<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>' };
+  const can = (s) => APP && !!window.LGS_DB && !!LIVE[s.kind] && s.id !== "ck";
+  const on = (s) => !!C[s.id];
+  const n0 = (n) => Number(n || 0).toLocaleString("en-US");
+  const secs = (s) => s < .01 ? "0.01초 미만" : `${s < 10 ? s.toFixed(2) : s.toFixed(1)}초`;
+  const cut = (t, n) => t.length > n ? t.slice(0, n) + "…" : t;
+  const call = (name, sid, body = {}, more = {}) => fetch("/api/db/" + name, { method: "POST", headers: { "Content-Type": "application/json", "X-LGS-DB": window.LGS_DB }, body: JSON.stringify({ path: PATH, sid, page: PAGE, ...body }), ...more })
+    .then(r => r.json()).catch(() => ({ error: "앱에서 답을 받지 못했습니다. 앱이 실행 중인지 확인하세요.", code: "app" }));
+  const host = (c) => `${c.host}${c.port && !/:\d+$/.test(c.host) ? ":" + c.port : ""} / ${c.db}`;
+
+  /* ---- what the server said about a connection ---- */
+  function take(sid, j) {
+    if (j.conn) C[sid] = j.conn;
+    if (j.gone) { lost(sid); N[sid] = { bad: true, t: j.error, again: true }; }
+    const w = C[sid]?.wait;
+    if (!w) { delete W[sid]; } else if (!j.pending) W[sid] = { ...W[sid], ...w, mine: w.page === PAGE && !!W[sid]?.token, end: Date.now() + w.left * 1000 };
+    if (j.pending) W[sid] = { ...j.pending, mine: true, sure: "", end: Date.now() + j.pending.left * 1000 };
+    tick(); return j;
+  }
+  function lost(sid) { delete C[sid]; delete T[sid]; delete D[sid]; delete W[sid]; if (Q[sid]) Q[sid].res = Q[sid].err = null; }
+  async function begin() {  // the page was opened again while the app kept a connection
+    if (asked || !APP || !window.LGS_DB) return; asked = true;
+    const j = await call("state", ""); if (!j.conns) return;
+    for (const [sid, c] of Object.entries(j.conns)) { take(sid, { conn: c }); meta(sid); }
+    if (Object.keys(j.conns).length) H.draw();
+  }
+  async function meta(sid) {
+    const s = H.store(sid); if (!s) return;
+    const j = take(sid, await call("meta", sid, { names: s.t.filter(t => !t.unk).map(t => t.n) }));
+    if (j.tables && C[sid]) { T[sid] = Object.fromEntries(Object.entries(j.tables).map(([k, v]) => [k.toLowerCase(), v])); if (Q[sid]?.auto && !Q[sid].busy) delete Q[sid]; }
+    else if (C[sid]) T[sid] = {};
+    H.draw();
+  }
+  const about = (s, t) => T[s.id]?.[t.n.toLowerCase()];
+  const gone = (s, t) => !!T[s.id] && !about(s, t);
+  const rows = (s, t) => { const m = about(s, t); return !on(s) || t.unk || !T[s.id] ? "" : !m ? '<span class="db-no">DB에 없음</span>' : m.rows == null || m.rows < 0 ? "" : `약 ${n0(m.rows)}${s.kind === "mongo" ? "개" : "행"}`; };
+  const colDoc = (s, t, c) => about(s, t)?.cols?.find(x => x.name === c)?.doc || "";
+  const colType = (s, t, c) => about(s, t)?.cols?.find(x => x.name === c)?.type?.replace("character varying", "varchar") || "";
+  const cols = (s, t) => (about(s, t)?.cols || []).map(c => ({ name: c.name, type: short(c.type), pk: !!about(s, t).pk?.includes(c.name), fk: null, null: c.null, doc: c.doc, live: true }));
+
+  /* ---- the waiting change: one second at a time, on every page of its database ---- */
+  function tick() {
+    const any = Object.keys(W).length; if (!any) { clearInterval(timer); timer = 0; return; }
+    if (timer) return; let n = 0;
+    timer = setInterval(async () => {
+      n++;
+      for (const [sid, w] of Object.entries(W)) {
+        const left = Math.max(0, Math.ceil((w.end - Date.now()) / 1000)), el = document.querySelector(`[data-db-left="${CSS.escape(sid)}"]`);
+        if (el) el.textContent = left; const b = document.querySelector(`[data-db-bar="${CSS.escape(sid)}"]`); if (b) b.style.transform = `scaleX(${Math.min(1, left / 60)})`;
+        if (left <= 0 && !w.busy) { w.busy = true; const j = await call("ping", sid); if (j.conn?.wait) { w.end = Date.now() + 1500; w.busy = false; continue; } take(sid, j); if (!j.gone) N[sid] = { t: "60초가 지나 변경을 되돌렸습니다. 바뀐 데이터는 없습니다." }; if (Q[sid]) Q[sid].res = null; H.draw(); }
+        else if (n % 4 === 0 && !w.busy) call("ping", sid).then(j => { if (!W[sid] || W[sid].busy) return; if (j.gone || j.conn && !j.conn.wait) { take(sid, j); H.draw(); } });
+      }
+    }, 1000);
+  }
+  const VERB = { INSERT: "추가", UPDATE: "수정", DELETE: "삭제", MERGE: "반영", insertOne: "추가", insertMany: "추가", updateOne: "수정", updateMany: "수정", replaceOne: "수정", deleteOne: "삭제", deleteMany: "삭제" };
+  const OBJ = (w) => w.kind === "mongo" ? "문서" : "행", CNT = (w, n = w.n) => `${n0(n)}${w.kind === "mongo" ? "개" : "행"}`;
+  function waiting(s) {
+    const w = W[s.id]; if (!w) return "";
+    const v = VERB[w.verb] || "변경", left = Math.max(0, Math.ceil((w.end - Date.now()) / 1000)), pg = w.kind !== "mongo", none = !w.n && !w.upsert;
+    const say = pg ? `아직 적용하지 않았습니다. <span class="num" data-db-left="${esc(s.id)}">${left}</span>초 뒤 자동으로 되돌립니다.` : `아직 실행하지 않았습니다. <span class="num" data-db-left="${esc(s.id)}">${left}</span>초 뒤 자동으로 취소됩니다.`;
+    const more = pg ? "자동 증가 번호와, 트리거가 DB 밖에서 한 일은 되돌려도 남습니다." : `적용하면 되돌릴 수 없습니다. 그 사이 데이터가 바뀌면 실제 개수가 달라질 수 있습니다.${w.upsert && !w.n ? " 맞는 문서가 없어 새 문서를 추가합니다." : ""}`;
+    const whole = w.whole ? `<div class="db-all"><p><b>조건이 없어 ${esc(w.table)} ${pg ? "테이블" : "컬렉션"}의 모든 ${OBJ(w)} ${CNT(w)}${pg ? "이" : "가"} ${v === "삭제" ? "삭제됩니다" : "바뀝니다"}.</b> 계속하려면 ${pg ? "테이블" : "컬렉션"} 이름을 입력하세요.</p><input id="dbSure" class="mono" value="${esc(w.sure || "")}" placeholder="${esc(w.table)}" aria-label="${pg ? "테이블" : "컬렉션"} 이름" autocomplete="off" autocapitalize="off" spellcheck="false" ${w.mine ? "" : "disabled"}></div>` : "";
+    return `<div class="db-wait${w.whole ? " all" : ""}" role="region" aria-label="적용을 기다리는 변경" data-private><i class="db-tl"><i data-db-bar="${esc(s.id)}" style="transform:scaleX(${Math.min(1, left / 60)})"></i></i><div class="db-wt"><div><b>${none ? `${esc(w.table)}에서 바뀌는 ${OBJ(w)}이 없습니다`.replace("문서이", "문서가") : `<span class="mono">${esc(w.table)}</span> ${CNT(w)} ${v}`}</b><p>${w.mine || pg ? say : say} ${more}</p>${w.mine ? "" : `<p>다른 창에서 실행한 변경입니다. 여기에서는 되돌리기만 할 수 있습니다.</p>`}</div>
+      <div class="db-wb"><button class="btn" data-db="undo" data-sid="${esc(s.id)}" ${w.busy ? "disabled" : ""}>${pg ? "되돌리기" : "취소"}</button>${w.mine ? `<button class="btn db-go" data-db="apply" data-sid="${esc(s.id)}" ${w.busy || none || w.whole && w.sure !== w.table ? "disabled" : ""}>${w.busy ? "적용 중…" : none ? "적용" : `${CNT(w)} ${v} 적용`}</button>` : ""}</div></div>${whole}${w.err ? `<p class="db-er" role="alert">${esc(w.err)}</p>` : ""}</div>`;
+  }
+  async function apply(sid) {
+    const w = W[sid]; if (!w || w.busy) return; w.busy = true; w.err = ""; H.draw();
+    const j = await call("apply", sid, { token: w.token, sure: w.sure || "" });
+    if (j.done) {
+      const d = j.done, m = { kind: w.kind }; delete W[sid]; take(sid, j); D[sid] = {}; if (Q[sid]) { Q[sid].err = null; if (!Q[sid].res?.cols?.length) Q[sid].res = null; }
+      N[sid] = { ok: true, t: `${d.table} ${CNT(m, d.upserted ? 1 : d.n)}${w.kind === "mongo" ? "를" : "을"} ${d.upserted ? "추가" : VERB[d.verb] || "변경"}했습니다.${d.matched != null && d.matched !== d.n && !d.upserted ? ` 조건에 맞은 문서는 ${n0(d.matched)}개입니다.` : ""}` }; meta(sid); return;
+    }
+    w.busy = false; take(sid, j);
+    if (j.code === "unknown") N[sid] = { bad: true, t: j.error, again: !!j.gone }; else if (W[sid] && !j.gone) W[sid].err = j.error; else if (!j.gone) N[sid] = { bad: true, t: j.error, m: j.more };
+    H.draw();
+  }
+  async function undo(sid) {
+    const w = W[sid]; if (!w || w.busy) return; w.busy = true; H.draw(); const j = take(sid, await call("undo", sid));
+    if (!W[sid] && !j.gone) N[sid] = { t: w.kind === "mongo" ? "실행하지 않고 취소했습니다. 바뀐 데이터는 없습니다." : "변경을 되돌렸습니다. 바뀐 데이터는 없습니다." }; else if (W[sid]) { W[sid].busy = false; W[sid].err = j.error || ""; }
+    if (Q[sid]) Q[sid].res = null; H.draw();
+  }
+
+  /* ---- the bar of one database, the same on every page of it ---- */
+  function side(s, query) {
+    if (!can(s)) return "";
+    const c = C[s.id];
+    if (!c) return `<div class="db-rt"><button class="btn btn-primary" data-db="ask" data-sid="${esc(s.id)}">${H.ic(P.plug)}DB 연결</button></div>`;
+    return `<div class="db-rt"><span class="ix-seg db-seg" role="group" aria-label="화면"><button data-rs="${esc(H.pos("db", s.id))}" aria-pressed="${!query}">${s.kind === "mongo" ? "Collections" : "Tables"}</button><button data-rs="${esc(H.pos("db", s.id, "~query"))}" aria-pressed="${query}">Query</button></span>
+      <button class="db-sw" role="switch" aria-checked="${c.write}" data-db="switch" data-sid="${esc(s.id)}"><i></i>데이터 수정 허용</button>
+      <span class="db-on${c.write ? " w" : ""}" data-private><b>${c.write ? "연결됨, 데이터 수정 가능" : "연결됨, 읽기 전용"}</b><span class="mono" title="${esc(`${c.version || ""}\n계정 ${c.user || "없음"}`)}">${esc(cut(host(c), 60))}</span></span><button class="btn sm" data-db="off" data-sid="${esc(s.id)}">연결 끊기</button></div>`;
+  }
+  const strip = (s) => {  // under the bar: the waiting change, what just happened
+    const n = N[s.id], c = C[s.id]; if (n && !n.bad && !n.t0) { n.t0 = 1; setTimeout(() => { if (N[s.id] === n) { delete N[s.id]; H.draw(); } }, 12000); }
+    return waiting(s) + (n ? `<div class="db-say ${n.bad ? "bad" : n.ok ? "ok" : ""}" role="status" data-private><span>${esc(n.t)}${n.m ? `<small class="mono">${esc(n.m)}</small>` : ""}</span>${n.again && !c ? `<button class="btn sm" data-db="ask" data-sid="${esc(s.id)}">다시 연결</button>` : ""}<button class="icon-btn" data-db="heard" data-sid="${esc(s.id)}" aria-label="알림 닫기">${H.ic(H.I.x, 14)}</button></div>` : "");
+  };
+  const cell = (s) => !can(s) ? "" : C[s.id] ? W[s.id] ? '<span class="db-on w"><b>적용 대기 중</b></span>' : `<span class="db-on${C[s.id].write ? " w" : ""}"><b>${C[s.id].write ? "수정 가능" : "연결됨"}</b></span>` : `<button class="btn sm" data-db="ask" data-sid="${esc(s.id)}">${H.ic(P.plug, 14)}연결</button>`;
+
+  /* ---- rows ---- */
+  function value(v) {
+    if (v === null) return '<i class="nl">NULL</i>';
+    if (typeof v !== "object") return esc(cut(String(v), 400));
+    if (v.none) return '<i class="nl">없음</i>';
+    return v.bin ? `<i class="nl">binary ${n0(v.n)} B</i>` : `${esc(cut(v.v, 400))}<i class="nl"> 전체 ${n0(v.n)}자</i>`;
+  }
+  const NUM = /^(small|big)?int(eger)?|^(numeric|real|double|oid|money)|^(int|long|double|decimal)( \/|$)/i;
+  let GRID = null;  // the rows on the screen: a click opens the whole value
+  const grid = (r) => { GRID = r; const nu = r.cols.map(c => NUM.test(c.type)); return `<div class="db-gr" tabindex="0" role="region" aria-label="조회 결과" data-private><table><thead><tr>${r.cols.map(c => `<th scope="col">${esc(c.name)}<small>${esc(short(c.type))}</small></th>`).join("")}</tr></thead><tbody>${r.rows.map((w, i) => `<tr>${w.map((v, k) => `<td${nu[k] ? ' class="nu"' : ""} data-db-v="${i},${k}">${value(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>${r.rows.length ? "" : `<p class="rs-none">결과가 0행입니다.</p>`}</div>`; };
+  const short = (t) => t.replace("character varying", "varchar").replace("timestamp without time zone", "timestamp").replace("timestamp with time zone", "timestamptz");
+  const wait = (t) => `<div class="db-ld" role="status"><i class="db-pg"></i><span>${t}</span></div>`;
+
+  /* ---- Data: a hundred rows at a time ---- */
+  const key = (t) => t.n.toLowerCase();
+  async function load(s, t, step = 0) {
+    const m = about(s, t), box = D[s.id] ||= {}, d = box[key(t)] ||= { at: 0, keys: [null] }; if (!m || d.busy) return;
+    d.busy = true; d.err = null; const at = Math.max(0, d.at + step), id = {}; d.id = id; H.draw();
+    const j = take(s.id, await call("data", s.id, { schema: m.schema || "", name: m.name, after: d.keys[at] || null, at }));
+    if (d.id !== id || D[s.id]?.[key(t)] !== d) return;
+    d.busy = false; if (["pending", "busy"].includes(j.code)) { if (!d.res) delete D[s.id][key(t)]; } else if (j.error) d.err = j; else { d.at = at; d.res = j; d.keys[at + 1] = j.keys || null; } H.draw(); if (!j.error) $(".db-gr")?.scrollTo(0, 0);
+  }
+  function data(s, t) {
+    if (!T[s.id]) return wait("테이블 정보를 읽는 중");
+    if (gone(s, t)) return `<p class="rs-none"><b>연결한 DB에 이 이름이 없습니다.</b> 다른 DB나 schema에 있거나, 아직 만들지 않았을 수 있습니다.</p>`;
+    const d = D[s.id]?.[key(t)], m = about(s, t), mg = s.kind === "mongo", u = mg ? "개" : "행";
+    if (!d?.res && W[s.id]) return `<p class="rs-none"><b>적용을 기다리는 변경이 있습니다.</b> 위에서 적용하거나 되돌리면 데이터를 읽습니다.</p>`;
+    if (!d) queueMicrotask(() => load(s, t));
+    if (d?.err) return `${fail(s, d.err)}<div class="db-br"><button class="btn" data-db="again" data-sid="${esc(s.id)}">다시 읽기</button></div>`;
+    if (!d?.res) return wait("데이터를 읽는 중");
+    const r = d.res, a = d.at * 100;
+    if (!r.rows.length && !d.at) return `<p class="rs-none">${mg ? "문서가 없습니다." : "행이 없습니다."}</p>`;
+    return `<div class="db-br${d.busy ? " busy" : ""}"><b>${r.by?.length ? `<span class="mono">${esc(r.by.join(", "))}</span> 큰 값부터` : "정해진 순서 없음"}</b><span class="rs-mu num">${n0(a + 1)}–${n0(a + r.rows.length)}${m.rows >= 0 && m.rows != null ? `, 전체 약 ${n0(m.rows)}${u}` : ""}</span>
+      <span class="e"><button class="btn sm" data-db="prev" data-sid="${esc(s.id)}" ${d.at && !d.busy ? "" : "disabled"}>이전</button><button class="btn sm" data-db="next" data-sid="${esc(s.id)}" ${r.next && !d.busy ? "" : "disabled"}>다음</button><button class="icon-btn" data-db="again" data-sid="${esc(s.id)}" title="다시 읽기" aria-label="다시 읽기">${H.ic('<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>')}</button><button class="btn sm" data-db="toq" data-n="${esc(t.n)}" data-sid="${esc(s.id)}">Query로 열기</button></span></div>${grid(r)}`;
+  }
+
+  /* ---- Query ---- */
+  const id = (x) => /^[a-z_][a-z0-9_]*$/.test(x) ? x : `"${x.replace(/"/g, '""')}"`;
+  const first = (s, t) => {
+    const m = about(s, t), n = m?.name || t.n;
+    if (s.kind === "mongo") return `${/^[A-Za-z_]\w*$/.test(n) ? `db.${n}` : `db.getCollection(${JSON.stringify(n)})`}.find({}).sort({ "_id": -1 }).limit(100)`;
+    return `SELECT *\nFROM ${m?.schema && m.schema !== "public" ? id(m.schema) + "." : ""}${id(n)}${m?.pk?.length ? `\nORDER BY ${m.pk.map(k => id(k) + " DESC").join(", ")}` : ""}\nLIMIT 100;`;
+  };
+  const qOf = (s) => Q[s.id] ||= { text: (() => { const t = s.t.find(t => !t.unk && about(s, t)) || s.t.find(t => !t.unk); return t ? first(s, t) : ""; })(), res: null, err: null, busy: false, auto: true };
+  const TITLE = { refused: "실행하지 않았습니다", stopped: "멈췄습니다", time: "10초가 지나 멈췄습니다", pending: "먼저 끝낼 변경이 있습니다", busy: "다른 작업이 실행 중입니다" };
+  const fail = (s, j) => `<div class="db-nb ${["refused", "stopped", "time", "pending", "busy"].includes(j.code) ? "" : "bad"}" role="alert" data-private><b>${TITLE[j.code] || "실행하지 못했습니다"}</b><p>${esc(j.error)}</p>${j.more ? `<small class="mono">${esc(cut(j.more, 600))}</small>` : ""}${j.offer ? `<p>데이터를 바꾸려면 이 연결에 데이터 수정을 허용하세요.</p><button class="btn sm" data-db="switch" data-sid="${esc(s.id)}">데이터 수정 허용</button>` : ""}</div>`;
+  function out(s) {
+    const q = qOf(s), r = q.res;
+    if (q.busy) return wait(`실행 중, <span class="num" id="dbSec">0</span>초`);
+    if (q.err) return fail(s, q.err);
+    if (!r) return W[s.id] ? "" : `<p class="rs-none">실행하면 결과가 여기에 나옵니다.</p>`;
+    if (r.pending && !r.cols.length) return "";
+    const u = s.kind === "mongo" ? "개" : "행";
+    return `<div class="db-br"><b>${r.pending ? (s.kind === "mongo" ? "대상 문서" : "바뀐 행") : "결과"} <span class="num">${n0(r.rows.length)}${u}</span></b><span class="rs-mu">${secs(r.seconds)}</span>${r.more ? `<span class="rs-mu">${r.pending ? "일부만 표시했습니다" : r.more === "rows" ? `500${u}까지만 표시했습니다. 나머지는 조건을 좁혀 조회하세요.` : "결과가 커서 여기까지만 표시했습니다."}</span>` : ""}</div>${grid(r)}`;
+  }
+  function query(s) {
+    const q = qOf(s), w = C[s.id]?.write;
+    return `<div class="db-q"><div class="db-qe" data-private><textarea id="dbq" data-sid="${esc(s.id)}" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="쿼리">${esc(q.text)}</textarea></div>
+      <div class="db-br"><button class="btn btn-primary" id="dbRun" data-db="${q.busy ? "stop" : "run"}" data-sid="${esc(s.id)}" ${W[s.id] ? "disabled" : ""}>${q.busy ? H.ic(P.stop, 14) + "중지" : H.ic(P.play, 14) + "실행"}</button><kbd>${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl"} Enter</kbd><span class="e rs-mu">${w ? "추가, 수정, 삭제는 적용을 눌러야 저장됩니다" : "조회만 가능, 최대 500" + (s.kind === "mongo" ? "개" : "행") + ", 10초"}</span></div><div id="dbOut" aria-live="polite">${out(s)}</div></div>`;
+  }
+  function paint(s) {  // the result alone: the text being typed stays as it is
+    const o = $("#dbOut"), b = $("#dbRun"), q = qOf(s); if (!o || $("#dbq")?.dataset.sid !== s.id) { H.draw(); return; }
+    o.innerHTML = out(s); b.dataset.db = q.busy ? "stop" : "run"; b.innerHTML = q.busy ? H.ic(P.stop, 14) + "중지" : H.ic(P.play, 14) + "실행";
+  }
+  async function run(s) {
+    const q = qOf(s); if (q.busy || !C[s.id] || W[s.id]) return;
+    q.text = $("#dbq")?.value ?? q.text; q.busy = true; q.auto = false; q.res = q.err = null; delete N[s.id]; H.draw();
+    const t0 = Date.now(), iv = setInterval(() => { const x = $("#dbSec"); if (x) x.textContent = Math.floor((Date.now() - t0) / 1000); }, 250);
+    const j = await call("query", s.id, { text: q.text }); clearInterval(iv); q.busy = false;
+    if (Q[s.id] !== q) return;
+    take(s.id, j); if (j.error) q.err = j.gone ? null : j; else q.res = j;
+    if (j.pending || j.gone) H.draw(); else paint(s);
+  }
+
+  /* ---- dialogs ---- */
+  const FROM = { typed: "이 앱에 입력한 값", own: "프로젝트 .env", env: "앱을 실행한 환경" };
+  async function ask(sid) {
+    const s = H.store(sid); F = { sid, m: "env", look: null, err: "", host: "", port: s.kind === "mongo" ? "27017" : "5432", db: "", user: "", password: "", auth: "", tls: "", name: "" }; const f = F;
+    H.X.dlg = "conn"; H.draw(); const j = await call("look", sid); if (F !== f) return;
+    if (j.error) { f.look = { ways: [], driver: true }; f.err = j.error; } else f.look = j;
+    f.name = f.look.ways.find(w => !w.why)?.name || f.look.ways[0]?.name || ""; if (!f.look.ways.some(w => !w.why)) f.m = "own";
+    H.draw(true);
+  }
+  const inp = (k, l, more = "") => `<label class="${more.includes("w1") ? "" : "w2"}">${l}<input name="${k}" type="${k === "password" ? "password" : "text"}" value="${k === "password" ? "" : esc(F[k])}" autocomplete="${k === "password" ? "new-password" : "off"}" autocapitalize="off" spellcheck="false" ${more.replace("w1", "")}></label>`;
+  function conn() {
+    const s = H.store(F.sid), mg = s.kind === "mongo", L = F.look, w = L?.ways.find(x => x.name === F.name), busy = F.busy;
+    let body;
+    if (!L) body = wait("프로젝트 설정에서 접속 값을 찾는 중");
+    else if (F.m === "env") {
+      const pick = L.ways.length > 1 ? `<label class="db-one">환경 변수<select name="name">${L.ways.map(x => `<option ${x.name === F.name ? "selected" : ""} value="${esc(x.name)}">${esc(x.name)}${x.why ? " (값 없음)" : ""}</option>`).join("")}</select></label>` : "";
+      const az = w?.azure && !mg;
+      body = !w ? `<p class="rs-none in">연결 코드에서 환경 변수를 찾지 못했습니다. 직접 입력으로 연결하세요.</p>` : `${pick}<dl>${pick ? "" : `<dt>환경 변수</dt><dd class="mono">${esc((w.names || [w.name]).join(", "))}</dd>`}<dt>찾은 곳</dt><dd>${w.from === "file" ? `환경 변수 파일 <span class="mono">${esc(L.file)}</span>` : FROM[w.from] || "찾지 못함"}</dd>${w.why ? `<dt>상태</dt><dd>${esc(w.why)}</dd>` : `<dt>접속할 곳</dt><dd class="mono">${esc(`${w.host}${w.port ? ":" + w.port : ""}`)}</dd>${w.db ? `<dt>DB 이름</dt><dd class="mono">${esc(w.db)}</dd>` : ""}<dt>계정</dt><dd class="mono">${esc(w.user) || '<span class="rs-mu">없음</span>'}</dd>${w.pw ? "<dt>비밀번호</dt><dd>설정에 있음</dd>" : ""}`}</dl>
+        ${w.why ? "" : `<div class="db-fl">${w.db ? "" : inp("db", "DB 이름", 'placeholder="예: trip"')}${az ? auth() : ""}${!w.pw && w.user && F.auth !== "azure" ? inp("password", "비밀번호") : ""}</div>`}`;
+    } else body = `<div class="db-fl">${inp("host", "주소", `w1 placeholder="예: db.example.com"`)}${inp("port", "포트", 'w1 inputmode="numeric"')}${inp("db", "DB 이름", 'placeholder="예: trip"')}${mg ? "" : auth()}${inp("user", "계정", `placeholder="${F.auth === "azure" ? "비우면 az login 계정" : "예: trip_reader"}"`)}${F.auth === "azure" ? "" : inp("password", "비밀번호")}<label class="w2">암호화 연결(TLS)<select name="tls"><option value="">${mg ? "사용 안 함" : "서버가 지원하면 사용"}</option><option value="on" ${F.tls ? "selected" : ""}>항상 사용</option></select></label></div>`;
+    const drv = L && !L.driver ? `<div class="db-dr"><b>처음 한 번 드라이버를 설치합니다</b><p>${L.pins.map(esc).join(", ")}, 약 ${esc(L.size)}. PyPI에서 받아 이 앱의 폴더에만 저장합니다.</p>${F.wheels ? `<p>인터넷이 막힌 곳이면 아래 파일을 구해 폴더에 넣고 다시 누르세요.</p><ul class="mono">${F.wheels.map(x => `<li>${esc(x)}</li>`).join("")}</ul><p class="mono">${esc(F.folder)}</p>` : ""}</div>` : "";
+    return `${head(`${NAME[s.kind]} 연결`, H.mark(s.kind, 26))}<div data-private class="db-cx"><div class="ix-seg db-md" role="group" aria-label="접속 정보"><button data-db="mode" data-m="env" aria-pressed="${F.m === "env"}">프로젝트 설정</button><button data-db="mode" data-m="own" aria-pressed="${F.m === "own"}">직접 입력</button></div>
+      <form id="dbForm" novalidate>${body}${drv}<div id="dbErr">${bad()}</div><p class="db-n">읽기 전용으로 시작합니다. 비밀번호와 조회 결과는 저장하지 않고 AI에 보내지 않습니다. 가장 안전한 방법은 읽기 권한만 있는 DB 계정을 쓰는 것입니다.</p>
+      <div class="db-bs"><span id="dbNow" class="rs-mu" role="status">${busy || ""}</span><button type="button" class="btn" data-db="close">취소</button><button class="btn btn-primary" id="dbGo" ${busy || !L ? "disabled" : ""}>${busy ? "연결 중…" : L && !L.driver ? "설치하고 연결" : "연결"}</button></div></form></div></div>`;
+  }
+  const auth = () => `<label class="w2">로그인 방식<select name="auth"><option value="">계정과 비밀번호</option><option value="azure" ${F.auth === "azure" ? "selected" : ""}>Azure 로그인 (az login)</option></select></label>`;
+  const bad = () => F.err ? `<div class="db-nb bad" role="alert"><b>연결하지 못했습니다</b><p>${esc(F.err)}</p>${F.more ? `<small class="mono">${esc(cut(F.more, 500))}</small>` : ""}</div>` : "";
+  const head = (t, i = "") => `<div class="dv-dim" data-db="close"></div><div class="dv-dlg s db-dlg" role="dialog" aria-modal="true" aria-label="${t}"><header><h2>${i}${t}</h2><button class="icon-btn" data-db="close" aria-label="닫기">${H.ic(H.I.x)}</button></header>`;
+  function allow() {
+    const s = H.store(F.sid), c = C[F.sid], mg = s.kind === "mongo"; if (!c) return "";
+    return `${head("데이터 수정 허용")}<div data-private class="db-cx"><p class="db-lead">아래 DB의 데이터를 바꿀 수 있게 됩니다. 운영 DB인지 확인하세요.</p><dl><dt>접속한 곳</dt><dd class="mono">${esc(`${c.host}${c.port && !/:\d+$/.test(c.host) ? ":" + c.port : ""}`)}</dd><dt>DB 이름</dt><dd class="mono">${esc(c.db)}</dd><dt>계정</dt><dd class="mono">${esc(c.user) || "없음"}</dd></dl>
+      <ul class="db-li"><li>${mg ? "문서 추가, 수정, 삭제만 가능합니다. 컬렉션을 지우거나 구조를 바꾸는 명령은 계속 막습니다." : "INSERT, UPDATE, DELETE, MERGE만 가능합니다. 테이블 구조나 권한을 바꾸는 명령은 계속 막습니다."}</li><li>${mg ? "실행 전에 대상 문서 수를 보여 주고, 적용을 눌러야 실행합니다. 적용한 뒤에는 되돌릴 수 없습니다." : "실행하면 바뀌는 행 수를 먼저 보여 주고, 적용을 눌러야 저장합니다. 60초가 지나면 되돌립니다."}</li><li>연결을 끊거나 앱을 닫으면 다시 읽기 전용이 됩니다.</li></ul>${F.err ? `<div class="db-nb bad" role="alert"><p>${esc(F.err)}</p></div>` : ""}
+      <div class="db-bs"><button class="btn" data-db="close">취소</button><button class="btn db-go" data-db="allow" ${F.busy ? "disabled" : ""}>데이터 수정 허용</button></div></div></div>`;
+  }
+  const whole = () => { const c = GRID?.cols[F.c], v = GRID?.rows[F.r]?.[F.c]; if (!c) return ""; const t = v === null ? "NULL" : typeof v !== "object" ? String(v) : v.none ? "없음" : v.v; return `${head(esc(c.name))}<div data-private class="db-cx"><p class="rs-mu mono">${esc(c.type)}${v?.n ? `, 전체 ${n0(v.n)}${v.bin ? " B" : "자"} 중 앞부분` : ""}</p><pre tabindex="0" class="db-val">${esc(pretty(t))}</pre></div></div>`; };
+  const pretty = (t) => { if (!/^[[{]/.test(t)) return t; try { JSON.parse(t); } catch { return t; } let o = "", d = 0, q = false; for (let i = 0; i < t.length; i++) { const c = t[i]; if (q) { o += c; if (c === "\\") o += t[++i] ?? ""; else if (c === '"') q = false; continue; } if (c === '"') { q = true; o += c; } else if ("{[".includes(c)) { if (/^\s*[}\]]/.test(t.slice(i + 1, i + 20))) o += c; else { d++; o += c + "\n" + "  ".repeat(d); } } else if ("}]".includes(c)) { if (/[{[]$/.test(o)) o += c; else { d--; o += "\n" + "  ".repeat(d) + c; } } else if (c === ",") o += ",\n" + "  ".repeat(d); else if (c === ":") o += ": "; else if (!/\s/.test(c)) o += c; } return o; };  // laid out by hand: JSON.parse would round a long number
+  const dialog = () => F && H.X.dlg === "conn" ? conn() : F && H.X.dlg === "allow" ? allow() : F && H.X.dlg === "cell" ? whole() : "";
+  const mine = (k) => ["conn", "allow", "cell"].includes(k);
+  function filled() { const p = $("#dbForm [name=password]"); if (p && F?.password) p.value = F.password; }  // never written into the page's HTML
+  function closed() { if (F) { F.password = ""; F.dead = true; } F = null; }
+  async function go1() {
+    const f = F, sid = f.sid; if (f.busy || !f.look) return; f.err = f.more = ""; const now = (t) => { f.busy = t; if (F === f && H.X.dlg === "conn") { $("#dbErr").innerHTML = ""; $("#dbNow").textContent = t; $("#dbGo").disabled = true; $("#dbGo").textContent = "연결 중…"; } };
+    const no = (j) => { f.busy = ""; if (F !== f) return; f.err = j.error; f.more = j.more || ""; if (j.wheels) { f.wheels = j.wheels; f.folder = j.folder; } H.draw(true); const x = j.field && $(`#dbForm [name=${j.field}]`); if (x) x.focus(); else $("#dbGo")?.focus(); };
+    if (!f.look.driver) { now("드라이버를 설치하는 중"); const j = await call("driver", sid); if (f.dead) return; if (j.error) return no(j); f.look.driver = true; }
+    now("DB에 접속하는 중");
+    const j = await call("connect", sid, { mode: f.m, name: f.name, host: f.host, port: f.port, db: f.db, user: f.user, password: f.password, auth: f.auth, tls: f.tls });
+    if (f.dead) { if (j.conn) call("disconnect", sid); return; }
+    if (!j.conn) return no(j);
+    lost(sid); delete N[sid]; delete Q[sid]; H.X.dlg = ""; closed(); take(sid, j); H.arrive(sid); meta(sid);
+  }
+
+  /* ---- clicks and keys ---- */
+  document.addEventListener("click", async (e) => {
+    const v = e.target.closest?.("#v-infra [data-db-v]"); if (v && !String(getSelection())) { const [r, c] = v.dataset.dbV.split(",").map(Number); F = { r, c }; H.X.dlg = "cell"; H.draw(true); return; }
+    const ins = e.target.closest?.("#v-infra [data-db-ins]"); if (ins) { const s = H.store(ins.dataset.sid), t = s.t.find(t => t.n === ins.dataset.dbIns); Object.assign(qOf(s), { text: first(s, t), res: null, err: null, auto: false }); H.draw(); $("#dbq")?.focus(); return; }
+    const b = e.target.closest?.("#v-infra [data-db]"); if (!b || b.disabled) return;
+    const d = b.dataset, sid = d.sid || F?.sid, s = sid && H.store(sid), t = H.table();
+    if (d.db === "ask") { H.from(b); ask(sid); }
+    else if (d.db === "close") H.shut();
+    else if (d.db === "mode") { if (F.busy) return; F.m = d.m; F.err = ""; H.draw(true); $(`.db-md [data-m=${d.m}]`)?.focus(); }
+    else if (d.db === "off") { const w = W[sid]; lost(sid); delete N[sid]; delete Q[sid]; H.left(sid); H.draw(); await call("disconnect", sid); if (w && w.kind !== "mongo") { N[sid] = { t: "연결을 끊으면서 적용하지 않은 변경을 되돌렸습니다." }; H.draw(); } }
+    else if (d.db === "switch") { if (C[sid].write) { const j = take(sid, await call("write", sid, { on: false })); if (j.error && !j.gone) N[sid] = { bad: true, t: j.error }; H.draw(); } else { H.from(b); F = { sid, err: "" }; H.X.dlg = "allow"; H.draw(true); } }
+    else if (d.db === "allow") { const f = F; f.busy = true; const j = take(sid, await call("write", sid, { on: true })); if (F !== f) { if (j.conn?.write) take(sid, await call("write", sid, { on: false })); H.draw(); return; } if (j.error && !j.gone) { f.busy = false; f.err = j.error; H.draw(true); return; } if (Q[sid]?.err?.offer) Q[sid].err = null; H.shut(); }
+    else if (d.db === "heard") { delete N[sid]; H.draw(); }
+    else if (d.db === "undo") undo(sid);
+    else if (d.db === "apply") apply(sid);
+    else if (d.db === "run") run(s);
+    else if (d.db === "stop") { b.disabled = true; await call("stop", sid); setTimeout(() => { b.disabled = false; }, 800); }
+    else if (d.db === "prev") load(s, t, -1); else if (d.db === "next") load(s, t, 1); else if (d.db === "again") load(s, t, 0);
+    else if (d.db === "toq") { Object.assign(qOf(s), { text: first(s, s.t.find(x => x.n === d.n)), res: null, err: null, auto: false }); go({ tab: "infra", ix: H.pos("db", sid, "~query") }); run(s); }
+  });
+  document.addEventListener("submit", (e) => { if (e.target.id === "dbForm") { e.preventDefault(); go1(); } });
+  document.addEventListener("input", (e) => {
+    const x = e.target; if (x.id === "dbq") { const s = H.store(x.dataset.sid); qOf(s).text = x.value; qOf(s).auto = false; return; }
+    if (x.id === "dbSure") { const sid = x.closest(".db-wait").querySelector("[data-db=apply]")?.dataset.sid, w = W[sid]; if (w) { w.sure = x.value; x.closest(".db-wait").querySelector("[data-db=apply]").disabled = w.sure !== w.table || w.busy; } return; }
+    if (F && x.closest?.("#dbForm") && x.name) { F[x.name] = x.value; if (x.tagName === "SELECT" && x.name !== "tls") { H.draw(true); $(`#dbForm [name=${x.name}]`)?.focus(); } }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target.id === "dbq" && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); e.stopPropagation(); run(H.store(e.target.dataset.sid)); }
+    if (e.target.id === "dbSure" && e.key === "Enter" && !e.isComposing) { e.preventDefault(); e.target.closest(".db-wait").querySelector("[data-db=apply]:not(:disabled)")?.click(); }
+  }, true);
+  addEventListener("pagehide", () => { if (Object.values(W).some(w => w.mine)) call("leave", "", {}, { keepalive: true }); });
+  if (APP) addEventListener("DOMContentLoaded", () => { if ($("#v-infra .rs")) { H.draw(); begin(); } });
+  return { lend: (h) => { H = h; }, can, on, writing: (s) => !!C[s.id]?.write, side, strip, cell, rows, data, query, dialog, mine, filled, closed, colDoc, colType, cols, about, begin, ic: P };
+})();

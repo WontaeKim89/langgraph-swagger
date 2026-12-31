@@ -298,7 +298,7 @@
 
     // ---- right-click menu
     function target(e) {
-      const pin = e.target.closest(".cpin"); if (pin) return null;
+      const pin = e.target.closest(".cpin"); if (pin || e.target.closest("[data-private]")) return null;  // rows of a database, an address: never into a comment or a question
       const svgNode = e.target.closest(".diagram svg .node");
       const F = svgNode ? (svgNode.closest("#subDiagram") ? FSUB : FLOW) : null;
       if (svgNode && F) { const g = G[F.gid], n = g.nodes.find((x) => mid(x.name) === svgNode.dataset.nid); return n ? { kind: "node", g, node: n.name } : null; }
@@ -382,7 +382,7 @@
       const tg = target(e); if (!tg) return;
       e.preventDefault(); e.stopPropagation(); hideTip();  // this menu replaces right-click → chat (it has AI에게 질문하기)
       setRange(RANGE);
-      if (RANGE && tg.el && RANGE.intersectsNode(tg.el)) { tg.range = RANGE; tg.text = String(getSelection()).trim(); }
+      if (RANGE && tg.el && RANGE.intersectsNode(tg.el) && !$$("[data-private]").some((x) => RANGE.intersectsNode(x))) { tg.range = RANGE; tg.text = String(getSelection()).trim(); }
       showMenu(tg, e.clientX, e.clientY);
     }, true);
     function showMenu(tg, x, y) {
