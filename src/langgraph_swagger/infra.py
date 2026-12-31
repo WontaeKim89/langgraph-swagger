@@ -830,6 +830,8 @@ class _Scan:
                     fk = re.search(r"ForeignKey\(\s*['\"]([^'\"]+)", src)
                     c = {"type": inner.replace("Optional[", "").rstrip("]").split(" | ")[0], "pk": "primary_key=True" in src.replace(" ", ""),
                          "fk": fk.group(1) if fk else None, "null": "None" in inner or "Optional" in inner}  # fmt: skip
+                    if isinstance(s.value, ast.Call) and _callee(s.value) in ("mapped_column", "Column") and (real := _column(s.value)["type"]) != "?":
+                        c["type"] = real  # mapped_column(String(255)): what the database gets
                     if isinstance(s.value, ast.Call) and _callee(s.value) in ("mapped_column", "Column") and s.value.args and isinstance(s.value.args[0], ast.Constant) and isinstance(s.value.args[0].value, str):
                         res[s.value.args[0].value] = c
                     else:
@@ -1480,7 +1482,10 @@ def _sql_tables(text: str) -> set[str]:
         return set()
     ctes = {m.lower() for m in re.findall(r"\b(\w+)\s+AS\s*(?:NOT\s+)?(?:MATERIALIZED\s+)?\(", text, re.I)}
     out = set()
+    text = re.sub(r"\bFOR\s+(NO\s+KEY\s+)?UPDATE\b(\s+OF\s+\w+(\s*,\s*\w+)*)?|\bDISTINCT\s+FROM\b|\bEXTRACT\s*\(\s*\w+\s+FROM\b", " ", text, flags=re.I)  # neither names a table
     for m in SQL_T.findall(text):
+        if m.lower().replace('"', "").startswith(("information_schema.", "pg_catalog.")):
+            continue  # the database's own
         name = m.replace('"', "")
         if name.lower() in ctes or name.lower() in SQL_WORDS or "{?}" in name or name.startswith("{"):
             continue

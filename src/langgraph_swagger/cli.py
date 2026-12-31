@@ -45,7 +45,8 @@ STATE_DIR = ".langgraph-swagger"
 # 15 = the map page closes its tooltips itself (tips.js): a map saved before keeps the old page until it is drawn again.
 # 16 = who sends each of its events, which situations run the graph, their names (response.cases[].fr[].w/n, ran, gate, sub).
 # 17 = which tables and fields the code reads and writes, and who; which State fields the checkpointer saves (data).
-SCHEMA = 17
+# 18 = .sql files, what a table is for, LangGraph's own tables; models, APIs and services no code connects to (data.models/apis/off).
+SCHEMA = 18
 
 
 # --------------------------------------------------------------------------- helpers

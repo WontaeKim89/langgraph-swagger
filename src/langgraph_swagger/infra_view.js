@@ -1,12 +1,13 @@
 /* ---------- Infra view: what the agent runs on (model.infra, read from the repo's own files) ----------
-   구성도 (nodes -> data / LLM -> ops), DB 스키마, 환경 변수; a drawer for the selected item. Values are never
-   in the model: names, kinds, where things are defined and read, and which node uses what. */
+   Deployment (nodes -> data / LLM -> ops), Environment, the relations of the tables; a drawer for the selected item. Values
+   are never in the model: names, kinds, where things are defined and read, and which node uses what. Storage, Models, APIs,
+   By node and Disconnected are drawn by data_view.js. */
 const IXD = M.infra || null;
 // Brand marks: Simple Icons 16.41.0 (CC0 path data; each icon checked: no separate licence), drawn unmodified
 // in their published colour on a white tile, only to name the technology. Trademarks belong to their owners.
 // Azure services have no mark here (Microsoft's icon set is not bundled): our own line icons instead.
 const SI = /*__SI__*/{};
-const IX = { sub: "arch", sel: null, node: null, base: null, dbv: "list", conf: { confirmed: true, inferred: true, unknown: true }, envf: "all", menu: false, files: false };
+const IX = { sub: "db", sel: null, node: null, base: null, conf: { confirmed: true, inferred: true, unknown: true }, envf: "all", menu: false, files: false };
 (() => {  // line icons (Lucide-style strokes) for kinds without a brand mark
   const P = {
     cloud: '<path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.7 4.7 0 0 0 7 18.5Z"/>',
@@ -161,8 +162,19 @@ function envRes(e) {
 }
 
 /* ---------- render ---------- */
+// the place in this view, S.ix: "<tab>/…". Names an older version or a hand-written link may use come here too.
+const IXTABS = ["db", "md", "ap", "nd", "di", "env", "arch"];
+const IXOLD = { data: "db", schema: "db", storage: "db", list: "db", er: "db/~rel", relations: "db/~rel", models: "md", llm: "md", apis: "ap", api: "ap", bynode: "nd", node: "nd", nodes: "nd", usage: "nd", disconnected: "di", environment: "env", deployment: "arch", map: "arch" };
+function ixPlace(v) {
+  const p = String(v || "db"), i = p.indexOf("/"), h = i < 0 ? p : p.slice(0, i), t = IXTABS.includes(h) ? h : IXOLD[h.toLowerCase()];
+  return !t ? "db" : t + (i < 0 || t.includes("/") ? "" : p.slice(i));
+}
 function renderInfra() {
   const v = $("#v-infra");
+  S.ix = ixPlace(S.ix);
+  const [sub, arg] = S.ix.split("/"); IX.sub = sub;
+  if (sub === "env") IX.sel = arg ? "env." + decodeURIComponent(arg) : null;
+  else if (sub === "db" ? arg !== "~rel" : sub !== "arch") IX.sel = IX.node = null;
   if (!IXD) { v.innerHTML = `<div class="head"><div><h1>Infra</h1><p>이 지도에는 Infra 정보가 없습니다. 앱이나 <span class="mono">lgs build</span> 로 다시 만들면 생깁니다.</p></div></div>`; return; }
   const bases = ixBases();
   if (!IX.base || !bases.some(b => b.s === IX.base.s && b.v === IX.base.v)) IX.base = bases[0] || null;
@@ -172,20 +184,19 @@ function renderInfra() {
   const empty = !IXD.resources.length && !IXD.tables.length;
   if (empty && !DV.on) { v.innerHTML = head + emptyView(); bindInfra(); return; }
   const A = ixArch();
-  const notes = NOTIFY ? "" : [IXD.static ? `<div class="ix-note">${icon("info")}<span><b>정적 분석 모드</b>라 노드 연결은 없습니다. 파일에서 읽은 정의만 보입니다.</span></div>` : ""].join("");
+  const notes = NOTIFY || !["env", "arch"].includes(sub) ? "" : [IXD.static ? `<div class="ix-note">${icon("info")}<span><b>정적 분석 모드</b>라 노드 연결은 없습니다. 파일에서 읽은 정의만 보입니다.</span></div>` : ""].join("");
   const grp = (l, items, body) => `<span class="grp"><span class="l">${l}</span>${items}${body}</span>`;
   const runTop = A.app ? grp("실행", rIcon(A.app, 18), esc(A.app.label)) : "";
   const dataTop = A.data.filter(r => r.kind !== "code").length ? grp("데이터", A.data.filter(r => r.kind !== "code").slice(0, 3).map(r => rIcon(r, 18)).join(""), esc([...new Set(A.data.filter(r => r.kind !== "code").map(rTitle))].slice(0, 3).join(" · "))) : "";
   const llmTop = A.llm.length ? grp("LLM", rIcon(A.llm[0], 18), esc(rTitle(A.llm[0])) + (A.llm[1] ? `<span class="ar">→</span>${rIcon(A.llm[1], 18)}${esc(rTitle(A.llm[1]))}` : "")) : "";
   const extTop = A.hosts.length ? grp("외부", lineIc("ext", 18), esc(A.hosts.map(h => h.label).slice(0, 2).join(" · "))) : "";
   const top = `<div class="ix-top">${runTop}${dataTop}${llmTop}${extTop}</div>`;
-  const tabs = [["arch", "구성도", "layers", IXD.resources.length], ["db", "데이터", "db", DV.on ? DV.total : IXD.tables.length], ["env", "환경 변수", "lock", IXD.env.length]];
+  const N = DV.count, tabs = [["db", "Storage", N.db], ["md", "Models", N.md], ["ap", "APIs", N.ap], ["nd", "By node", ""], ["di", "Disconnected", N.di]], side = [["env", "Environment", IXD.env.length], ["arch", "Deployment", IXD.resources.length]];
   let left, right, act = "";
-  if (IX.sub === "db") {
-    const list = DV.on && IX.dbv === "list";
-    if (DV.on && IXD.tables.length) act = `<div class="act" style="margin-left:auto"><span class="ix-seg" role="group" aria-label="보기 방식">${[["list", "테이블"], ["er", "관계도"]].map(([k, l]) => `<button data-ix-dbv="${k}" aria-pressed="${IX.dbv === k}">${l}</button>`).join("")}</span></div>`;
-    left = list ? DV.html() : dbView(); right = !list && IX.sel?.startsWith("table.") ? tableDrawer(IX.sel.slice(6)) : "";
+  if (sub === "db" && arg === "~rel") {
+    left = DV.crumb(["Storage", "db"], ["Relations"]) + dbView(); right = IX.sel?.startsWith("table.") ? tableDrawer(IX.sel.slice(6)) : "";
   }
+  else if (!["env", "arch"].includes(sub)) { left = DV.html(); right = ""; }
   else if (IX.sub === "env") {
     const warnN = IXD.env.filter(envWarn).length, secN = IXD.env.filter(e => e.kind === "secret").length;
     act = `<div class="act" style="margin-left:auto"><span class="ix-seg" role="group" aria-label="환경 변수 필터">${[["all", `전체 ${IXD.env.length}`], ["warn", `확인 필요 ${warnN}`], ["secret", `시크릿 ${secN}`]].map(([k, l]) => `<button data-ix-envf="${k}" aria-pressed="${IX.envf === k}">${l}</button>`).join("")}</span></div>`;
@@ -197,11 +208,13 @@ function renderInfra() {
     left = archView(A); right = IX.node ? nodeDrawer(IX.node) : IX.sel ? resDrawer(IX.sel, A) : "";
   }
   const menu = IX.menu && IX.sub === "arch" ? `<div class="srcmenu" role="menu">${bases.map(b => `<button role="menuitemradio" aria-checked="${IX.base && b.s === IX.base.s && b.v === IX.base.v}" data-ix-base="${b.s}|${b.v}">${brand(IXSRC[b.s][1], 16)}${esc(b.label)}<small>${esc(b.hint)}</small></button>`).join("")}</div>` : "";
-  v.innerHTML = head + top + notes + `<div class="ix-work${right ? "" : " nodrawer"}"><div class="panel" style="position:relative"><div class="panel-h">
-    <div class="ix-tabs" role="tablist" aria-label="Infra">${tabs.map(([id, l, ic, n]) => `<button role="tab" aria-selected="${IX.sub === id}" data-ix="${id}">${icon(ic)}${l}<span class="n num">${n}</span></button>`).join("")}</div>
-    ${act}</div>${menu}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
+  const tab = ([id, l, n]) => `<button role="tab" aria-selected="${sub === id}" data-ix="${id}">${l}${n === "" ? "" : `<span class="n num">${n}</span>`}</button>`;
+  v.innerHTML = head + (sub === "arch" ? top : "") + notes + `<div class="ix-work${right ? "" : " nodrawer"}"><div class="panel" style="position:relative"><div class="panel-h ix-bar">
+    <div class="ix-tabs" role="tablist" aria-label="Infra">${tabs.map(tab).join("")}</div>
+    <div class="ix-tabs ix-side" role="tablist" aria-label="Infra 설정">${side.map(tab).join("")}</div></div>${act ? `<div class="rs-bar">${act}</div>` : ""}${menu}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
   bindInfra();
-  requestAnimationFrame(() => IX.sub === "arch" ? !empty && wire(A) : IX.sub !== "db" ? null : DV.on && IX.dbv === "list" ? DV.after() : erWire());
+  const bar = $(".ix-bar", v), cur = $('[aria-selected="true"]', bar); if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - bar.offsetLeft - 40;  // a narrow window: the chosen tab stays in sight
+  requestAnimationFrame(() => sub === "arch" ? !empty && wire(A) : sub === "db" && arg === "~rel" ? erWire() : sub !== "env" && DV.after());
 }
 function filePop() {
   const c = IXD.coverage, KO = { terraform: "Terraform", tfvars: "tfvars", docker: "Dockerfile", compose: "compose", k8s: "k8s", ci: "CI", litellm: "LiteLLM", envtpl: ".env 템플릿", python: "Python" };
@@ -339,7 +352,7 @@ function ixNodeRows(ls) {
 function dbView() {
   if (!IXD.tables.length) return `<div class="ix-canvas"><div class="ix-empty" style="display:block;padding:40px"><p class="muted">Alembic 마이그레이션, SQLAlchemy·SQLModel 모델, SQL 문자열에서 테이블을 찾지 못했습니다.</p></div></div>`;
   const head = (IXD.coverage.alembic_heads || [])[0];
-  const kinds = { alembic: "Alembic", orm: "ORM", table: "Table()", sql: "SQL 문자열" };
+  const kinds = { alembic: "Alembic", orm: "ORM", table: "Table()", sql: "SQL 문자열", sqlfile: ".sql" };
   const tcard = (t) => {
     const src = [...new Set(t.sources.map(s => kinds[s.kind] || s.kind))];
     const lk = tableLinks(t.name);
@@ -382,7 +395,7 @@ function tableDrawer(name) {
     <div class="dsec"><h3>${icon("layers")}열 <span class="n num">${t.columns.length}</span><span class="r muted" style="font-size:11.5px">PK ${pk} · FK ${fk}</span></h3>
       <table class="ctab"><thead><tr><th>이름</th><th>타입</th><th>키</th><th>NULL</th></tr></thead><tbody>${t.columns.map(c => `<tr><td class="m" style="font-weight:600">${esc(c.name)}</td><td class="m muted">${esc(c.type || "")}</td><td>${c.pk ? `<span class="pk">PK</span>` : c.fk ? `<span class="fk">FK → ${esc(c.fk)}</span>` : ""}</td><td class="muted">${c.pk ? "" : c.null === false ? "아니요" : "예"}</td></tr>`).join("")}</tbody></table></div>
     ${alem.length || added.length ? `<div class="dsec"><h3>${icon("clock")}변경 이력 <span class="n num">${alem.length + added.length}</span></h3>${alem.map(s => `<div class="use"><span class="tg mono">${esc(s.rev || "")}</span><span class="p">생성</span><span></span><span class="lk">${loc(s.file, s.line, true)}</span></div>`).join("")}${added.map(c => `<div class="use"><span class="tg mono">${esc(c.added_in)}</span><span class="p">+ ${esc(c.name)}</span></div>`).join("")}</div>` : ""}
-    <div class="dsec"><details><summary>${icon("file")}출처 <span class="n num">${t.sources.length}</span><span class="chev">${icon("chev")}</span></summary><div class="srcl">${t.sources.map(s => `<div><span class="tg">${esc({ alembic: "Alembic", orm: "ORM", table: "Table()", sql: "SQL" }[s.kind] || s.kind)}</span>${esc(s.class || "")}${loc(s.file, s.line, true)}</div>`).join("")}</div></details></div></div>`;
+    <div class="dsec"><details><summary>${icon("file")}출처 <span class="n num">${t.sources.length}</span><span class="chev">${icon("chev")}</span></summary><div class="srcl">${t.sources.map(s => `<div><span class="tg">${esc({ alembic: "Alembic", orm: "ORM", table: "Table()", sql: "SQL", sqlfile: ".sql" }[s.kind] || s.kind)}</span>${esc(s.class || "")}${loc(s.file, s.line, true)}</div>`).join("")}</div></details></div></div>`;
 }
 
 /* env */
@@ -435,8 +448,7 @@ function bindInfra() {
   v.onclick = (e) => {
     const t = e.target;
     const q = (s) => t.closest(s);
-    if (q("[data-ix]")) { IX.sub = q("[data-ix]").dataset.ix; IX.sel = null; IX.node = null; IX.menu = false; renderInfra(); return; }
-    if (q("[data-ix-dbv]")) { IX.dbv = q("[data-ix-dbv]").dataset.ixDbv; IX.sel = null; renderInfra(); return; }
+    if (q("[data-ix]")) { IX.sel = null; IX.node = null; IX.menu = false; go({ tab: "infra", ix: q("[data-ix]").dataset.ix }); return; }
     if (q("[data-ix-files]")) { IX.files = !IX.files; renderInfra(); return; }
     if (IX.files && !q(".filepop")) { IX.files = false; renderInfra(); }
     if (q("[data-ix-menu]")) { IX.menu = !IX.menu; renderInfra(); return; }
@@ -444,17 +456,17 @@ function bindInfra() {
     if (IX.menu && !q(".srcmenu")) { IX.menu = false; renderInfra(); return; }
     if (q("[data-ix-conf]")) { const k = q("[data-ix-conf]").dataset.ixConf; IX.conf[k] = !IX.conf[k]; renderInfra(); return; }
     if (q("[data-ix-envf]")) { IX.envf = q("[data-ix-envf]").dataset.ixEnvf; renderInfra(); return; }
-    if (q("[data-ix-close]")) { IX.sel = null; IX.node = null; renderInfra(); return; }
-    if (q("[data-ix-table]") && IX.sub !== "db" && DV.open(q("[data-ix-table]").dataset.ixTable)) return;  // a table chip of 구성도
-    if (q("[data-ix-table]") && !q(".loc, .code-btn")) { IX.sub = "db"; IX.sel = "table." + q("[data-ix-table]").dataset.ixTable; renderInfra(); return; }
-    if (q("[data-ix-env]") && !q(".loc, .code-btn")) { IX.sub = "env"; IX.sel = "env." + q("[data-ix-env]").dataset.ixEnv; renderInfra(); return; }
+    if (q("[data-ix-close]")) { IX.sel = null; IX.node = null; if (IX.sub === "env") go({ tab: "infra", ix: "env" }); else renderInfra(); return; }
+    if (q("[data-ix-table]") && IX.sub !== "db" && DV.open(q("[data-ix-table]").dataset.ixTable)) return;  // a table chip of Deployment
+    if (q("[data-ix-table]") && !q(".loc, .code-btn")) { IX.sel = "table." + q("[data-ix-table]").dataset.ixTable; if (IX.sub === "db") renderInfra(); else go({ tab: "infra", ix: "db/~rel" }); return; }
+    if (q("[data-ix-env]") && !q(".loc, .code-btn")) { go({ tab: "infra", ix: "env/" + encodeURIComponent(q("[data-ix-env]").dataset.ixEnv) }); return; }
     if (q("[data-ix-node]")) { const k = q("[data-ix-node]").dataset.ixNode; IX.node = IX.node === k ? null : k; IX.sel = null; renderInfra(); return; }
     if (q("[data-r]") && !q(".loc, .code-btn")) { const id = q("[data-r]").dataset.r; IX.sel = IX.sel === id ? null : id; IX.node = null; renderInfra(); }
   };
   v.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-ix-table], [data-ix-env], .hd[data-r]")) { e.preventDefault(); e.target.click(); } };
 }
 let ixResizeT = 0;
-addEventListener("resize", () => { clearTimeout(ixResizeT); ixResizeT = setTimeout(() => { if (S.tab === "infra") renderInfra(); }, 120); });
+addEventListener("resize", () => { clearTimeout(ixResizeT); ixResizeT = setTimeout(() => { if (S.tab === "infra" && (IX.sub === "arch" || S.ix === "db/~rel")) renderInfra(); }, 120); });  // only the two that draw wires
 
 /* ---------- the map side: node panel section, legend chip ---------- */
 const IXN = new Map();  // node object -> number of infra links (legend filter "n:infra")
@@ -464,8 +476,7 @@ function infraNodeSec(g, n) {
   const ls = (IXD.links || []).filter(l => l.graph === g.id && l.node === n.name);
   const tabs = DV.ofNode(g, n);
   if (!ls.length && !(n.env || []).length && !tabs) return "";
-  const key = g.id + "|" + n.name;
-  return `<div class="sec isec2"><h3>${icon("cloud")}Infra <span class="n num">${ls.length}</span><button class="go" data-ix-open="${esc(key)}">Infra 에서 보기</button></h3>${ixNodeRows(ls)}${tabs}
+  return `<div class="sec isec2"><h3>${icon("cloud")}Infra <span class="n num">${ls.length}</span><button class="go" data-ix-open="${esc(DV.nodePos(g.id, n.name))}">Infra에서 보기</button></h3>${ixNodeRows(ls)}${tabs}
     ${(n.env || []).length ? `<div class="envl">env ${n.env.map(e => `<span class="mono">${esc(e.name)}</span>`).join(", ")}</div>` : ""}</div>`;
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-ix-open]"); if (!b) return; IX.sub = "arch"; IX.node = b.dataset.ixOpen; IX.sel = null; go({ tab: "infra" }); });
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-ix-open]"); if (b) go({ tab: "infra", ix: b.dataset.ixOpen }); });

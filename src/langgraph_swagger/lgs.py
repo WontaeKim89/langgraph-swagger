@@ -60,7 +60,7 @@ def py_files(root: Path):
 
 def infra_files(root: Path):
     """The non-Python files the Infra view reads (Terraform, Dockerfile, compose, k8s, CI, .env
-    templates): watched for changes and touched before a build like the .py files."""
+    templates, .sql): watched for changes and touched before a build like the .py files."""
     from langgraph_swagger.infra import SKIP_DIRS as INFRA_SKIP
     from langgraph_swagger.infra import _Scan
 
@@ -72,7 +72,7 @@ def infra_files(root: Path):
             and not (Path(dirpath, d) / "pyvenv.cfg").exists()
         ]  # fmt: skip
         for f in files:
-            if f[-3:] != ".py" and _Scan.kind_of_file(f, f.lower()):
+            if f.endswith(".sql") or f[-3:] != ".py" and _Scan.kind_of_file(f, f.lower()):
                 yield Path(dirpath, f)
 
 

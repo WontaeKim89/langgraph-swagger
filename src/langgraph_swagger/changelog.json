@@ -1,6 +1,50 @@
 {
  "versions": [
   {
+   "version": "1.57.0",
+   "date": "2026-12-31",
+   "title": {
+    "ko": "Infra 화면을 저장소, 모델, API 별로 다시 구성",
+    "en": "Infra rebuilt around stores, models and APIs"
+   },
+   "ko": {
+    "new": [
+     "Infra 를 Storage, Models, APIs, By node, Disconnected 탭으로 나눴습니다. 저장소는 Relational, Document, Key-value, Vector, Object 종류별로 보이고, 누르면 테이블 목록과 테이블 화면으로 이어집니다.",
+     "테이블 화면은 용도를 먼저 보여주고, 컬럼마다 쓰고 읽는 노드, API, 함수와 코드 줄을 보여줍니다. 컬럼을 누르면 그 컬럼을 쓰는 코드만 남고, 코드를 누르면 그 코드가 쓰는 컬럼이 표시됩니다.",
+     "용도는 코드에 적힌 설명(docstring, SQL 주석)에서 가져오고 출처를 함께 적습니다. 설명이 없으면 없다고 표시합니다.",
+     "Models 는 LLM, Decision, Embedding 모델의 클라이언트, 주소 변수, 파라미터, 호출하는 노드, tool, 출력 형식을 보여줍니다.",
+     "By node 에서 노드나 API 를 고르면 그 코드가 쓰는 테이블과 컬럼, 모델, API 가 한 번에 나옵니다. 지도의 노드 패널에서도 바로 열립니다.",
+     "Disconnected 는 배포 파일에는 있지만 에이전트 코드에 접속하는 곳이 없는 서비스를 모읍니다. 장애라는 뜻은 아닙니다."
+    ],
+    "improved": [
+     ".sql 파일의 테이블과 주석, 코드 안의 CREATE TABLE 과 ALTER TABLE, Elasticsearch 와 OpenSearch 도 읽습니다.",
+     "탭 이름이 바뀌었습니다. 데이터는 Storage, 환경 변수는 Environment, 구성도는 Deployment 입니다. 예전 링크는 새 탭에서 열립니다. 체크포인트에서 커질 수 있는 필드, DB에서 크기 확인, 관계도(Relations)는 Storage 안에 있습니다.",
+     "이전 버전으로 만든 지도는 그대로 열리고, 다시 분석을 누르면 용도, 모델, API 정보가 추가됩니다."
+    ],
+    "fixed": [
+     "SELECT 의 별칭(AS 이름)이 테이블 컬럼처럼 보이거나, 시스템 테이블(sqlite_master 등)이 목록에 섞이던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Infra now has the tabs Storage, Models, APIs, By node and Disconnected. Stores are grouped by type (Relational, Document, Key-value, Vector, Object); click one for its tables, and a table for its page.",
+     "A table page states the purpose first, then for every column the nodes, API routes and functions that write and read it, with the code line. Click a column to filter the code, or a place in the code to mark its columns.",
+     "Purposes come from what the code says (docstrings, SQL comments), with the source shown. When there is none, the page says so.",
+     "Models lists LLM, Decision and Embedding models with the client, endpoint variable, parameters, callers, tools and output schema or labels.",
+     "By node shows the tables and columns, models and APIs one node or API endpoint uses. The node panel on the Map opens it.",
+     "Disconnected lists services in the deployment files that the agent's code does not connect to. It does not mean an outage."
+    ],
+    "improved": [
+     "Also read: tables and comments in .sql files, CREATE TABLE and ALTER TABLE inside code, Elasticsearch and OpenSearch.",
+     "Tabs were renamed: 데이터 is Storage, 환경 변수 is Environment, 구성도 is Deployment. Old links open the new tabs. The checkpoint fields that may grow, the database size check and the relation diagram (Relations) are inside Storage.",
+     "A map drawn by an earlier version opens as before; 다시 분석 (analyse again) adds purposes, models and APIs."
+    ],
+    "fixed": [
+     "A SELECT alias (AS name) could show as a table column, and system tables such as sqlite_master could appear in the list."
+    ]
+   }
+  },
+  {
    "version": "1.56.1",
    "date": "2026-12-31",
    "title": {
