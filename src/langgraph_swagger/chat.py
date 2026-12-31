@@ -76,6 +76,8 @@ show_code for the one line that proves it, open_view to suggest another view. Do
 them just to decorate.
 - If read_source is refused, answer from the map structure and say that source reading is \
 off for this repo.
+- If you have no lgs tools in this conversation, say so in one sentence and answer only from \
+the <screen> block; never say you will look something up.
 - You cannot change code, run commands or browse; do not offer to.
 - The <screen> may carry `thread`: a map comment thread the user brought in (posts, \
 the anchor = repo/commit/graph/node, `status` of that node on this map, the node's \
@@ -834,11 +836,13 @@ class Chat:
             if p == "claude" and want and want != self.account:
                 self.use_account(want)
         acct = self.account
-        convs = [c for c in r.convs if c.get("provider", "claude") == p
-                 and (p != "claude" or c.get("account", "default") == acct)]  # fmt: skip
-        conv = next((c for c in convs if c["id"] == conv_id), None)
-        if conv and r.live and r.live_conv == conv["id"]:
-            conv = {**conv, "messages": conv["messages"][:-1] + [r.live]}
+        with self.lock:  # one moment: a turn ending in between would stay "being written" on screen
+            busy, ver = bool(r.live), r.ver
+            convs = [c for c in r.convs if c.get("provider", "claude") == p
+                     and (p != "claude" or c.get("account", "default") == acct)]  # fmt: skip
+            conv = next((c for c in convs if c["id"] == conv_id), None)
+            if conv and r.live and r.live_conv == conv["id"]:
+                conv = {**conv, "messages": conv["messages"][:-1] + [r.live]}
         auth = self.auth()
         return {
             "provider": p,
@@ -850,8 +854,8 @@ class Chat:
             "settings": {**r.settings, "model": self.model(r, p) if p else None},
             "convs": [{"id": c["id"], "title": c["title"], "updated": c["updated"]} for c in convs],
             "conv": conv,
-            "busy": bool(r.live),
-            "ver": r.ver,
+            "busy": busy,
+            "ver": ver,
         }
 
     def send(self, r: Repo, conv_id: str | None, text: str, screen: dict, shown: dict,
@@ -1038,13 +1042,20 @@ class Chat:
                 live["cost"] = ev.get("total_cost_usd")
                 live["ms"] = ev.get("duration_ms")
                 bad = ev.get("is_error") or ev.get("subtype") != "success"
-                self._finish(r, "error" if bad else "done", _why(ev) if bad else None)
+                lost = live.get("_no_tools") and not any(s["status"] == "ok" for s in live["steps"])
+                why = _why(ev) if bad else live["_no_tools"] if lost else _cut_short(live, ev)
+                self._finish(r, "error" if why else "done", why)
+                if lost:  # the next question starts the CLI again: it may load the tools then
+                    e.stop()
+                    r.engine = None
                 return
             elif t == "system" and ev.get("subtype") == "init":
                 lgs = next((m for m in ev.get("mcp_servers") or [] if m.get("name") == "lgs"), None)
                 live["_init"] = True
-                if lgs and lgs.get("status") not in ("connected", None):
-                    live["warn"] = "지도 도구(MCP)에 연결하지 못했습니다. 지도 없이 답할 수 있습니다."
+                tools = ev.get("tools")
+                if isinstance(tools, list) and not any(str(x).startswith("mcp__lgs__") for x in tools):
+                    # a server that an organisation's policy blocks is not started and not even listed
+                    live["_no_tools"] = NO_TOOLS if lgs else NOT_LOADED
                 return
             else:
                 return
@@ -1074,7 +1085,8 @@ class Chat:
                 live["text"] += ("\n\n" if live["text"] else "") + (item.get("text") or "")
             elif t == "turn.completed":
                 live["usage"] = ev.get("usage")
-                self._finish(r, "done")
+                why = _cut_short(live, {})
+                self._finish(r, "error" if why else "done", why)
                 return
             elif t in ("turn.failed", "error"):
                 msg = (ev.get("error") or {}).get("message") or ev.get("message") or "error"
@@ -1107,6 +1119,7 @@ class Chat:
                 return
             live.pop("_delta", None)
             live.pop("_gap", None)
+            live.pop("_no_tools", None)
             began = live.pop("_init", False)
             thread = live.pop("_thread", None)  # codex: the session id is known only now
             live["status"] = status
@@ -1175,11 +1188,35 @@ def _short(name: str | None) -> str:
     return (name or "").removeprefix("mcp__lgs__")
 
 
+NO_TOOLS = "지도 도구(MCP)에 연결하지 못해, 지도와 소스를 확인하지 못하고 끝난 답입니다."
+NOT_LOADED = (
+    "Claude CLI 가 지도 도구(MCP)를 불러오지 않아, 지도와 소스를 확인하지 못하고 끝난 답입니다. "
+    "회사 계정이면 조직 정책이 막은 것일 수 있으니, 관리자에게 MCP 허용 목록(allowedMcpServers)에 lgs 를 추가할 수 있는지 문의하세요."
+)
+STOPS = {
+    "max_tokens": "답이 길이 한도에 걸려 중간에 끊겼습니다.",
+    "model_context_window_exceeded": "대화가 길이 한도를 넘어 답이 중간에 끊겼습니다. 새 대화에서 다시 물어보세요.",
+    "refusal": "AI 가 이 질문에 답하기를 거절했습니다.",
+}
+
+
+def _cut_short(live: dict, ev: dict) -> str | None:
+    """Why a turn the CLI calls a success is no finished answer; None when it is one."""
+    if why := STOPS.get(ev.get("stop_reason") or ""):
+        return why
+    if no := ev.get("permission_denials"):
+        names = ", ".join(dict.fromkeys(_short(x.get("tool_name")) for x in no if isinstance(x, dict)))
+        return f"도구 사용이 거부돼 확인을 마치지 못한 답입니다({names})."
+    return None if live["text"].strip() else "AI 가 아무 글도 쓰지 않고 끝내, 답이 비어 있습니다."
+
+
 def _why(ev: dict) -> str:
-    text = str(ev.get("result") or ev.get("subtype") or "error")
-    if re.search(r"credit|usage limit|rate limit|quota", text, re.I):
+    text = str(ev.get("result") or " / ".join(map(str, ev.get("errors") or [])) or ev.get("subtype") or "error")
+    if re.search(r"credit|usage limit|rate limit|quota|hit your .*limit|limit reached", text, re.I):
         return "이 계정의 사용 한도를 다 썼습니다(초기화 뒤 다시, 또는 다른 계정으로). " + text[:200]
-    return text[:300]
+    if ev.get("subtype") == "error_max_turns":
+        return "도구를 쓸 수 있는 횟수 한도에 걸려 답을 끝내지 못했습니다."
+    return "답을 받는 중에 오류가 났습니다. " + text[:300]
 
 
 def _check_cli() -> None:
@@ -1239,6 +1276,81 @@ def _check_cli() -> None:
     _CLI.clear()
 
 
+def _check_turns() -> None:
+    """Recorded shapes of a turn's end, replayed (no CLI): only a real answer ends as ``done``."""
+    import tempfile
+    from types import SimpleNamespace
+    from unittest import mock
+
+    say = lambda t: {"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": t}}}  # noqa: E731
+    think = {"type": "assistant", "message": {"content": [{"type": "thinking", "thinking": ""}]}}
+    call = {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "mcp__lgs__search", "input": {}}]}}
+    back = {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1"}]}}
+    ok = {"type": "result", "subtype": "success", "is_error": False, "duration_ms": 9}
+
+    def init(tools: list | None, servers: list) -> dict:
+        return {"type": "system", "subtype": "init", "mcp_servers": servers, **({} if tools is None else {"tools": tools})}
+
+    good = init(["mcp__lgs__search"], [{"name": "lgs", "status": "connected"}])
+    blocked = init([], [])  # an organisation's allowedMcpServers: the server is not started and not listed
+    with tempfile.TemporaryDirectory() as d:
+
+        def play(*evs: dict) -> tuple[dict, bool]:
+            c = Chat(Path(d))
+            r = c.repo("/x", "/x")
+            r.save_convs([{"id": "c", "session": "s", "title": "", "messages": [{}]}])
+            ended: list = []
+            r.engine = SimpleNamespace(stop=lambda: ended.append(1), err=[], proc=SimpleNamespace(returncode=1))
+            r.live, r.live_conv = {"role": "assistant", "text": "", "steps": [], "actions": [], "status": "run"}, "c"
+            for ev in evs:
+                c._event(r, r.engine, ev)
+            if r.live:
+                c._exited(r, r.engine)
+            m = r.convs[0]["messages"][-1]
+            assert not [k for k in m if k.startswith("_")], m
+            return m, bool(ended) and r.engine is None
+
+        # the turn ends just after the screen's request has read the conversation: never "being written" and not busy
+        c = Chat(Path(d))
+        c._prov(provider="claude")
+        c.auth = c.account_states = lambda *a: {}
+        r = c.repo("/x", "/x")
+        r.opened, r.live, r.live_conv = True, {"text": "a", "steps": [], "status": "run"}, "c"
+        r.save_convs([{"id": "c", "session": "s", "title": "", "updated": "", "messages": [dict(r.live)]}])
+        real, end = Repo.convs, threading.Thread(target=lambda: c._finish(r, "done"))
+
+        def read(self) -> list:
+            got = real.fget(self)
+            if threading.current_thread() is not end and not end.ident:
+                end.start()
+                end.join(0.3)
+            return got
+
+        with mock.patch.object(Repo, "convs", property(read)):
+            st = c.state(r, "c")
+        end.join()
+        assert st["busy"] or st["conv"]["messages"][-1]["status"] == "done", st
+
+        for evs, status, words, fresh in (
+            ((good, call, back, say("a"), ok), "done", "", False),
+            ((init(None, []), say("a"), ok), "done", "", False),  # a CLI that does not list its tools: no claim
+            ((blocked, think, think, ok), "error", "allowedMcpServers", True),  # seen: an empty answer after 3.8 s
+            ((blocked, think, say("a"), ok), "error", "allowedMcpServers", True),  # seen: "I will look" after 1.7 s
+            ((init([], [{"name": "lgs", "status": "failed"}]), say("a"), ok), "error", "연결하지 못해", True),
+            ((good, think, ok), "error", "답이 비어", False),
+            ((good, call, back, ok), "error", "답이 비어", False),
+            ((good, say("a"), {**ok, "stop_reason": "max_tokens"}), "error", "길이 한도", False),
+            ((good, say("a"), {**ok, "stop_reason": "refusal"}), "error", "거절", False),
+            ((good, call, {**ok, "subtype": "error_max_turns", "is_error": True}), "error", "횟수 한도", False),
+            ((good, call, say("a"), {**ok, "permission_denials": [{"tool_name": "mcp__lgs__search"}]}), "error", "search", False),
+            ((good, {**ok, "is_error": True, "result": "You've hit your limit"}), "error", "사용 한도", False),
+            ((good, {**ok, "subtype": "error_during_execution", "is_error": True, "errors": ["boom"]}), "error", "boom", False),
+            ((good, say("a")), "error", "엔진이 멈췄습니다", False),
+        ):
+            m, new = play(*evs)
+            assert (m["status"], new) == (status, fresh) and words in m.get("error", ""), (evs, m, new)
+
+
 if __name__ == "__main__":  # self-check (no CLI, no network)
     cwd = Path("/x/chat/abc/engine")
     os.environ.pop("CLAUDE_CONFIG_DIR", None)
@@ -1249,6 +1361,7 @@ if __name__ == "__main__":  # self-check (no CLI, no network)
     assert _env("/cfg/acct")["CLAUDE_CONFIG_DIR"] == "/cfg/acct" and "ANTHROPIC_API_KEY" not in _env()
     assert _color("#e8833a") == "#e8833a" and _color("red;x") == "#888888" and _color("#abc") == "#abc"
     _check_cli()
+    _check_turns()
     # attachments: masked, with the lines around; no code at all when source reading is off
     import tempfile
 
