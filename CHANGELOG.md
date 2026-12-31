@@ -4,6 +4,20 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.56.1 · 2026-12-31
+
+**An empty chat answer no longer looks like a finished one**
+
+### Improved
+
+- When the Claude CLI does not load the map tools, for example because of a company account's policy, the chat says the answer was written without checking the map and the source, and what to ask the administrator. The next question loads the tools again.
+- When an answer ends early (tool-use limit, a refused tool, length limit, usage limit), the chat says why in Korean and shows the retry button.
+
+### Fixed
+
+- In the chat, an answer with no text, or one that only said it would look, was shown as a finished answer.
+- When an answer ended quickly, the chat could stay at thinking…
+
 ## v1.56.0 · 2026-12-31
 
 **Ask the chat by voice**

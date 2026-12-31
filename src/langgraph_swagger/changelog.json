@@ -1,6 +1,36 @@
 {
  "versions": [
   {
+   "version": "1.56.1",
+   "date": "2026-12-31",
+   "title": {
+    "ko": "화면에 묻기에서 빈 답이 정상 답처럼 보이던 문제 수정",
+    "en": "An empty chat answer no longer looks like a finished one"
+   },
+   "ko": {
+    "new": [],
+    "improved": [
+     "회사 계정의 정책 등으로 Claude CLI 가 지도 도구를 불러오지 못하면, 지도와 소스를 확인하지 못한 답이라고 알리고 관리자에게 문의할 내용을 적어 줍니다. 다음 질문에서는 도구를 다시 불러옵니다.",
+     "도구 횟수 한도, 도구 거부, 길이 한도, 사용 한도로 답이 중간에 끝나면 이유를 한국어로 적고 다시 시도 버튼을 보여줍니다."
+    ],
+    "fixed": [
+     "화면에 묻기에서 글이 없는 답이나 찾아보겠다는 말만 하고 끝난 답이 정상 답처럼 표시되던 문제를 고쳤습니다.",
+     "답이 빨리 끝나면 화면이 thinking… 에서 멈추는 경우가 있던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [],
+    "improved": [
+     "When the Claude CLI does not load the map tools, for example because of a company account's policy, the chat says the answer was written without checking the map and the source, and what to ask the administrator. The next question loads the tools again.",
+     "When an answer ends early (tool-use limit, a refused tool, length limit, usage limit), the chat says why in Korean and shows the retry button."
+    ],
+    "fixed": [
+     "In the chat, an answer with no text, or one that only said it would look, was shown as a finished answer.",
+     "When an answer ended quickly, the chat could stay at thinking…"
+    ]
+   }
+  },
+  {
    "version": "1.56.0",
    "date": "2026-12-31",
    "title": {
