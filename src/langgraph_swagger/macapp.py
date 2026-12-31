@@ -80,6 +80,9 @@ def _native(tmp: str, version: str) -> Path:
         ],
         # the page is served over plain http on 127.0.0.1
         "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
+        # voice input in the chat (Shell.swift Voice); without these two macOS ends the app when it asks
+        "NSMicrophoneUsageDescription": "채팅에 말로 질문을 입력할 때 마이크를 씁니다. 소리는 이 Mac 안에서만 글로 바꾸고, 보내거나 저장하지 않습니다.",
+        "NSSpeechRecognitionUsageDescription": "말한 내용을 채팅 입력칸의 글로 바꿉니다. 이 Mac 안에서만 처리합니다.",
     }  # fmt: skip
     (built / "Contents" / "Info.plist").write_bytes(plistlib.dumps(info))
     return built

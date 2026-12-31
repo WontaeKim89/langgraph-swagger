@@ -1,6 +1,36 @@
 {
  "versions": [
   {
+   "version": "1.56.0",
+   "date": "2026-12-31",
+   "title": {
+    "ko": "채팅에 말로 질문 입력",
+    "en": "Ask the chat by voice"
+   },
+   "ko": {
+    "new": [
+     "화면에 묻기의 보내기 옆 마이크 버튼을 누르면 말하는 대로 입력칸에 글이 들어갑니다. 입력칸에서 Space 를 누르고 있는 동안 말해도 됩니다. Enter 를 눌러야 보내고, Esc 를 누르면 취소하고 원래 글로 돌아갑니다.",
+     "소리는 이 컴퓨터 안에서만 글로 바꿉니다. 보내거나 저장하지 않습니다. 브라우저에서는 기기 안에서 인식한다고 확인될 때만 켜집니다.",
+     "지도의 노드, tool, 필드 이름을 참고해서 한국어 문장에 섞어 말한 영어 이름을 코드에 있는 대로 적습니다."
+    ],
+    "improved": [
+     "업데이트하면 응용 프로그램 폴더로 직접 옮긴 앱도 새 버전으로 바뀝니다. 앱 창만 예전 버전이면 업데이트 버튼으로 알려줍니다."
+    ],
+    "fixed": []
+   },
+   "en": {
+    "new": [
+     "The microphone button beside send in the chat writes what you say into the text box as you speak. Holding Space in the box works too. Nothing is sent until you press Enter; Esc cancels and puts back what the box held.",
+     "Speech is turned into text on this computer only. Audio is not sent or stored. In a browser it is on only where on-device recognition is confirmed.",
+     "The map's node, tool and field names help it write English names said in a Korean sentence as they are in the code."
+    ],
+    "improved": [
+     "An update also replaces an app you moved to /Applications yourself. When only the app window is an older version, the update button says so."
+    ],
+    "fixed": []
+   }
+  },
+  {
    "version": "1.55.1",
    "date": "2026-12-29",
    "title": {

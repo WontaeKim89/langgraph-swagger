@@ -138,6 +138,15 @@ if [ "$(uname)" = Darwin ]; then
 		else
 			[ -e "$APP.old" ] && mv "$APP.old" "$APP"
 		fi
+		# a copy moved to /Applications by hand (the Dock may point at it) gets the same version
+		SYS="/Applications/LangGraph Swagger.app"
+		if [ -w "$SYS" ] && grep -q io.github.wontaekim89.langgraph-swagger "$SYS/Contents/Info.plist" 2>/dev/null; then
+			rm -rf "$SYS.new" "$SYS.old"
+			if ditto "$APP" "$SYS.new" && mv "$SYS" "$SYS.old"; then
+				mv "$SYS.new" "$SYS" || mv "$SYS.old" "$SYS"
+			fi
+			rm -rf "$SYS.new" "$SYS.old"
+		fi
 		mkdir -p "$SUPPORT" && touch "$SUPPORT/last-upgrade"  # just installed: no upgrade on first launch
 	elif [ -e "$APP" ]; then
 		echo "    download failed: keeping the installed app"

@@ -2720,6 +2720,8 @@ class _Handler(BaseHTTPRequestHandler):
             u, act = app.updater, body.get("action")
             if act == "client":
                 u.native = bool(body.get("native"))
+                shell = body.get("shell")
+                u.old_shell = not isinstance(shell, int) or shell < update.SHELL
                 self._json(u.view())
             elif act == "start":
                 self._json(u.request())
