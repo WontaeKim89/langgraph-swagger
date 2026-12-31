@@ -115,6 +115,8 @@ jobs:
         run: |
           PYTHONPATH=src python3 -m langgraph_swagger.macapp dist --native --version "${TAG#v}"
           codesign --verify --deep --strict "dist/LangGraph Swagger.app"
+          # voice input on macOS 26 needs Xcode 26 here; an older one leaves it out without an error
+          nm -u "dist/LangGraph Swagger.app/Contents/MacOS/LangGraph Swagger" | grep -c DictationTranscriber
           cd dist && ditto -c -k --keepParent "LangGraph Swagger.app" LangGraph-Swagger-macOS.zip
           # the v1.5.5-v1.5.6 asset name: old installs fetch this one when they update
           cp LangGraph-Swagger-macOS.zip LangGraphSwagger-macOS.zip

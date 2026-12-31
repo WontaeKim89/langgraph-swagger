@@ -139,7 +139,10 @@ class Voice {
     }
 
     func prepare(_ id: Int, _ locale: Locale, _ names: [String]) {
-        if #available(macOS 26, *) { analyzer(id, locale, names) } else { recognizer(id, locale, names) }
+        #if compiler(>=6.2)  // Xcode 26: older ones do not know SpeechAnalyzer (release-app.yml checks that the release has it)
+        if #available(macOS 26, *) { return analyzer(id, locale, names) }
+        #endif
+        recognizer(id, locale, names)
     }
 
     func listen(_ id: Int) {
@@ -166,6 +169,7 @@ class Voice {
         send(id, "ready")
     }
 
+    #if compiler(>=6.2)
     @available(macOS 26, *)
     private func analyzer(_ id: Int, _ locale: Locale, _ names: [String]) {
         Task { @MainActor in
@@ -225,6 +229,8 @@ class Voice {
             }
         }
     }
+
+    #endif
 
     private func recognizer(_ id: Int, _ locale: Locale, _ names: [String]) {
         SFSpeechRecognizer.requestAuthorization { status in
