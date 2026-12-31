@@ -820,7 +820,7 @@ Each word is added to both name checks above (client module or class, and URL).
 
 ## Infra view
 
-**Infra** (`⌘6`) shows what the agent uses (databases, models, outside APIs), what each is for and which code uses it. It is read from the repo's own files during the build: no cloud login, no network, no database connection, no AI call.
+**Infra** (`⌘6`) shows what the agent uses (databases, models, outside APIs), what each is for and which code uses it. It is read from the repo's own files during the build: no cloud login, no network, no database connection, no AI call. Separately from the map, the app can [connect to the project's PostgreSQL and MongoDB](#connect-to-a-database) when you ask it to.
 
 | Files | What is read |
 |---|---|
@@ -830,17 +830,17 @@ Each word is added to both name checks above (client module or class, and URL).
 | `.github/workflows` | deploy steps: `az containerapp update`, `az acr build`, `kubectl`, `helm`, `terraform apply`, `alembic upgrade`, the Container Apps deploy action |
 | LiteLLM config | `model_list` aliases and their models, `os.environ/...` names |
 | `.env.example` (`.sample`, `.template`) | names only. The real `.env` is never opened |
-| `.sql` files | `CREATE TABLE`, `ALTER TABLE`, `COMMENT ON` and `--` comments beside a table or a column |
-| Python | Alembic `upgrade()` in revision order (batch ops, renames, drops, `op.execute` DDL), SQLAlchemy 1.x / 2.0 and SQLModel models, `Table()`, table names in SQL strings, env names (`os.getenv`, `os.environ`, pydantic `BaseSettings` with `env_prefix` and aliases) |
+| `.sql` files | `CREATE TABLE`, `ALTER TABLE`, `COMMENT ON TABLE` and `COMMENT ON COLUMN`, `--` comments above a table and at the end of a column's line |
+| Python | Alembic `upgrade()` in revision order (batch ops, renames, drops, `op.execute` DDL), SQLAlchemy 1.x / 2.0 and SQLModel models (with `comment=`, `doc=` and `description=` of a column), `Table()`, table names in SQL strings, env names (`os.getenv`, `os.environ`, pydantic `BaseSettings` with `env_prefix` and aliases) |
 
 The tabs:
 
-- **Storage**: every store the code connects to, by type: Relational, Document, Key-value, Vector, Object. LangGraph's own checkpoint database is a separate row when its address variable differs. Click a store for its tables, collections or keys, and a table for its page:
+- **Storage**: every store the code connects to, by type: Relational, Document, Key-value, Vector, Object. LangGraph's own checkpoint database is a separate row when its address variable differs. Click a store for its tables, collections or keys. The bar at the top stays while you move between them: the store, its variable, its purpose, and the connection. Click a table for its page:
   - the **purpose** first, always with where it was read. The order is: the fixed text for LangGraph's own tables, the model class docstring, the SQL comment, and for a store the first docstring line of the file (or class) that connects to it and does nothing else. A helper that only opens connections for other files does not count, and when no file is clearly the owner the page says 설명 없음; a purpose is never made up.
-  - the **schema**: column, type, PK / FK, and under **Written by** and **Read by** the nodes, API routes, tools or functions that touch that column. A name the queries use but no definition has is listed apart. `Not found in code` means that no use was found in this repo; it does not mean that the column can be deleted.
-  - **Used in**: each place in the code with its function, file and line. Click a column to filter this list, or a place to mark its columns.
-  - For the checkpoint tables the page also lists the **State fields** that are stored, with the ones to look at first on top: a field whose reducer appends, a message list, documents, table rows, bytes, a whole API response. Each gives its reason and the code line. A field is marked as doubling only when an appending reducer meets several nodes, or a loop, that return the whole State again. These are read from the code, so they are estimates, not sizes.
-  - **DB에서 크기 확인** opens a dialog with two read-only PostgreSQL queries to copy (**필드별 비중**, the share of each State field in a sample of rows, and **가장 큰 행**, the largest rows of the whole table) and a box for the result: `psql` output, CSV, tab-separated or a markdown table, up to 1 MB and 5,000 lines. The app never connects to your database and has no field for an address or password. What you paste is read in the page only: it is not sent, logged, given to the AI chat or put in exported files. **이 컴퓨터에 저장** keeps the numbers and field names in the app's own folder until you press 지우기 or remove the project. The sample query can miss a few very large rows; the dialog says how many rows it looked at.
+  - **Schema**: one line for each column with its description (when the code states one), type, PK / FK, and how many places write and read it. Click a column for those places: the nodes, API routes, tools or functions, with file and line. A name the queries use but no definition has is listed apart. `사용 코드 못 찾음` means that no use was found in this repo; it does not mean that the column can be deleted.
+  - **Used in**: every place in the code that writes or reads the table, with its function, columns, file and line.
+  - The checkpoint tables have one more tab, **State fields**: the fields that are stored, with the ones to look at first on top: a field whose reducer appends, a message list, documents, table rows, bytes, a whole API response. Each gives its reason and the code line. A field is marked as doubling only when an appending reducer meets several nodes, or a loop, that return the whole State again. These are read from the code, so they are estimates, not sizes.
+  - **DB에서 크기 확인** opens a dialog with two read-only PostgreSQL queries to copy (**필드별 비중**, the share of each State field in a sample of rows, and **가장 큰 행**, the largest rows of the whole table) and a box for the result: `psql` output, CSV, tab-separated or a markdown table, up to 1 MB and 5,000 lines. The app does not run these queries itself. What you paste is read in the page only: it is not sent, logged, given to the AI chat or put in exported files. **이 컴퓨터에 저장** keeps the numbers and field names in the app's own folder until you press 지우기 or remove the project. The sample query can miss a few very large rows; the dialog says how many rows it looked at.
   - **확인 못함** lists the places whose table the code does not show, with the reason. **Relations** is the diagram: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
   - Found in the code: SQL statements (parsed with [sqlglot](https://github.com/tobymao/sqlglot)), SQLAlchemy / SQLModel, MongoDB, Redis key patterns, Qdrant and Chroma collections, Elasticsearch / OpenSearch indexes, Blob Storage, and the tables of LangGraph's checkpointers and stores.
   - The reading stops after a fixed amount of work, not after a time, so the same code gives the same page on any computer. When a project is too large to read to the end, every tab says so, with what may be missing and the files that were not read. An open-source project of 190 Python files used 4% of the limit.
@@ -851,6 +851,33 @@ The tabs:
 - **Disconnected**: services in the deployment files that the agent's code never connects to, such as the databases of a self-hosted Langfuse. It does not mean an outage.
 - **Environment**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), [whether it has to be set and its default](#value-tags), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
 - **Deployment**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
+
+### Connect to a database
+
+In the app (not in an exported map), every PostgreSQL and MongoDB store under **Storage** has a **연결** button. Nothing connects until you press it, and nothing connects by itself when the app starts or after a connection was lost. Up to v1.59.0 the app never opened a database.
+
+**The address.** **프로젝트 설정** uses the variables the code connects with: the values typed in this app, the chosen environment file, the project's `.env`, then the app's own environment, in the order a run uses. The dialog shows the variable, where its value was found, the address, the database and the account, never the password. **직접 입력** takes them by hand. For Azure Database for PostgreSQL choose **Azure 로그인 (az login)**: the app asks the Azure CLI for a token at every connection, does not keep it, and sends it only over TLS. This login was tested with a stand-in for the Azure CLI, not with an Azure server.
+
+**The driver** is installed the first time you connect: psycopg (about 4.5 MB) or pymongo (about 1.4 MB), wheels only, fixed versions, into the app's own folder (`drivers/`), so an app update does not remove it. In a closed network the dialog lists the wheel files for your computer and the folder to put them in.
+
+**What a connected database adds**: the approximate number of rows of each table, descriptions stored in the database where the code has none, a **Data** tab (100 rows a page, newest primary key first) and **Query**. Click a table in Query to fill in a query, `⌘Enter` (`Ctrl+Enter`) runs it. A query returns at most 500 rows or about 4 MB and stops after 10 seconds or when you press **중지**. Click a cell for its whole value.
+
+**Read-only** is how every connection starts, with two layers: the app reads the statement and lets only queries through (a list of functions known to only read; MongoDB: `find`, `findOne`, `aggregate`, `countDocuments`, `distinct`), and the database runs it in a read-only transaction that is always rolled back. A function made in your own database is refused, since the app cannot know what it does. An account that may only read is still the safest.
+
+**Changing data.** Switch on **데이터 수정 허용** in the bar. The dialog repeats the address, the database and the account, and the bar stays red while the switch is on. It belongs to that one connection and is off again after 연결 끊기 or closing the app.
+
+| | PostgreSQL | MongoDB |
+|---|---|---|
+| Allowed | one `INSERT`, `UPDATE`, `DELETE` or `MERGE`, with `WITH` and `RETURNING` | `insertOne/Many`, `updateOne/Many`, `replaceOne`, `deleteOne/Many` |
+| Before **적용** | the statement has run in an open transaction and the number of changed rows is shown | nothing has run; the matching documents are counted and a few are shown |
+| **되돌리기** / 취소, 60 seconds, closing the page or the app, a lost connection | rolled back. Sequence numbers, and what a trigger did outside the database, stay | nothing was run |
+| After **적용** | saved | saved, cannot be undone; the number may differ if the data changed in between |
+
+A change without a condition says how many rows of which table it touches and asks you to type the table's name. If the connection breaks in the middle of 적용 the app says that the result is unknown and never tries again by itself. Still refused with the switch on: changes to tables, indexes, rights and settings, `COPY`, `DO`, `CALL`, several statements at once, `$out`, `$merge` and JavaScript on the server.
+
+**Where the data goes**: passwords, queries and rows are kept in memory, not in a file, a log, the map, Copy for Claude, the AI chat or the MCP server. Right-click › AI에게 질문하기 is off on these rows. There is no export, no saved query and no editing in the table. Redis, vector and file stores have no connection.
+
+### Earlier versions
 
 Before v1.57.0 the tabs were 구성도 (now **Deployment**), 데이터 (now **Storage**) and 환경 변수 (now **Environment**). Old links open the new tabs. A map drawn before v1.57.0 opens as it is, without purposes, models and APIs; **다시 분석** adds them.
 
@@ -1306,8 +1333,12 @@ src/langgraph_swagger/
   dbmap.py         Infra › Storage: tables, who reads and writes them, State fields that may grow
   ddl.py           table definitions and comments in .sql files and SQL strings
   resources.py     Infra › Models, APIs, Disconnected, and what each thing is for
+  dbconn.py        Infra › Storage: connections to the project's PostgreSQL and MongoDB, drivers, Azure login
+  db_worker.py     one connection, in a process of its own
+  db_gate.py       which SQL and MongoDB calls may run
   dbsizes.py       pasted sizes the user chose to keep on this computer
   data_view.js     Storage, Models, APIs, By node, Disconnected, the size dialog, the reader of pasted results (+ data_view.css, data_size.sql, data_big.sql)
+  db_view.js       the connection bar and dialogs, Data, Query, the change that waits (+ db_view.css)
   envnames.py      which code a run reaches, and variable names taken from lists, tables and arguments
   infra_view.js    Infra view in the page (+ infra_view.css, infra_icons.json)
   redact.py        secret files refused, secret-looking values masked

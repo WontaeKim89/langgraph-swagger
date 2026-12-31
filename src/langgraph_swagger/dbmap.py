@@ -2298,10 +2298,12 @@ def result(model: dict, r: Reader) -> dict:
         for k in ks:
             t = table(k[0], t0["name"])
             t["infra"] = True
+            was = t["cols"]
             if len(t0["columns"]) >= sum(not c.get("seen") for c in t["cols"]):
-                t["cols"] = [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null")} for c in t0["columns"]] or t["cols"]
+                t["cols"] = [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null"), **({"doc": c["doc"]} if c.get("doc") else {})} for c in t0["columns"]] or t["cols"]
             have = {c["name"].lower() for c in t["cols"]}  # a later migration adds a column
-            t["cols"] += [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null")} for c in t0["columns"] if c["name"].lower() not in have]
+            t["cols"] += [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null"), **({"doc": c["doc"]} if c.get("doc") else {})} for c in t0["columns"] if c["name"].lower() not in have]
+            ddl.carry(t["cols"], was)
             src = next((s for s in t0.get("sources", []) if s["kind"] in ("orm", "table", "alembic")), None)
             if src and not t.get("def"):
                 t["def"] = {"file": src["file"], "line": src["line"]}

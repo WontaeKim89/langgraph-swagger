@@ -187,9 +187,9 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 
 ![Infra 의 Storage 탭](assets/readme-infra.webp)
 
-`⌘6`. 에이전트가 쓰는 저장소, 모델, 외부 API 와 각각의 용도를 코드와 배포 파일(Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·`.sql`·SQLAlchemy 모델)에서 찾아 보여준다. DB 에 접속하지 않고 AI 도 쓰지 않는다. 환경 변수는 이름만 읽는다.
+`⌘6`. 에이전트가 쓰는 저장소, 모델, 외부 API 와 각각의 용도를 코드와 배포 파일(Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·`.sql`·SQLAlchemy 모델)에서 찾아 보여준다. 지도를 그릴 때는 DB 에 접속하지 않고 AI 도 쓰지 않는다. 환경 변수는 이름만 읽는다.
 
-- **Storage**: 저장소를 종류별(Relational, Document, Key-value, Vector, Object)로 나눈다. 저장소를 누르면 테이블 목록이, 테이블을 누르면 용도와 컬럼, 컬럼마다 쓰고 읽는 노드·API·함수와 코드 줄이 나온다.
+- **Storage**: 저장소를 종류별(Relational, Document, Key-value, Vector, Object)로 나눈다. 저장소를 누르면 테이블 목록이, 테이블을 누르면 용도와 컬럼이 나온다. 컬럼을 누르면 그 컬럼을 쓰고 읽는 노드·API·함수와 코드 줄이 펼쳐지고, 테이블을 쓰는 코드 전체는 Used in 탭에 있다.
 - **Models**: LLM, Decision, Embedding 모델별로 클라이언트, 주소 변수, 파라미터, 호출하는 노드, tool, 출력 형식을 보여준다.
 - **APIs**: 코드가 부르는 외부 서비스. **By node**: 노드나 API 를 고르면 그 코드가 쓰는 테이블, 모델, API 가 한 번에 나온다.
 - **Disconnected**: 배포 파일에는 있지만 에이전트 코드에 접속하는 곳이 없는 서비스. 장애라는 뜻은 아니다. **Environment** 는 환경 변수, **Deployment** 는 배포 구성 그림이다.
@@ -197,6 +197,14 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 ![Infra 의 테이블 화면](assets/readme-data.webp)
 
 용도는 코드에 적힌 설명(docstring, SQL 주석)이 있을 때만 출처와 함께 보여주고, 없으면 없다고 적는다. checkpoint 테이블에서는 커질 수 있는 State 필드를 먼저 보여준다. 실제 크기는 읽기 전용 쿼리를 복사해 직접 실행하고 결과를 붙여넣어서 본다. 예제는 `examples/travel_infra`.
+
+**DB 연결.** 프로젝트가 쓰는 PostgreSQL 과 MongoDB 는 앱에서 바로 연결해 볼 수 있다. **연결**을 눌렀을 때만 접속하고, 주소는 프로젝트 설정에서 찾은 값을 쓰거나 직접 입력한다. Azure Database for PostgreSQL 은 `az login` 으로도 로그인한다. 연결하면 테이블에 **Data** 탭이 생기고, **Query** 에서 SQL 이나 MongoDB 쿼리를 실행한다(최대 500행, 10초, 중지 가능).
+
+![연결한 DB 의 Query 화면](assets/readme-query.webp)
+
+- 연결은 읽기 전용으로 시작한다. 쿼리를 보내기 전에 앱이 먼저 검사하고, DB 의 읽기 전용 설정도 함께 건다.
+- 데이터를 바꾸려면 그 연결에서 **데이터 수정 허용**을 켠다. INSERT·UPDATE·DELETE·MERGE 를 실행하면 바뀌는 행 수가 먼저 나오고, **적용**을 눌러야 저장된다. 60초가 지나면 되돌린다. MongoDB 는 되돌릴 수 없어서, 대상 문서 수를 먼저 세고 **적용**을 누를 때 실행한다. 테이블 구조나 권한을 바꾸는 명령은 계속 막는다.
+- 비밀번호와 조회 결과는 메모리에만 둔다. 파일이나 로그에 쓰지 않고 AI 채팅과 MCP 서버에도 넘기지 않는다. 다만 가장 안전한 방법은 읽기 권한만 있는 DB 계정으로 연결하는 것이다.
 
 ## Ask
 
