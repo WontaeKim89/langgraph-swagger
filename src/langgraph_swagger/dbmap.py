@@ -22,10 +22,11 @@ import re
 import sys
 import time
 
+from langgraph_swagger import ddl, resources
 from langgraph_swagger.static import Project
 from langgraph_swagger.uses import _link, _ups
 
-VERSION = 1
+VERSION = 2
 BUDGET = 8.0  # seconds; past it the reading stops and the page says it is partial
 HOLE = "x__hole"
 FN = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -51,6 +52,8 @@ CLIENTS = {  # last part of the dotted name -> kind, for these top modules
     "azure.storage": {"BlobServiceClient": "blob.svc", "ContainerClient": "blob.any"},
     "azure.search": {"SearchClient": "search"},
     "qdrant_client": {"QdrantClient": "qdrant", "AsyncQdrantClient": "qdrant"},
+    "elasticsearch": {"Elasticsearch": "elastic", "AsyncElasticsearch": "elastic"},
+    "opensearchpy": {"OpenSearch": "elastic", "AsyncOpenSearch": "elastic"},
     "supabase": {"create_client": "supa", "acreate_client": "supa", "create_async_client": "supa", "Client": "supa", "AsyncClient": "supa"},
 }
 MONGO_R = {"find", "find_one", "aggregate", "count_documents", "distinct", "estimated_document_count", "watch"}
@@ -69,9 +72,11 @@ SEARCH_R = {"search", "get_document", "get_document_count", "suggest", "autocomp
 SEARCH_W = {"upload_documents", "merge_documents", "merge_or_upload_documents", "delete_documents", "index_documents"}
 QDRANT_R = {"search", "query_points", "scroll", "retrieve", "count", "search_batch", "recommend", "query", "get_collection"}
 QDRANT_W = {"upsert", "delete", "upload_points", "upload_collection", "create_collection", "recreate_collection", "set_payload", "delete_collection", "add"}
+ELASTIC_R = {"search", "get", "mget", "count", "msearch", "exists", "get_source", "scan"}
+ELASTIC_W = {"index", "create", "update", "delete", "bulk", "delete_by_query", "update_by_query"}
 SUPA_W = {"insert", "upsert", "update", "delete"}
 EXECUTE = {"execute", "executemany", "executescript", "exec", "scalar", "scalars", "fetch", "fetchrow", "fetchval", "fetch_all", "fetch_one", "fetch_val", "read_sql", "read_sql_query", "stream", "exec_driver_sql", "sql"}
-SQL_WORD = {"select", "insert", "update", "delete", "with", "truncate", "create", "merge", "alter", "drop", "replace", "copy", "call"}
+SQL_WORD = {"alter", "select", "insert", "update", "delete", "with", "truncate", "create", "merge", "alter", "drop", "replace", "copy", "call"}
 VECTORS = {"Chroma": "chroma", "PGVector": "postgres", "PGVectorStore": "postgres", "Qdrant": "qdrant", "QdrantVectorStore": "qdrant", "PineconeVectorStore": "pinecone", "Pinecone": "pinecone",
            "AzureSearch": "search", "MongoDBAtlasVectorSearch": "mongo", "Milvus": "milvus", "ElasticsearchStore": "elastic", "OpenSearchVectorSearch": "elastic", "WeaviateVectorStore": "weaviate",
            "Redis": "redis", "RedisVectorStore": "redis", "AzureCosmosDBVectorSearch": "cosmos", "AzureCosmosDBNoSqlVectorSearch": "cosmos"}  # fmt: skip
@@ -83,18 +88,65 @@ SAVERS = {  # class -> (kind, tables, how the State is laid out)
     "PyMySQLSaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "split"),
     "AIOMySQLSaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "split"),
     "AsyncMySaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "split"),
+    "ShallowPyMySQLSaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "last"),
+    "ShallowAIOMySQLSaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "last"),
+    "ShallowAsyncMySaver": ("mysql", ("checkpoints", "checkpoint_blobs", "checkpoint_writes"), "last"),
     "SqliteSaver": ("sqlite", ("checkpoints", "writes"), "whole"),
     "MongoDBSaver": ("mongo", ("checkpoints", "checkpoint_writes"), "whole"),
     "RedisSaver": ("redis", ("checkpoint:*", "checkpoint_write:*"), "whole"),
     "ShallowRedisSaver": ("redis", ("checkpoint:*", "checkpoint_write:*"), "last"),
     "CosmosDBSaver": ("cosmos", ("checkpoints",), "whole"),
 }
-STORES = {"PostgresStore": ("postgres", ("store",)), "SqliteStore": ("sqlite", ("store",)), "MongoDBStore": ("mongo", ("store",)), "RedisStore": ("redis", ("store:*",))}
+STORES = {"PostgresStore": ("postgres", ("store",)), "SqliteStore": ("sqlite", ("store",)), "MongoDBStore": ("mongo", ("store",)), "RedisStore": ("redis", ("store:*",)),
+          "PyMySQLStore": ("mysql", ("store",)), "AIOMySQLStore": ("mysql", ("store",)), "AsyncMyStore": ("mysql", ("store",))}  # fmt: skip
 MEMORY = {"MemorySaver", "InMemorySaver", "PickleCheckpointSaver"}
+# The tables those classes create, copied from the published packages (langgraph-checkpoint-postgres 3.3.1, -sqlite 3.2.0, -mysql 3.0.0,
+# -mongodb 0.5.1, -redis 0.7.0, -cosmosdb 0.4.0, langgraph-store-mongodb 0.5.0): "name type" with * on the primary key.
+# A document store has no types, so only the field names are given; what was not found there has no entry and stays empty.
+_CK = "thread_id text*,checkpoint_ns text*,"
+_MY = "thread_id varchar(150)*,checkpoint_ns varchar(2000),"
+_STORE = "prefix text*,key text*,value jsonb,created_at timestamptz,updated_at timestamptz"
 LIB_COLS = {
-    "checkpoints": [("thread_id", "text", 1), ("checkpoint_ns", "text", 1), ("checkpoint_id", "text", 1), ("parent_checkpoint_id", "text", 0), ("type", "text", 0), ("checkpoint", "jsonb", 0), ("metadata", "jsonb", 0)],
-    "store": [("prefix", "text", 1), ("key", "text", 1), ("value", "jsonb", 0), ("created_at", "timestamptz", 0), ("updated_at", "timestamptz", 0)],
+    ("postgres", "checkpoints"): _CK + "checkpoint_id text*,parent_checkpoint_id text,type text,checkpoint jsonb,metadata jsonb",
+    ("postgres", "blobs"): _CK + "channel text*,version text*,type text,blob bytea",
+    ("postgres", "writes"): _CK + "checkpoint_id text*,task_id text*,idx integer*,channel text,type text,blob bytea,task_path text",
+    ("postgres", "store"): _STORE + ",expires_at timestamptz,ttl_minutes integer",
+    ("postgres", "vectors"): "prefix text*,key text*,field_name text*,embedding vector,created_at timestamptz,updated_at timestamptz",
+    ("postgres", "checkpoints", "last"): _CK + "type text,checkpoint jsonb,metadata jsonb",
+    ("postgres", "blobs", "last"): _CK + "channel text*,type text,blob bytea",
+    ("mysql", "checkpoints"): _MY + "checkpoint_ns_hash binary(16)*,checkpoint_id varchar(150)*,parent_checkpoint_id varchar(150),type varchar(150),checkpoint json,metadata json",
+    ("mysql", "blobs"): _MY + "checkpoint_ns_hash binary(16)*,channel varchar(150)*,version varchar(150)*,type varchar(150),blob longblob",
+    ("mysql", "writes"): _MY + "checkpoint_ns_hash binary(16)*,checkpoint_id varchar(150)*,task_id varchar(150)*,idx integer*,channel varchar(150),type varchar(150),blob longblob,task_path varchar(2000)",
+    ("mysql", "store"): "prefix varchar(500)*,key varchar(150)*,value json,created_at timestamp,updated_at timestamp",
+    ("sqlite", "checkpoints"): _CK + "checkpoint_id text*,parent_checkpoint_id text,type text,checkpoint blob,metadata blob",
+    ("sqlite", "writes"): _CK + "checkpoint_id text*,task_id text*,task_path text,idx integer*,channel text,type text,value blob",
+    ("sqlite", "store"): "prefix text*,key text*,value text,created_at timestamp,updated_at timestamp,expires_at timestamp,ttl_minutes real",
+    ("sqlite", "vectors"): "prefix text*,key text*,field_name text*,embedding blob,created_at timestamp,updated_at timestamp",
+    ("mongo", "checkpoints"): "thread_id,checkpoint_ns,checkpoint_id,parent_checkpoint_id,type,checkpoint,metadata",
+    ("mongo", "writes"): "thread_id,checkpoint_ns,checkpoint_id,task_id,task_path,idx,channel,type,value",
+    ("mongo", "store"): "namespace,namespace_str,key,value,created_at,updated_at",
+    ("redis", "checkpoints"): "thread_id,run_id,checkpoint_ns,checkpoint_id,parent_checkpoint_id,checkpoint_ts,source,step,has_writes",
+    ("redis", "writes"): "thread_id,checkpoint_ns,checkpoint_id,task_id,idx,channel,type,blob",
+    ("cosmos", "checkpoints"): "partition_key,id,checkpoint,type,metadata,parent_checkpoint_id,run_id,channel,value",
+    **{(k, m): "v integer*" for k in ("postgres", "mysql", "sqlite") for m in ("migrations", "store_migrations", "vector_migrations")},
 }
+MIGRATED = {"postgres", "mysql"}  # its checkpointer keeps checkpoint_migrations; sqlite's does not
+LG_STORE = {"put": "write", "aput": "write", "delete": "drop", "adelete": "drop", "get": "read", "aget": "read", "search": "read", "asearch": "read", "list_namespaces": "read", "alist_namespaces": "read",
+            "batch": "both", "abatch": "both", "setup": "setup"}  # fmt: skip
+LG_CK = {"setup": "setup", "delete_thread": "drop", "adelete_thread": "drop", "prune": "drop", "aprune": "drop", "get": "read", "aget": "read", "get_tuple": "read", "aget_tuple": "read", "list": "read", "alist": "read",
+         "put": "write", "aput": "write"}  # fmt: skip
+LG_GRAPH = {"get_state": "read", "aget_state": "read", "get_state_history": "read", "aget_state_history": "read", "update_state": "write", "aupdate_state": "write"}
+
+
+def _lib_cols(kind: str, part: str, how: str) -> list[dict]:
+    text = LIB_COLS.get((kind, part, how)) or LIB_COLS.get((kind, part)) or ""
+    out = []
+    for c in re.split(r",(?![^(]*\))", text) if text else ():
+        n, _, t = c.rstrip("*").partition(" ")
+        out.append({"name": n, "type": t, "pk": c.endswith("*"), "fk": None, "null": None})
+    return out
+
+
 SQL_KINDS = {"postgres", "mysql", "sqlite", "mssql", "oracle", "duckdb", "snowflake", "clickhouse", "sql"}
 DIALECT = {"postgres": "postgres", "mysql": "mysql", "sqlite": "sqlite", "mssql": "tsql", "oracle": "oracle", "duckdb": "duckdb", "snowflake": "snowflake", "clickhouse": "clickhouse"}
 KNOWN = {*SQL_CTORS, *(k.split(".")[0] for k in CLIENTS), "langchain", "langgraph", "fastapi", "pydantic"}  # never a folder of the project
@@ -197,6 +249,14 @@ class Reader:
         self._mvars: dict[str, dict] = {}
         self._consts: dict[str, set] = collections.defaultdict(set)
         self._lists: dict[str, list] = collections.defaultdict(list)
+        self.llm: dict[tuple, dict] = {}  # models, web calls, tracing, agents, embeddings of a vector store (resources.py)
+        self.web: list[dict] = []
+        self.watch: list[dict] = []
+        self.agents: list[dict] = []
+        self.embeds: list[dict] = []
+        self.lg: list[dict] = []  # LangGraph's own tables: store.put(...), saver.setup(), graph.get_state(...)
+        self._given: dict[tuple, tuple | None] = {}
+        self._site: dict[tuple, list] = {}
         p.lookup = functools.lru_cache(None)(p.lookup)  # type: ignore[method-assign]
         self.mods = [m for m in p.trees if not SIDE.search(p.rel(m))]
         self._rebase()
@@ -362,6 +422,9 @@ class Reader:
         d = self.dotted(mod, e)
         if not d:
             return None
+        if d.startswith(("langgraph.store.", "langgraph.checkpoint.", "langgraph.config.get_store", "langgraph.runtime.Runtime", "langgraph_checkpoint")):
+            nm = next((x for x in d.split(".")[::-1][:2] if x[:1].isupper() or x == "get_store"), "")
+            return ("rt",) if nm == "Runtime" else ("saver", "store") if nm.endswith("Store") or nm == "get_store" else ("saver", "ck") if nm.endswith("Saver") else None
         top, last = d.split(".")[0], d.rsplit(".", 1)[-1]
         for base, names in CLIENTS.items():
             if d == base or d.startswith(base + "."):
@@ -435,13 +498,30 @@ class Reader:
             for n in _own(f.node):
                 self.bind(sc, n)
                 if isinstance(n, (ast.Return, ast.Yield)) and n.value is not None:
-                    got = got or self.typ(sc, n.value)
+                    got = resources.both(got, self.typ(sc, n.value)) if not got or got[0] == "model" else got
         self._ret[f.id] = got
         return got
 
     def returns_at(self, sc: Scope, f: Fn, e: ast.Call) -> tuple | None:
         """What a call gives back. ``get_collection("orders")``: the name comes from the arguments of this call."""
         got = self.returns(f)
+        if got and got[0] == "model" and self._deep < 3 and _every(f):  # get_llm("gpt-4o"): the name is the caller's
+            to, a, ty = self.bound(sc, f, e) or self.scope(f), f.node.args, None
+            dflt = dict(zip([x.arg for x in [*a.posonlyargs, *a.args]][::-1], a.defaults[::-1])) | {x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None}
+            ps = _params(f)
+            told = {*ps[: len(e.args)], *(k.arg for k in e.keywords)}
+            for nm, d in dflt.items():
+                if nm not in told:
+                    to.strs[nm] = self.text(self.scope(self.fns[f"{f.mod}::"]), d) or ("param", nm)
+            self._deep += 1
+            try:
+                for n in _own(f.node):
+                    self.bind(to, n)
+                    if isinstance(n, (ast.Return, ast.Yield)) and n.value is not None:
+                        ty = resources.both(ty, self.typ(to, n.value))
+            finally:
+                self._deep -= 1
+            return ty or got
         if self._deep > 3 or (got and not (got[0] in ("coll", "supa.q") and got[1 if got[0] == "supa.q" else 2] is None)):
             return got
         if not got and not any(isinstance(v, (ast.Name, ast.Attribute)) and (self.typ(sc, v) or ("inst",))[0] not in ("inst", "row") for v in [*e.args, *(k.value for k in e.keywords)]):
@@ -534,8 +614,52 @@ class Reader:
             for nm in {*names, *(x.arg for x in a.kwonlyargs)}:
                 seen[nm].append(self.text(sc, given[nm]) if nm in given else self.text(self.scope(self.fns[f"{init.mod}::"]), dflt.get(nm)))
         self._made[k] = {nm: v[0] for nm, v in seen.items() if len({str(x) for x in v}) == 1 and isinstance(v[0], str)}
-        self._madet[k] = {nm: v[0] for nm, v in kinds.items() if v[0] and v[0][0] in ("coll", "mongo.db") and all(x == v[0] for x in v)}
+        self._madet[k] = {nm: v[0] for nm, v in kinds.items() if v[0] and v[0][0] in ("coll", "mongo.db", "sdk", "web", "saver") and all(x == v[0] for x in v)}
+        for nm, v in kinds.items():  # Agent(llm): any of the models it is made with
+            if any(x and x[0] == "model" for x in v):
+                self._madet[k][nm] = functools.reduce(resources.both, [x for x in v if x and x[0] == "model"])
         return self._made[k]
+
+    def sites(self, f: Fn, name: str | None, raw: bool = False) -> list:
+        """What the callers give a parameter: [(scope of the caller, expression)]; ``raw`` keeps the call: (scope, (call, expression))."""
+        key = (f.id, name, raw)
+        if key in self._site:
+            return self._site[key]
+        out = self._site[key] = []
+        if not isinstance(f.node, FN):
+            return out
+        a = f.node.args
+        names = _params(f)
+        i = names.index(name) if name in names else -1
+        said = f.cls[1].split(".")[-1] if f.cls and f.name == "__init__" else f.name
+        for g, c in self._calls.get(said, ())[:60]:
+            if g is f:
+                continue
+            sc = self.at(g, c)
+            if f not in self.callee(sc, c.func):
+                continue
+            e = _kw(c, name) or (c.args[i] if 0 <= i < len(c.args) and not isinstance(c.args[i], ast.Starred) else None) if name else None
+            if e is not None or name is None:
+                out.append((sc, (c, e) if raw else e))
+        for g, c in self._calls.get("partial", ()) if name else ():  # partial(node, llm=llm)
+            if c.args and self.fn_of(g.mod, c.args[0]) is f and _kw(c, name) is not None:
+                out.append((self.at(g, c), (c, _kw(c, name)) if raw else _kw(c, name)))
+        if not raw and name:
+            d = dict(zip([x.arg for x in [*a.posonlyargs, *a.args]][::-1], a.defaults[::-1])) | {x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None}
+            if name in d and not (isinstance(d[name], ast.Constant) and d[name].value is None):
+                out.append((self.scope(self.fns[f"{f.mod}::"]), d[name]))
+        return out
+
+    def given(self, f: Fn, name: str) -> tuple | None:
+        """The model (web client, saver) the callers hand to a parameter."""
+        key = (f.id, name)
+        if key not in self._given:
+            self._given[key] = got = None
+            for sc, e in self.sites(f, name) if isinstance(f.node, FN) else ():
+                t = self.typ(sc, e) if isinstance(e, (ast.Name, ast.Attribute, ast.Call, ast.BinOp)) else None
+                got = resources.both(got, t) if t and t[0] in ("model", "sdk", "web", "saver") else got
+            self._given[key] = got
+        return self._given[key]
 
     def at(self, f: Fn, stop: ast.AST) -> Scope:
         """The scope of ``f`` as it is when ``stop`` runs."""
@@ -715,6 +839,11 @@ class Reader:
             if e.id in ("self", "cls"):
                 k = self.own_cls(sc.fn)
                 return ("inst", k) if k else None
+            if sc.strs.get(e.id) == ("param", e.id):
+                o = sc.fn
+                while o and o.qual and e.id not in _every(o):
+                    o = o.outer
+                return self.given(o, e.id) if o and o.qual else None
             if (mod, e.id) in self._globals and self._deep < 4:  # _engine = None, filled by a function
                 self._deep += 1
                 try:
@@ -730,7 +859,13 @@ class Reader:
         if isinstance(e, ast.BoolOp):
             return next((t for t in (self.typ(sc, v, depth + 1) for v in e.values) if t), None)
         if isinstance(e, ast.IfExp):
-            return self.typ(sc, e.body, depth + 1) or self.typ(sc, e.orelse, depth + 1)
+            return resources.both(self.typ(sc, e.body, depth + 1), self.typ(sc, e.orelse, depth + 1))
+        if isinstance(e, ast.BinOp) and isinstance(e.op, ast.BitOr):  # prompt | llm | parser
+            t = [x for x in (self.typ(sc, e.left, depth + 1), self.typ(sc, e.right, depth + 1)) if x and x[0] == "model"]
+            return functools.reduce(resources.both, t) if t else None
+        if isinstance(e, ast.Dict):  # MODELS = {"fast": ChatOpenAI(...), "smart": ...}
+            t = [x for v in e.values[:12] if isinstance(v, (ast.Call, ast.Name)) and (x := self.typ(sc, v, depth + 1)) and x[0] == "model"]
+            return functools.reduce(resources.both, t) if t else None
         if isinstance(e, ast.Attribute):
             src = self.p._imports(mod).get(e.value.id) if isinstance(e.value, ast.Name) else None
             if src:
@@ -742,6 +877,10 @@ class Reader:
                 return None
             if b[0] == "inst":
                 return self.cattr(b[1], e.attr)
+            if b[0] == "sdk":
+                return (*b[:6], (*b[6], e.attr))
+            if b[0] == "rt":
+                return ("saver", "store") if e.attr == "store" else None
             if b[0] == "mongo.client":
                 return ("mongo.db",)
             if b[0] == "mongo.db":
@@ -757,7 +896,7 @@ class Reader:
                 return ("mongo.db",)
             if b and b[0] == "mongo.db":
                 return "coll", "mongo", self.name(sc, e.slice)
-            return None
+            return b if b and b[0] == "model" else None
         if not isinstance(e, ast.Call):
             return None
         got = self.ctor(mod, e.func)
@@ -767,7 +906,17 @@ class Reader:
             if got[0] == "blob.any":
                 return "coll", "blob", self.name(sc, _kw(e, "container_name"))
             if got[0] == "vec":
-                return self.vector(sc, e, got[1])
+                v = self.vector(sc, e, got[1])
+                self.embedding(sc, e, v)
+                return v
+            return got
+        got = resources.made(self, sc, e, depth)
+        if got:
+            if got[0] == "model" and got[4]:
+                for key in got[1]:
+                    row = {"key": key, "via": got[4], "fnid": sc.fn.id, "tools": list(got[2]), "out": got[3]}
+                    if row not in self.agents:
+                        self.agents.append(row)
             return got
         k = self.kls(sc, e.func)
         if k:
@@ -775,6 +924,10 @@ class Reader:
         if isinstance(e.func, ast.Attribute):
             b = self.typ(sc, e.func.value, depth + 1)
             a = e.func.attr
+            if b and b[0] in ("model", "sdk"):
+                return resources.chained(self, sc, e, b)
+            if b and b[0] in ("web", "saver", "rt"):
+                return b if b[0] == "saver" and a in ("from_conn_string", "__enter__", "__aenter__", "enter_context") else None
             if b:
                 arg = e.args[0] if e.args else None
                 if b[0] == "mongo.client" and a in ("get_database", "get_default_database"):
@@ -818,6 +971,15 @@ class Reader:
         nm = self.name(sc, _kw(e, "collection_name", "index_name", "table_name", "index", "namespace"))
         nm = nm.rsplit(".", 1)[-1] if isinstance(nm, str) and _kw(e, "namespace") is not None and cls.startswith("Mongo") else nm
         return "coll", kind, nm, "vec"
+
+    def embedding(self, sc: Scope, e: ast.Call, v: tuple) -> None:
+        """The embedding model a vector store is made with: it runs at each search and each add."""
+        x = _kw(e, "embedding", "embeddings", "embedding_function", "embed") or next((a for a in e.args[:3] if (self.typ(sc, a) or ("",))[0] == "model"), None)
+        t = self.typ(sc, x) if x is not None else None
+        for key in t[1] if t and t[0] == "model" else ():
+            row = {"key": key, "kind": v[1], "table": v[2]}
+            if row not in self.embeds:
+                self.embeds.append(row)
 
     def own_cls(self, f: Fn | None) -> tuple | None:
         while f:
@@ -1047,17 +1209,18 @@ class Reader:
                 if e is not None:
                     self.sql_arg(sc, e, n, kind, sure=g.id in self._sure)
 
-    def add(self, sc: Scope, kind: str, table: str | None, rw: str, n: ast.AST, cols=(), some: bool = False, drop: bool = False) -> None:
+    def add(self, sc: Scope, kind: str, table: str | None, rw: str, n: ast.AST, cols=(), some: bool = False, drop: bool = False, cond=()) -> None:
         if isinstance(table, tuple):
             self.soft |= set(table) if len(table) > 1 and not self._each else set()
             for x in table:
-                self.add(sc, kind, x, rw, n, cols, some, drop)
+                self.add(sc, kind, x, rw, n, cols, some, drop, cond)
             return
-        if table is None:
+        if table is None and kind in SQL_KINDS:
             self.unknown.append({"why": "name", "kind": kind, "file": self.p.rel(sc.fn.mod), "line": n.lineno})
             return
         for one in ("read", "write") if rw == "both" else (rw,):
-            self.acc.append({"kind": kind, "table": table, "rw": one, "cols": sorted({c for c in cols if c and HOLE not in c}), "some": some, "drop": drop,
+            self.acc.append({"kind": kind, "table": table, "rw": one, "cols": sorted({c for c in cols if c and HOLE not in c}), "some": some, "drop": drop, "op": _attr(n) if isinstance(n, ast.Call) else "",
+                             "cond": sorted({c for c in cond if c and HOLE not in c and c != "*"}),
                              "fn": sc.fn.id, "file": self.p.rel(sc.fn.mod), "line": n.lineno})  # fmt: skip
 
     def sql_kind(self, sc: Scope, t: tuple | None) -> str:
@@ -1121,6 +1284,13 @@ class Reader:
         base = n.func.value if isinstance(n.func, ast.Attribute) else None
         t = self.typ(sc, base) if base is not None else None
         self.connection(sc, n)
+        resources.call(self, sc, n, a, t)
+        if t and t[0] == "saver" and a in (LG_CK if t[1] == "ck" else LG_STORE):
+            self.lg.append({"what": t[1], "rw": (LG_CK if t[1] == "ck" else LG_STORE)[a], "op": a, "fn": sc.fn.id, "file": self.p.rel(mod), "line": n.lineno})
+        elif base is not None and t is None and n.args and a in LG_GRAPH and not self.callee(sc, n.func):
+            self.lg.append({"what": "ck", "rw": LG_GRAPH[a], "op": a, "fn": sc.fn.id, "file": self.p.rel(mod), "line": n.lineno})
+        elif base is not None and t is None and a in DELETES:
+            self.lg.append({"what": "ck", "rw": "drop", "op": a, "fn": sc.fn.id, "file": self.p.rel(mod), "line": n.lineno})
         if a in EXECUTE and n.args and (base is not None or a.startswith("read_sql")):
             sure = bool(t and t[0] == "sql")
             self.sql_arg(sc, n.args[0], n, self.sql_kind(sc, t), sure)
@@ -1146,6 +1316,9 @@ class Reader:
                 if k and len(keys) > 1 and not self._each:
                     self.soft.add(k)
                 self.add(sc, "redis", k, "read" if a in REDIS_R else "write" if a in REDIS_W else "both", n, drop=a in ("delete", "unlink"))
+        elif t and t[0] == "elastic" and a in ELASTIC_R | ELASTIC_W:
+            at = _kw(n, "index")
+            self.add(sc, "elastic", self.name(sc, at) if at is not None else None, "read" if a in ELASTIC_R else "write", n, drop=a.startswith("delete"))
         elif t and t[0] == "qdrant" and a in QDRANT_R | QDRANT_W:
             self.add(sc, "qdrant", self.name(sc, _kw(n, "collection_name") or (n.args[0] if n.args else None)), "read" if a in QDRANT_R else "write", n)
         elif t and t[0] == "supa.q" and a in SUPA_W | {"select"}:
@@ -1171,10 +1344,13 @@ class Reader:
         if a not in R and a not in W and a not in RW:
             return
         cols: list = []
-        some = False
+        some, cond = False, []
         if kind == "mongo" and a != "aggregate":
-            for x in n.args[:2]:
+            for i, x in enumerate(n.args[:2]):
                 c, s = _keys(x, self, sc)
+                if not i and a.startswith(("update", "replace", "delete", "find_one_and")):  # the filter picks rows, it does not write
+                    cond = c
+                    continue
                 cols, some = cols + c, some or s
         elif kind == "cosmos" and a in ("create_item", "upsert_item") and n.args:
             cols, some = _keys(n.args[0], self, sc)
@@ -1184,7 +1360,7 @@ class Reader:
         elif kind == "search" and a == "search":
             sel = _kw(n, "select")
             cols = self.words(sc, sel) if sel is not None else []
-        self.add(sc, kind, name, "read" if a in R else "write" if a in W else "both", n, cols, some, "delete" in a)
+        self.add(sc, kind, name, "read" if a in R else "write" if a in W else "both", n, cols, some, "delete" in a, cond)
 
     def orm(self, sc: Scope, n: ast.Call, a: str, t: tuple | None) -> None:
         """``select(User.id)``, ``session.get(User, 1)``, ``update(User).values(name=...)``."""
@@ -1237,7 +1413,7 @@ class Reader:
             m = self.models[k]
             cols = [m["cols"][c] for c in hit.get(k, ()) if c in m["cols"]]
             if k == main:
-                self.add(sc, kind, m["table"], "write", n, [m["cols"].get(c, c) for c in sets], some or (a == "insert" and not sets), a == "delete" or any(_attr(c) == "delete" for c in chain))
+                self.add(sc, kind, m["table"], "write", n, [m["cols"].get(c, c) for c in sets], some or (a == "insert" and not sets), a == "delete" or any(_attr(c) == "delete" for c in chain), cols)
             else:
                 self.add(sc, kind, m["table"], "read", n, cols + (["*"] if k in whole else []))
 
@@ -1263,6 +1439,16 @@ class Reader:
 
         t = plain(q)
         trees = None
+        if re.search(r"\bcreate\s+(unlogged\s+)?table\b", q, re.I):  # one statement at a time: an odd index or trigger beside it does not hide a table
+            made: dict = {}
+            ddl.statements(made, t, self.p.rel(sc.fn.mod), self.lib, [DIALECT.get(kind, "postgres"), "postgres", "mysql", "sqlite", "tsql"])
+            self.defs = getattr(self, "defs", {})
+            for low, d in made.items():
+                old = self.defs.get((kind, low))
+                if HOLE not in d["name"] and (not old or len(old["cols"]) < len(d["cols"])):
+                    self.defs[(kind, low)] = {**d, "note": (d["why"] or {}).get("t"), "file": self.p.rel(sc.fn.mod), "line": n.lineno}
+            if made and len([x for x in ddl._split(t)]) > 1:
+                return
         order = [DIALECT.get(kind, "postgres"), "postgres", "mysql", "sqlite"]
         # as it is; without the parts decided at run time; without what an if / else added after the first part
         for text in dict.fromkeys((t, re.sub(rf"['\"]?{HOLE}['\"]?", " ", t), plain(base))):
@@ -1274,6 +1460,8 @@ class Reader:
                     continue
             if trees is not None:
                 break
+        if trees is None and first.group(1).lower() == "alter":
+            return
         if trees is None:
             self.unknown.append({"why": "parse", "file": self.p.rel(sc.fn.mod), "line": n.lineno})
             return
@@ -1281,16 +1469,21 @@ class Reader:
             self.statement(sc, x, n, kind, exp, HOLE in q)
 
     def statement(self, sc: Scope, x, n: ast.AST, kind: str, exp, holes: bool) -> None:
-        def put(table, rw, cols=(), some=False, drop=False):
+        def put(table, rw, cols=(), some=False, drop=False, cond=()):
             nm = table.name
             if not nm or not isinstance(table.this, exp.Identifier):
                 return
             if nm.lower().startswith(("pg_", "sqlite_")) or (table.db or "").lower() in ("information_schema", "pg_catalog"):
                 return
-            self.add(sc, kind, None if HOLE in nm else nm, rw, n, cols, some, drop)
+            self.add(sc, kind, None if HOLE in nm else nm, rw, n, cols, some, drop, cond)
 
+        if isinstance(x, exp.Alter) and x.this is not None and (t := x.this.find(exp.Table)) is not None:
+            self.adds = getattr(self, "adds", [])  # ALTER TABLE … ADD COLUMN in the code
+            self.adds += [(t.name.lower(), ddl._col(c, exp, None)) for a in x.args.get("actions") or [] for c in ([a] if isinstance(a, exp.ColumnDef) else a.find_all(exp.ColumnDef))]
         if isinstance(x, (exp.Drop, exp.Alter, exp.Command, exp.Set, exp.Use, exp.Transaction, exp.Commit, exp.Rollback, exp.Pragma)):
             return
+        for y in list(x.find_all(exp.Lock)):  # FOR UPDATE OF t: a name used in the query, not a table
+            y.pop()
         if isinstance(x, exp.TruncateTable):
             for t in x.expressions:
                 if isinstance(t, exp.Table):
@@ -1300,10 +1493,7 @@ class Reader:
             t = x.this.find(exp.Table) if x.this else None
             if x.kind == "TABLE" and t is not None and HOLE not in t.name:
                 self.defs = getattr(self, "defs", {})
-                self.defs.setdefault((kind, t.name.lower()), {"name": t.name, "file": self.p.rel(sc.fn.mod), "line": n.lineno, "cols": [
-                    {"name": c.name, "type": c.args["kind"].sql() if c.args.get("kind") else "", "pk": any(isinstance(k.kind, exp.PrimaryKeyColumnConstraint) for k in c.args.get("constraints") or []),
-                     "fk": None, "null": not any(isinstance(k.kind, (exp.NotNullColumnConstraint, exp.PrimaryKeyColumnConstraint)) for k in c.args.get("constraints") or [])}
-                    for c in x.find_all(exp.ColumnDef)]})  # fmt: skip
+                self.defs.setdefault((kind, t.name.lower()), {**ddl.table(x, exp, DIALECT.get(kind)), "file": self.p.rel(sc.fn.mod), "line": n.lineno})
             if not x.expression:
                 return
             x = x.expression
@@ -1325,7 +1515,10 @@ class Reader:
                 cols = [e.this.name for e in w.expressions if isinstance(e, exp.EQ)]
                 some = any(not isinstance(e, exp.EQ) or HOLE in e.this.name for e in w.expressions) or not w.expressions
             targets[id(t)] = t
-            put(t, "write", cols, some, isinstance(w, exp.Delete))
+            me, wh = {t.name.lower(), (t.alias or t.name).lower()}, w.args.get("where")
+            alone = not w.args.get("from_") and not w.args.get("from") and not w.args.get("using")
+            cond = {c.name for c in (wh.find_all(exp.Column) if wh else ()) if c.find_ancestor(exp.Select) is w.find_ancestor(exp.Select) and (c.table.lower() in me if c.table else alone)}
+            put(t, "write", cols, some, isinstance(w, exp.Delete), cond)
         tables = [t for t in x.find_all(exp.Table) if id(t) not in targets and not (t.name.lower() in ctes and not t.db)]
         alias = {(t.alias_or_name or "").lower(): t for t in tables}
         real = {t.name.lower() for t in tables}
@@ -1333,15 +1526,23 @@ class Reader:
             cols, some = set(), False
             sel = t.find_ancestor(exp.Select)
             near = [y for y in sel.find_all(exp.Table) if y.find_ancestor(exp.Select) is sel and id(y) not in targets] if sel is not None else tables
+            near = near + [y for y in sel.find_all(exp.Subquery) if y.find_ancestor(exp.Select) is sel and isinstance(y.parent, (exp.From, exp.Join))] if sel is not None else near
+            named = {e.alias.lower() for e in sel.expressions if isinstance(e, exp.Alias)} if sel is not None else set()  # SELECT a AS x ... ORDER BY x: x is no column
+            free = False
             for c in (sel or x).find_all(exp.Column):
                 if c.table:
                     if alias.get(c.table.lower()) is t:
                         cols.add("*" if isinstance(c.this, exp.Star) else c.name)
-                elif len(near) == 1 and c.find_ancestor(exp.Select) is sel and c.name.lower() not in real:
-                    cols.add(c.name)
+                elif c.name.lower() in named and c.find_ancestor(exp.Order, exp.Group, exp.Having, exp.Select) is not sel:
+                    continue
+                elif c.find_ancestor(exp.Select) is sel and c.name.lower() not in real:
+                    if len(near) == 1:
+                        cols.add(c.name)
+                    else:
+                        free = free or c.name  # of which of the joined tables is not written
             if sel is not None and any(isinstance(e, exp.Star) for e in sel.expressions):
                 cols.add("*")
-            some = any(HOLE in c for c in cols) or (holes and not cols)
+            some = bool(free) or any(HOLE in c for c in cols) or (holes and not cols)
             put(t, "read", cols, some)
 
     def connection(self, sc: Scope, n: ast.Call) -> None:
@@ -1361,19 +1562,29 @@ class Reader:
                 nm = self.name(sc, _kw(n, old))
                 if isinstance(nm, str) and len(row["tables"]) > new:
                     row["tables"][new] = nm
+            if st and _kw(n, "index", "index_config") is not None and getattr(_kw(n, "index", "index_config"), "value", 1) is not None:
+                row["index"] = True  # semantic search: it also makes store_vectors
             self.savers.append(row)
             if row["how"] != "memory":
-                self.conn.append({"kind": row["kind"], "what": lib, "env": self.envs(sc, n), **where})
+                self.conn.append({"kind": row["kind"], "what": lib, "env": self.names(sc, n), **where})
             return
         t = self.ctor(mod, n.func)
-        if not t or a in ("Session", "AsyncSession", "sessionmaker", "async_sessionmaker", "scoped_session", "Cursor", "AsyncCursor"):
+        if not t or {a, self.dotted(mod, n.func).split(".")[-1]} & {"Session", "AsyncSession", "sessionmaker", "async_sessionmaker", "scoped_session", "Cursor", "AsyncCursor"}:
             return
         kind = {"mongo.client": "mongo", "cosmos.client": "cosmos", "blob.svc": "blob", "blob.any": "blob", "supa": "postgres"}.get(t[0], t[0])
         if t[0] == "vec":
             kind = VECTORS[t[1]]
+        if t[0] == "coll":
+            kind = t[1]
+        if t[0] in ("saver", "rt", "model", "sdk", "web"):
+            return  # kept in memory, or not a database
         if t[0] == "sql":
             kind = t[1] or self.url_kind(sc, n) or "sql"
-        self.conn.append({"kind": kind, "what": a if base is None or a.startswith(("from_", "connect")) is False else f"{_attr(base)}.{a}", "env": self.envs(sc, n), **where})
+        self.conn.append({"kind": kind, "what": a if base is None or a.startswith(("from_", "connect")) is False else f"{_attr(base)}.{a}", "env": self.names(sc, n), **where})
+
+    def names(self, sc: Scope, n: ast.Call) -> list[str]:
+        got = [x for e in [*n.args, *(k.value for k in n.keywords)] for x in resources.env_of(self, sc, e)]
+        return list(dict.fromkeys([*got, *self.envs(sc, n)]))
 
     def url_kind(self, sc: Scope, n: ast.Call) -> str | None:
         """postgresql+asyncpg://... written as text in the code names the database (only the scheme is looked at)."""
@@ -1438,13 +1649,22 @@ class Reader:
                     path = d.args[0].value if isinstance(d.args[0], ast.Constant) else f.name
                     f.role = ("api", f"{'ALL' if a in ('route', 'api_route') else 'WS' if a == 'websocket' else a.upper()} {path or '/'}")
 
+        for g, c in [x for v in self._calls.values() for x in v]:  # FastAPI(lifespan=...), add_event_handler("startup", ...)
+            e = _kw(c, "lifespan") or (c.args[1] if _attr(c) == "add_event_handler" and len(c.args) > 1 else None)
+            f = self.fn_of(g.mod, e) if e is not None else None
+            if f and not f.role:
+                f.role = ("start", f.name)
+        for f in self.fns.values():
+            if not f.role and isinstance(f.node, FN) and any(_attr(d) == "on_event" for d in f.node.decorator_list):
+                f.role = ("start", f.name)
+
     def owners(self) -> dict[str, list]:
         up = collections.defaultdict(set)
         for f in self.fns.values():
             for g in f.calls:
                 up[g].add(f.id)
         out = {}
-        for q in {a["fn"] for a in self.acc} | {s["fn"] for s in self.savers}:
+        for q in {a["fn"] for a in self.acc} | {s["fn"] for s in self.savers} | {x["fn"] for x in self.lg} | resources.ids(self):
             seen, todo, who = {q}, [q], set()
             while todo:
                 x = todo.pop()
@@ -1458,6 +1678,11 @@ class Reader:
                         todo.append(y)
             out[q] = sorted(who)
         return out
+
+
+def _every(f: Fn) -> set[str]:
+    a = f.node.args
+    return {x.arg for x in [*a.posonlyargs, *a.args, *a.kwonlyargs]}
 
 
 def _pairs(tree: ast.AST) -> None:
@@ -1766,7 +1991,7 @@ def growth(model: dict, r: Reader) -> dict:
             if isinstance(n, ast.Call) and _attr(n) in DELETES and isinstance(n.func, ast.Attribute):
                 dele.append({"file": r.p.rel(f.mod), "line": n.lineno, "what": _attr(n)})
     names = {t.lower() for s in r.savers for t in s["tables"]}
-    dele += [{"file": a["file"], "line": a["line"], "what": "DELETE"} for a in r.acc if a["drop"] and a["table"].lower() in names]
+    dele += [{"file": a["file"], "line": a["line"], "what": "DELETE"} for a in r.acc if a["drop"] and (a["table"] or "").lower() in names]
     out = sorted(fields.values(), key=lambda x: (-x["lv"], -len(x["again"]) if x["lv"] else 0, x["n"]))
     return {"fields": out, "exit": exits, "deletes": [dict(t) for t in dict.fromkeys(tuple(d.items()) for d in dele)], "whole": len(whole), "nodes": len(by_role)}
 
@@ -1839,6 +2064,7 @@ LIBS = {"pymilvus": "milvus", "neo4j": "neo4j", "elasticsearch": "elastic", "ope
 
 def attach(model: dict, root: str, exclude: tuple[str, ...] = (), p: Project | None = None) -> None:
     r = Reader(p or Project(root, exclude))
+    r.root, r.exclude = root, exclude
     inf = model.get("infra") or {}
     via: dict[str, set] = collections.defaultdict(set)
     for e in inf.get("env", []):
@@ -1849,26 +2075,70 @@ def attach(model: dict, root: str, exclude: tuple[str, ...] = (), p: Project | N
     r.run()
     r.roles(model)
     model["data"] = result(model, r)
+    model["data"].update(models=[], apis=[], off=[])
+    resources.attach(model, r, r.own, model["data"])
+
+
+TYPE = {"mongo": "Document", "cosmos": "Document", "redis": "Key-value", "blob": "Object"}  # the rest: Relational for SQL, else Vector
+
+
+def _stores(r: Reader, inf: dict, out: dict, home: str) -> list[dict]:
+    """One row per database. The one LangGraph saves to is its own row when the code connects it with another variable."""
+    kinds = {e["name"]: e["kind"] for e in inf.get("env", [])}
+    libs = {s["cls"] for s in r.savers}
+    rows: dict[str, list] = {}
+    for t in out.values():
+        rows.setdefault(t["db"], [])
+        t["acc"].sort(key=lambda a: (a["rw"] == "read", ["lib"] != [w[0] for w in a["who"]], not a["who"], a["at"][0] or "", a["at"][1] or 0))
+    for c in r.conn:
+        row = {"what": c["what"], "env": sorted((n for n in c["env"] if kinds.get(n) != "secret" or resources.addressy(n)), key=lambda n: 0 if kinds.get(n) == "address" or resources.addressy(n) else 1), "at": [c["file"], c["line"]]}
+        l = rows.setdefault(home if c["kind"] == "sql" else c["kind"], [])
+        if row not in l:
+            l.append(row)
+    done = []
+    for kind, conn in rows.items():
+        ts = [t for t in out.values() if t["db"] == kind]
+        lib, own = [t for t in ts if t.get("lib")], [t for t in ts if not t.get("lib")]
+        mine, other = [c for c in conn if c["what"] in libs], [c for c in conn if c["what"] not in libs]
+        a, b = {c["env"][0] for c in mine if c["env"] and resources.addressy(c["env"][0])}, {c["env"][0] for c in other if c["env"]}
+        base = {"kind": kind, "label": LABEL.get(kind, kind), "type": TYPE.get(kind) or ("Relational" if kind in SQL_KINDS else "Vector")}
+        split = lib and a and b and not a & b
+        for sid, l, c in [(kind, own, other), (kind + ".lg", lib, mine)] if split else [(kind, ts, conn)]:
+            s = {"id": sid, **base, "conn": c}
+            if lib and (l is lib or not own):
+                s["lib"] = True
+            else:
+                s["why"] = resources.first_doc(r, dict.fromkeys(x["at"][0] for x in c if x["what"] not in libs))
+            for t in l:
+                t["s"] = sid
+            if l or c:
+                done.append(s)
+    return done
+
+
+SYSTEM = re.compile(r"(sqlite_(master|schema|sequence|temp_\w+)|information_schema|pg_\w+|sys)$", re.I)  # the database's own
 
 
 def result(model: dict, r: Reader) -> dict:
     inf = model.get("infra") or {}
-    known = {t["name"].lower(): t for t in inf.get("tables", [])}
-    own = r.owners()
+    known = {t["name"].lower(): t for t in inf.get("tables", []) if t["columns"] or not SYSTEM.match(t["name"])}
+    own = r.own = r.owners()
     out: dict[tuple, dict] = {}
 
     def table(kind: str, name: str) -> dict:
+        if name is None:  # the store is known, which table or container is decided when it runs
+            return out.setdefault((kind, "\0"), {"db": kind, "n": "", "unk": True, "cols": [], "acc": []})
         return out.setdefault((kind, name.lower()), {"db": kind, "n": name, "cols": [], "acc": []})
 
     defs = getattr(r, "defs", {})
     sql_home: dict[str, set] = collections.defaultdict(set)
     for a in r.acc:
         if a["kind"] in SQL_KINDS:
-            sql_home[a["table"].lower()].add(a["kind"])
+            sql_home[(a["table"] or "").lower()].add(a["kind"])
     for a in r.acc:
         kind = a["kind"]
-        if kind == "sql" and len(sql_home[a["table"].lower()] - {"sql"}) == 1:
-            kind = next(iter(sql_home[a["table"].lower()] - {"sql"}))
+        if kind == "sql" and len(sql_home[(a["table"] or "").lower()] - {"sql"}) == 1:
+            kind = next(iter(sql_home[(a["table"] or "").lower()] - {"sql"}))
         t = table(kind, a["table"])
         if a["table"] in r.soft:
             t["soft"] = True  # a default an environment variable can change, or one of several names
@@ -1876,6 +2146,8 @@ def result(model: dict, r: Reader) -> dict:
         for k in ("some", "drop"):
             if a[k]:
                 x[k] = True
+        if a["cond"]:
+            x["cond"] = a["cond"]
         t["acc"].append(x)
     # SQLAlchemy alone does not say which database it is: the only one the code or the infra files name, else "SQL"
     orm = {c["kind"] for c in r.conn if c["what"].endswith(("create_engine", "create_async_engine"))}
@@ -1893,59 +2165,116 @@ def result(model: dict, r: Reader) -> dict:
         k = next((k for k in out if k[1] == low and k[0] in SQL_KINDS), (kind, low))
         t = table(k[0], d["name"])
         t["def"] = {"file": d["file"], "line": d["line"]}
-        t["cols"] = d["cols"]
+        t["cols"] = [dict(c) for c in d["cols"]]
+        if d.get("note"):
+            t["why"] = {"t": d["note"][:200], "at": [d["file"], d["line"]]}
+    sqlf, bad = ddl.read(r.root, r.lib, list(dict.fromkeys([DIALECT.get(home, "postgres"), "postgres", "mysql", "sqlite", "tsql"])), r.exclude) if r.lib and getattr(r, "root", None) else ({}, [])
+    r.unknown += bad
+    libs = {(s["kind"], t.lower()) for s in r.savers for t in s["tables"]}
+    for low, d in sqlf.items():  # the repo's .sql files
+        ks = [k for k in out if k[1] == low and k[0] in SQL_KINDS] or [(home, low)]
+        for k in ks:
+            if k in libs:
+                continue
+            t = table(k[0], d["name"])
+            t["def"] = {"file": d["at"][0], "line": d["at"][1]}
+            t["cols"], t["file"] = [dict(c) for c in d["cols"]], True
+            if d["why"]:
+                t["why"] = d["why"]
+        src = {"kind": "sqlfile", "file": d["at"][0], "line": d["at"][1]}
+        if low in known and not known[low]["columns"]:  # seen in a query only: now it is defined
+            known[low].update(conf="confirmed", columns=[{**c, "added_in": None} for c in d["cols"]], sources=[src, *known[low]["sources"]])
+        if low not in known and ks[0] not in libs and inf:  # the relation view draws them too
+            inf.setdefault("tables", []).append({"name": d["name"], "schema": d["schema"], "conf": "confirmed", "columns": [{**c, "added_in": None} for c in d["cols"]],
+                                                 "sources": [src]})  # fmt: skip
+    for low, c in getattr(r, "adds", []):
+        for t in [t for (kind, n), t in out.items() if n == low and kind in SQL_KINDS and t["cols"]]:
+            if c["name"].lower() not in {y["name"].lower() for y in t["cols"]}:
+                t["cols"].append(dict(c))
     for low, t0 in known.items():  # what the Infra scan found (migrations, models): columns and types; none is lost
         ks = [k for k in out if k[1] == low and k[0] in SQL_KINDS] or [(home, low)]
         for k in ks:
             t = table(k[0], t0["name"])
             t["infra"] = True
-            t["cols"] = [{"name": c["name"], "type": c.get("type") or "", "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null")} for c in t0["columns"]] or t["cols"]
+            if len(t0["columns"]) >= sum(not c.get("seen") for c in t["cols"]):
+                t["cols"] = [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null")} for c in t0["columns"]] or t["cols"]
+            have = {c["name"].lower() for c in t["cols"]}  # a later migration adds a column
+            t["cols"] += [{"name": c["name"], "type": (c.get("type") or "").replace("?", ""), "pk": bool(c.get("pk")), "fk": c.get("fk"), "null": c.get("null")} for c in t0["columns"] if c["name"].lower() not in have]
+            src = next((s for s in t0.get("sources", []) if s["kind"] in ("orm", "table", "alembic")), None)
+            if src and not t.get("def"):
+                t["def"] = {"file": src["file"], "line": src["line"]}
+    for k, m in r.models.items():  # what the model class says it is comes before a comment in the SQL
+        d = resources.class_doc(r, k)
+        for t in [t for (kind, low), t in out.items() if low == m["table"].lower() and kind in SQL_KINDS] if d else ():
+            t["why"] = d
     for t in out.values():
         have = {c["name"].lower() for c in t["cols"]}
         for a in t["acc"]:
-            for c in a["cols"]:
+            for c in [*a["cols"], *a.get("cond", ())]:
                 if c != "*" and c.lower() not in have:
                     have.add(c.lower())
                     t["cols"].append({"name": c, "type": "", "pk": False, "fk": None, "null": None, "seen": True})
     live = {}
+    by_tool = {(f"{g['id']} › {n['name']}", (e.get("extra") or {}).get("tool") or e["label"]) for g in model.get("graphs", []) for n in g.get("nodes", []) for e in n.get("events", []) if e["kind"] == "tool"}
     for l in inf.get("links", []):  # what the live analysis followed and the text did not show
         if l["to"].startswith("table."):
             low, who = l["to"][6:], ["node", f"{l['graph']} › {l['node']}"]
             for t in [t for k, t in out.items() if k[1] == low and k[0] in SQL_KINDS]:
                 for rw in ("read", "write") if l["rw"] == "read+write" else ("write",) if l["rw"] == "write" else ("read",):
-                    if l["rw"] != "use" and not any(who in a["who"] and a["rw"] == rw for a in t["acc"]) and (low, who[1], rw) not in live:
+                    if l["rw"] != "use" and not any(a["rw"] == rw and (who in a["who"] or any(k == "tool" and (who[1], w) in by_tool for k, w in a["who"])) for a in t["acc"]) and (low, who[1], rw) not in live:
                         live[(low, who[1], rw)] = 1
                         t["acc"].append({"rw": rw, "cols": [], "at": [l.get("file"), l.get("line")], "fn": None, "who": [who], "conf": l["conf"]})
     savers = [{**{k: s[k] for k in ("cls", "kind", "tables", "how", "file", "line")}, **({"guess": True} if s.get("guess") else {})} for s in r.savers]
+    ways = {"ck": {}, "store": {}}  # what the code itself does with them, by place
+    for x in r.lg:
+        ways[x["what"]].setdefault((x["file"], x["line"], x["op"]), x)
+    graphs = [e for e in model.get("entrypoints", []) if e.get("invokes_graph") and e.get("routes")]
     for s in r.savers:
-        for i, n in enumerate(s["tables"]):
+        if s["how"] == "memory":
+            continue
+        store = s["how"] == "store"
+        parts = ["store"] if store else ["checkpoints", "blobs", "writes"] if len(s["tables"]) == 3 else ["checkpoints", "writes"][: len(s["tables"])]
+        names = list(zip(parts, s["tables"]))
+        if store and s.get("index") and s["kind"] in ("postgres", "sqlite"):
+            names.append(("vectors", "store_vectors"))
+        if s["kind"] in MIGRATED and not store:
+            names.append(("migrations", "checkpoint_migrations"))
+        if store and s["kind"] in (*MIGRATED, "sqlite"):
+            names += [("store_migrations", "store_migrations")] + ([("vector_migrations", "vector_migrations")] if s.get("index") else [])
+        for part, n in names:
             t = table(s["kind"], n)
-            t["lib"] = "store" if s["how"] == "store" else ("checkpoints", "blobs", "writes")[i] if len(s["tables"]) == 3 else ("checkpoints", "writes")[i]
-            t["how"] = s["how"]
+            if not t.get("lib"):
+                t["acc"], t["cols"] = [a for a in t["acc"] if a["who"] or a["fn"]], []
+            t["lib"], t["how"] = part, s["how"]
             if s.get("guess"):
                 t["guess"] = True
-            base = "store" if s["how"] == "store" else "checkpoints" if t["lib"] == "checkpoints" else ""
-            if not t["cols"]:
-                t["cols"] = [{"name": c, "type": ty, "pk": bool(pk), "fk": None, "null": None} for c, ty, pk in LIB_COLS.get(base, [])] if s["kind"] in ("postgres", "mysql") else []
-            t["acc"].append({"rw": "both", "cols": [], "at": [s["file"], s["line"]], "fn": None, "who": [["lib", s["cls"]]]})
-    stores: dict[str, dict] = {}
-    for t in out.values():
-        stores.setdefault(t["db"], {"id": t["db"], "label": LABEL.get(t["db"], t["db"]), "conn": []})
-    for c in r.conn:
-        k = home if c["kind"] == "sql" else c["kind"]
-        s = stores.setdefault(k, {"id": k, "label": LABEL.get(k, k), "conn": []})
-        row = {"what": c["what"], "env": c["env"], "at": [c["file"], c["line"]]}
-        if row not in s["conn"]:
-            s["conn"].append(row)
+            t["cols"] = t["cols"] or _lib_cols(s["kind"], part, s["how"])
+            t.pop("why", None)
+            at = [s["file"], s["line"]]
+            new = []
+            if part.endswith("migrations"):
+                new += [{"rw": "write", "at": [x["file"], x["line"]], "fn": x["fn"].split("::")[1] or None, "who": [list(w) for w in own[x["fn"]]], "op": "setup"} for x in ways["store" if store else "ck"].values() if x["rw"] == "setup"]
+            elif not store:
+                new.append({"rw": "write", "at": at, "fn": None, "who": [["lib", s["cls"]]]})
+                new += [{"rw": "read", "at": [e["file"], e["line"]], "fn": e["function"], "who": [["api", q] for q in e["routes"]], "op": "graph"} for e in graphs]
+            if not part.endswith("migrations"):
+                for x in ways["store" if store else "ck"].values():
+                    for rw in {"both": ("read", "write"), "setup": (), "drop": ("write",)}.get(x["rw"], (x["rw"],)):
+                        new.append({"rw": rw, "at": [x["file"], x["line"]], "fn": x["fn"].split("::")[1] or None, "who": [list(w) for w in own[x["fn"]]], "op": x["op"], **({"drop": True} if x["rw"] == "drop" else {})})
+            for a in new:
+                a["cols"] = []
+                if a not in t["acc"]:
+                    t["acc"].append(a)
+    stores = _stores(r, inf, out, home)
     seen = set()
     unknown = [u for u in r.unknown if (k := (u["why"], u.get("kind"), u["file"], u["line"])) not in seen and not seen.add(k)]
     for lib, kind in LIBS.items():  # a database client is imported and no read or write of it was found: say so
-        at = next(((m, n.lineno) for m in r.mods for n in ast.walk(r.p.trees[m]) if isinstance(n, (ast.Import, ast.ImportFrom)) and lib in [(getattr(n, "module", "") or "").split(".")[0], *(a.name.split(".")[0] for a in n.names if isinstance(n, ast.Import))]), None) if kind not in stores else None
+        at = next(((m, n.lineno) for m in r.mods for n in ast.walk(r.p.trees[m]) if isinstance(n, (ast.Import, ast.ImportFrom)) and lib in [(getattr(n, "module", "") or "").split(".")[0], *(a.name.split(".")[0] for a in n.names if isinstance(n, ast.Import))]), None) if kind not in {s["kind"] for s in stores} else None
         if at:
             unknown.append({"why": "lib", "kind": kind, "file": r.p.rel(at[0]), "line": at[1]})
     order = {k: i for i, k in enumerate(LABEL)}
-    tabs = sorted(out.values(), key=lambda t: (order.get(t["db"], 99), not t.get("lib"), t["n"].lower()))
-    return {"v": VERSION, "parser": bool(r.lib), "partial": r.partial, "stores": sorted(stores.values(), key=lambda s: order.get(s["id"], 99)), "tables": tabs,
+    tabs = sorted(out.values(), key=lambda t: (order.get(t["db"], 99), not t.get("lib"), bool(t.get("unk")), 0 if t.get("lib") else t["n"].lower()))
+    return {"v": VERSION, "parser": bool(r.lib), "partial": r.partial, "stores": sorted(stores, key=lambda s: (order.get(s["kind"], 99), bool(s.get("lib")))), "tables": tabs,
             "unknown": unknown, "savers": savers, "ck": growth(model, r)}
 
 
@@ -1967,16 +2296,22 @@ def summary_md(model: dict, key: str = "") -> str:
     if not d:
         return ""
     if key:
-        ts = [t for t in d["tables"] if t["n"].lower() == key.lower().removeprefix("table.")]
+        ts = [t for t in d["tables"] if t["n"] and t["n"].lower() == key.lower().removeprefix("table.")]
         return "\n".join(line for t in ts for line in (f"# data `{t['n']}` ({LABEL.get(t['db'], t['db'])}{'; name is a guess' if t.get('soft') or t.get('guess') else ''})",
+                                                       *([f"- purpose: {t['why']['t']} ({t['why']['at'][0]}:{t['why']['at'][1]})"] if t.get("why") else []),
                                                        *(f"- {c['name']}: {c['type'] or 'type unknown'}{' PK' if c['pk'] else ''}{' FK ' + c['fk'] if c['fk'] else ''}" for c in t["cols"][:60]), *_use(t)))
     lines = ["", "## Data the code reads and writes (from the source; sizes are not known here)"]
     lines += ["- SQL text was not read (sqlglot could not be loaded): tables may be missing"] if not d["parser"] else []
     for t in d["tables"]:
         n = {rw: len({tuple(w) for a in t["acc"] if a["rw"] in (rw, "both") for w in a["who"]}) for rw in ("write", "read")}
-        lines.append(f"- {LABEL.get(t['db'], t['db'])} `{t['n']}`: written by {n['write']}, read by {n['read']}{' (LangGraph)' if t.get('lib') else ''}")
+        lines.append(f"- {LABEL.get(t['db'], t['db'])} `{t['n'] or 'name decided at run time'}`: written by {n['write']}, read by {n['read']}{' (LangGraph)' if t.get('lib') else ''}")
     if d["unknown"]:
         lines.append(f"- not resolved ({len(d['unknown'])}): " + ", ".join(f"{u['file']}:{u['line']} ({u['why']})" for u in d["unknown"][:20]))
+    if d.get("models") or d.get("apis"):
+        by = lambda x: ", ".join(dict.fromkeys(n for c in x["calls"] for _k, n in c["who"])) or "no caller found"  # noqa: E731
+        lines += [f"- {m['type']} model `{m['envn'] or m['n'] or 'name not found'}` ({m.get('cls') or 'client not found'}{', endpoint ' + m['env'][0] if m.get('env') else ''}): called by {by(m)}" for m in d["models"]]
+        lines += [f"- {a['type']} `{a['n'] or 'address not found'}`: " + ", ".join(dict.fromkeys(c["ep"] for c in a["calls"][:12])) + f"; called by {by(a)}" for a in d["apis"]]
+        lines += [f"- not connected from this code (this is not an outage): {o['label']} `{o['n']}` {o['at'][0]}:{o['at'][1]}" for o in d["off"]]
     kinds = sorted({s["cls"] for s in d["savers"]})
     lines.append("- checkpointer: " + (", ".join(kinds) if kinds else "none found in the code"))
     for f in d["ck"]["fields"]:
@@ -2018,6 +2353,7 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.dbmap
             from langgraph.checkpoint.postgres import PostgresSaver
             class Base(DeclarativeBase): ...
             class Trip(Base):
+                'One planned trip.'
                 __tablename__ = "trips"
                 id: Mapped[int] = mapped_column(primary_key=True)
                 city: Mapped[str] = mapped_column(String(80))
@@ -2035,6 +2371,8 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.dbmap
                 return conn.execute(sql)
             def drop_old():
                 run("DELETE FROM fares WHERE seen_at < now()")
+            def grow():
+                conn.execute("alter table fares add column if not exists seat text")
             def any_sql(text):
                 return conn.execute(text)
             def key(city):
@@ -2059,13 +2397,31 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.dbmap
             """,
         "nodes.py": """
             import db
+            from clients import llm, call_api
             def start(state):
                 state["checks"] = [{"id": 1}]
                 return state
             def again(state):
                 return {**state, "city": "Seoul"}
             def look(state):
+                llm.with_structured_output(Plan).invoke(state["city"])
+                call_api("/fares")
                 return {"city": str(db.fares(state["city"]))}
+            """,
+        "clients.py": """
+            '''Model and weather clients.'''
+            import os, httpx
+            from langchain_openai import ChatOpenAI
+            llm = ChatOpenAI(model="gpt-4o", base_url=os.environ["LLM_URL"], api_key="never-shown", temperature=0)
+            def _base():
+                return os.getenv("FARE_API_URL")
+            def call_api(path):
+                return httpx.get(f"{_base()}{path}", timeout=5)
+            """,
+        "schema.sql": """
+            CREATE TABLE fares (id SERIAL PRIMARY KEY, price NUMERIC(10, 2), city TEXT, route_id INT REFERENCES routes(id), seen_at TIMESTAMP);
+            COMMENT ON TABLE fares IS 'Prices we saw';
+            CREATE TABLE audit_log (id INT PRIMARY KEY);
             """,
     }
     with tempfile.TemporaryDirectory() as d:
@@ -2084,7 +2440,12 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.dbmap
         by = {t["n"]: t for t in got["tables"]}
         rw = lambda n: {(a["rw"], *a["cols"]) for a in by[n]["acc"]}  # noqa: E731
         assert got["parser"] and not got["partial"], got
-        assert {"trips", "only_sql", "fares", "routes", "travel_notes", "fare:*", "checkpoints", "checkpoint_blobs", "checkpoint_writes"} == set(by), sorted(by)
+        assert {"trips", "only_sql", "fares", "routes", "travel_notes", "fare:*", "checkpoints", "checkpoint_blobs", "checkpoint_writes", "checkpoint_migrations", "audit_log"} == set(by), sorted(by)
+        assert by["fares"]["why"]["t"] == "Prices we saw" and by["trips"]["why"]["t"] == "One planned trip." and not by["audit_log"]["acc"]
+        assert {c["name"]: c["type"] for c in by["fares"]["cols"]}["price"] == "decimal(10,2)" and "seat" in str(by["fares"]["cols"]) and not any(c.get("seen") for c in by["fares"]["cols"]), by["fares"]["cols"]
+        m, api = got["models"][0], got["apis"][0]
+        assert (m["n"], m["env"], m["calls"][0]["out"], m["calls"][0]["who"]) == ("gpt-4o", ["LLM_URL"], "Plan", [["node", "main › look"]]) and "never-shown" not in str(got), m
+        assert (api["n"], api["calls"][0]["ep"], api["calls"][0]["who"]) == ("FARE_API_URL", "GET /fares", [["node", "main › look"]]), api
         assert ("read", "*", "city") in rw("trips") and ("write", "city") in rw("trips"), rw("trips")
         assert ("read", "city", "price", "route_id") in rw("fares") and any(a.get("drop") for a in by["fares"]["acc"]), rw("fares")
         assert rw("travel_notes") == {("write", "text")} and {a["rw"] for a in by["fare:*"]["acc"]} == {"write"}

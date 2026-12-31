@@ -804,7 +804,7 @@ Each word is added to both name checks above (client module or class, and URL).
 
 ## Infra view
 
-**Infra** (`⌘6`) shows what the agent runs on, read from the repo's own files during the build (no cloud login, no network):
+**Infra** (`⌘6`) shows what the agent uses (databases, models, outside APIs), what each is for and which code uses it. It is read from the repo's own files during the build: no cloud login, no network, no database connection, no AI call.
 
 | Files | What is read |
 |---|---|
@@ -814,22 +814,32 @@ Each word is added to both name checks above (client module or class, and URL).
 | `.github/workflows` | deploy steps: `az containerapp update`, `az acr build`, `kubectl`, `helm`, `terraform apply`, `alembic upgrade`, the Container Apps deploy action |
 | LiteLLM config | `model_list` aliases and their models, `os.environ/...` names |
 | `.env.example` (`.sample`, `.template`) | names only. The real `.env` is never opened |
+| `.sql` files | `CREATE TABLE`, `ALTER TABLE`, `COMMENT ON` and `--` comments beside a table or a column |
 | Python | Alembic `upgrade()` in revision order (batch ops, renames, drops, `op.execute` DDL), SQLAlchemy 1.x / 2.0 and SQLModel models, `Table()`, table names in SQL strings, env names (`os.getenv`, `os.environ`, pydantic `BaseSettings` with `env_prefix` and aliases) |
 
-Three tabs:
+The tabs:
 
-- **구성도**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
-- **데이터** (called DB 스키마 before v1.54.0): what the agent stores, and who reads and writes it. The switch at the top picks **테이블** or **관계도**.
-  - **테이블**: stores and their tables on the left, the table's fields in the middle, the nodes and API routes that write and read it on the right, each with its file and line. Found in the code: SQL statements (parsed with [sqlglot](https://github.com/tobymao/sqlglot)), SQLAlchemy / SQLModel, MongoDB, Redis key patterns, Qdrant and Chroma collections, and the tables of LangGraph's own checkpointers and stores. A name the code does not show is listed under 확인 못함 with the reason; a name the code only hints at is marked 추정.
-  - For the checkpoint tables the middle lists the **State fields** that are stored, with the ones to look at first on top: a field whose reducer appends, a message list, documents, table rows, bytes, a whole API response. Each gives its reason and the code line. A field is marked as doubling only when an appending reducer meets several nodes, or a loop, that return the whole State again. These are read from the code, so they are estimates, not sizes.
+- **Storage**: every store the code connects to, by type: Relational, Document, Key-value, Vector, Object. LangGraph's own checkpoint database is a separate row when its address variable differs. Click a store for its tables, collections or keys, and a table for its page:
+  - the **purpose** first, always with where it was read. The order is: the fixed text for LangGraph's own tables, the model class docstring, the SQL comment, and for a store the first docstring line of the file that connects to it. When the code says nothing the page says so; a purpose is never made up.
+  - the **schema**: column, type, PK / FK, and under **Written by** and **Read by** the nodes, API routes, tools or functions that touch that column. A name the queries use but no definition has is listed apart. `Not found in code` means that no use was found in this repo; it does not mean that the column can be deleted.
+  - **Used in**: each place in the code with its function, file and line. Click a column to filter this list, or a place to mark its columns.
+  - For the checkpoint tables the page also lists the **State fields** that are stored, with the ones to look at first on top: a field whose reducer appends, a message list, documents, table rows, bytes, a whole API response. Each gives its reason and the code line. A field is marked as doubling only when an appending reducer meets several nodes, or a loop, that return the whole State again. These are read from the code, so they are estimates, not sizes.
   - **DB에서 크기 확인** opens a dialog with two read-only PostgreSQL queries to copy (**필드별 비중**, the share of each State field in a sample of rows, and **가장 큰 행**, the largest rows of the whole table) and a box for the result: `psql` output, CSV, tab-separated or a markdown table, up to 1 MB and 5,000 lines. The app never connects to your database and has no field for an address or password. What you paste is read in the page only: it is not sent, logged, given to the AI chat or put in exported files. **이 컴퓨터에 저장** keeps the numbers and field names in the app's own folder until you press 지우기 or remove the project. The sample query can miss a few very large rows; the dialog says how many rows it looked at.
-  - **관계도**: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
-  - Limits: a table reached only through a project's own wrapper protocol may not be found, a name put together at run time is 확인 못함, and the size queries are for PostgreSQL only.
-- **환경 변수**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), [whether it has to be set and its default](#value-tags), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
+  - **확인 못함** lists the places whose table the code does not show, with the reason. **Relations** is the diagram: the final schema after all migrations, merged with the models, foreign keys drawn, columns from the last migration marked green, and which node reads or writes each table.
+  - Found in the code: SQL statements (parsed with [sqlglot](https://github.com/tobymao/sqlglot)), SQLAlchemy / SQLModel, MongoDB, Redis key patterns, Qdrant and Chroma collections, Elasticsearch / OpenSearch indexes, Blob Storage, and the tables of LangGraph's checkpointers and stores.
+  - Limits: a table reached only through a project's own wrapper protocol may not be found, a name put together at run time is 확인 못함, Django models are not read, and the size queries are for PostgreSQL only.
+- **Models**: LLM, Decision and Embedding models. The page of a model has its client, the variable that holds its endpoint, the parameters written in the code, and each caller with its method, tools and output schema (or the labels of a decision model). A model whose name is decided at run time is listed without a name.
+- **APIs**: outside HTTP services and SDKs, the endpoints called and who calls them. An address taken from a variable is shown by the variable's name.
+- **By node**: choose a node or an API endpoint to see the tables and columns, models and APIs it uses. The node panel on the Map opens this page.
+- **Disconnected**: services in the deployment files that the agent's code never connects to, such as the databases of a self-hosted Langfuse. It does not mean an outage.
+- **Environment**: every name the code reads or a file sets, its kind (비밀, 주소, 설정), [whether it has to be set and its default](#value-tags), where it is read and set, the resource it points to, and a short reason when something looks off: 배포 설정에 없음 (read without a default, set nowhere in Terraform / compose / k8s), 읽는 코드 없음, 이름 미상 (built at run time). Values are never shown because they are never read.
+- **Deployment**: the agent's nodes on the left, data stores and LLM / external services to the right, ops (Key Vault, registry, monitoring, CI deploy) in a row below. A line is a node using a resource, found on the analyzer's call path: a client method (`redis.lpush`, `Session.add`, `CosmosClient...`) with its read / write, the tables in its SQL or ORM class, the env names its client was built from, an LLM call whose model is a gateway alias. The button at the top right picks which definition to look at (Terraform default or a `tfvars` variant, compose, k8s); sources are never merged. The legend at the bottom filters lines by confidence.
+
+Before v1.57.0 the tabs were 구성도 (now **Deployment**), 데이터 (now **Storage**) and 환경 변수 (now **Environment**). Old links open the new tabs. A map drawn before v1.57.0 opens as it is, without purposes, models and APIs; **다시 분석** adds them.
 
 Confidence: **확인됨** = the code's use and a definition match by exact name; **추정** = only one side, a name with unresolved `var.` parts, a module-level client, an overlay, or names that differ only in case or `-`/`_`; **미확인** = defined but unused, a remote module, `envFrom` secrets, an env name built at run time.
 
-Node links need the live analysis: in 정적 분석 모드 the tab still shows what the files define and says there are no links. The node panel on the Map has an **Infra** section, and the legend's **Infra** chip highlights the nodes that use something. **Copy for Claude** and the AI chat (`get_infra`) get the same information as text, without values. **Versions** also lists added or removed resources, tables, columns and node links.
+Node links need the live analysis: in 정적 분석 모드 the tab still shows what the files define and says there are no links. The node panel on the Map has a **연결 인프라** row with a link to **By node**, and the legend's **Infra** chip highlights the nodes that use something. **Copy for Claude** and the AI chat (`get_infra`) get the same information as text, without values. **Versions** also lists added or removed resources, tables, columns and node links.
 
 Try it: open `examples/travel_infra` in the app (or `cd examples/travel_infra && lgs build travel_agent.graph:create_graph`).
 
@@ -878,7 +888,7 @@ What it does when a client starts it:
 | `who_uses_tool` | who binds or calls a tool, its endpoints |
 | `list_llm_calls` | every LLM / embedding / decision call site |
 | `list_entry_points` | HTTP routes, whether they invoke the graph, state they fill; for FastAPI the full path, token, headers, request values and a curl example |
-| `get_infra` | resources, tables, env names (never values) and which node uses them |
+| `get_infra` | resources, tables with their purpose, models, outside APIs, env names (never values) and which node uses them |
 | `list_versions` | merges or commits on a ref (local git) |
 | `compare_versions` | commits, files and map difference between two refs |
 | `get_refactor` | Refactoring candidates, or `gaps: true` for what the map could not draw |
@@ -1276,9 +1286,11 @@ src/langgraph_swagger/
   watch.py         follow a branch and rebuild
   render.py        HTML output
   infra.py         Infra view: repo file scanner, node links
-  dbmap.py         Infra › 데이터: tables, who reads and writes them, State fields that may grow
+  dbmap.py         Infra › Storage: tables, who reads and writes them, State fields that may grow
+  ddl.py           table definitions and comments in .sql files and SQL strings
+  resources.py     Infra › Models, APIs, Disconnected, and what each thing is for
   dbsizes.py       pasted sizes the user chose to keep on this computer
-  data_view.js     the 데이터 tab, the size dialog, the reader of pasted results (+ data_view.css, data_size.sql, data_big.sql)
+  data_view.js     Storage, Models, APIs, By node, Disconnected, the size dialog, the reader of pasted results (+ data_view.css, data_size.sql, data_big.sql)
   envnames.py      which code a run reaches, and variable names taken from lists, tables and arguments
   infra_view.js    Infra view in the page (+ infra_view.css, infra_icons.json)
   redact.py        secret files refused, secret-looking values masked

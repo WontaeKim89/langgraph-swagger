@@ -210,13 +210,18 @@ Each item shows the suggested patch as a diff (unified or side by side): the lin
 
 ### Infra
 
-What the agent runs on, read from the repo's own files: Terraform, Dockerfile, docker compose, Kubernetes manifests, GitHub Actions deploy steps, LiteLLM config, Alembic migrations and SQLAlchemy/SQLModel models. Nodes are linked to the databases, caches and services they use, marked confirmed, estimated or unconfirmed. Only names and locations are read; values never are.
+What the agent uses and what each thing is for, read from the repo's code and its infra files (Terraform, Dockerfile, docker compose, Kubernetes, GitHub Actions, LiteLLM config, Alembic, `.sql` files, SQLAlchemy / SQLModel models). There is no database connection and no AI call, and only the names of environment variables are read, not their values.
 
-![Infra of examples/travel_infra: agent nodes, data stores, LLM and external services, ops](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-infra.webp)
+![Infra, Storage: databases, caches and file stores by type, each with its purpose and who uses it](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-infra.webp)
 
-The **데이터** tab lists the tables the agent uses, which nodes and API routes read and write each one, and the State fields that may grow in the checkpoint tables, with the code line for each. For real sizes, copy a read-only PostgreSQL query, run it yourself and paste the result: it stays on your computer.
+- **Storage**: databases by type (Relational, Document, Key-value, Vector, Object). Open one for its tables, and a table for its purpose, its columns and the code that writes and reads each column.
+- **Models**: LLM, Decision and Embedding models with the client, endpoint variable, parameters, callers, tools and output schema or labels.
+- **APIs**: outside services the code calls. **By node**: choose a node or an API endpoint and see everything it uses.
+- **Disconnected**: services in the deployment files that the agent's code does not connect to. **Environment** and **Deployment** show the variables and the diagram.
 
-![Infra, 데이터: the checkpoint table, its State fields with the ones to look at first on top, and the nodes that write them](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
+![A table: purpose, schema with Written by and Read by for each column, and the code that uses it](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-data.webp)
+
+A purpose is shown only when the code states it (a docstring or an SQL comment), together with its file and line. For the checkpoint tables the page also lists the State fields that may grow. To see real sizes, copy a read-only PostgreSQL query, run it yourself and paste the result: it stays on your computer.
 
 ### Trace replay
 

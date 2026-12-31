@@ -79,7 +79,8 @@ _TOOLS += [
       "head": {**_S, "description": "newer ref (default HEAD)"}}, ["base"]),
     ("get_infra", "What the agent runs on, from the repo's infra files (Terraform, compose, k8s, CI, "
      "migrations, models): resources, DB tables, env NAMES and which node uses which resource; and from the code, "
-     "which node, tool or API reads and writes each table and which State fields may grow in the checkpointer. Never "
+     "which node, tool or API reads and writes each table, what each table is for (only when the code says so), the models and "
+     "outside APIs it calls, and which State fields may grow in the checkpointer. Never "
      "values. Give `resource` (an id, a table or an env name) for one item.", {"resource": _S}, []),
     ("get_refactor", "Refactoring candidates proved from the code alone (remove / fix, each with its rule, "
      "evidence and file:line; rules the repo keeps from judging are listed), or with `gaps` true, what "

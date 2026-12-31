@@ -184,13 +184,18 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 
 ## Infra
 
-![examples/travel_infra 의 Infra](assets/readme-infra.webp)
+![Infra 의 Storage 탭](assets/readme-infra.webp)
 
-`⌘6`. 레포 안의 Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·SQLAlchemy 모델을 읽어 에이전트가 무엇 위에서 도는지 구성도·데이터·환경 변수로 보여준다. 노드가 쓰는 DB·캐시·검색·LLM 은 분석한 호출 경로에서 찾아 선으로 잇고 확인됨·추정·미확인을 붙인다(정적 분석 모드에서는 연결 없이 정의만). 값은 읽지 않고 이름과 정의 위치만 담는다. 예제는 `examples/travel_infra`.
+`⌘6`. 에이전트가 쓰는 저장소, 모델, 외부 API 와 각각의 용도를 코드와 배포 파일(Terraform·Dockerfile·compose·k8s·GitHub Actions·LiteLLM 설정·Alembic·`.sql`·SQLAlchemy 모델)에서 찾아 보여준다. DB 에 접속하지 않고 AI 도 쓰지 않는다. 환경 변수는 이름만 읽는다.
 
-![Infra 의 데이터 탭](assets/readme-data.webp)
+- **Storage**: 저장소를 종류별(Relational, Document, Key-value, Vector, Object)로 나눈다. 저장소를 누르면 테이블 목록이, 테이블을 누르면 용도와 컬럼, 컬럼마다 쓰고 읽는 노드·API·함수와 코드 줄이 나온다.
+- **Models**: LLM, Decision, Embedding 모델별로 클라이언트, 주소 변수, 파라미터, 호출하는 노드, tool, 출력 형식을 보여준다.
+- **APIs**: 코드가 부르는 외부 서비스. **By node**: 노드나 API 를 고르면 그 코드가 쓰는 테이블, 모델, API 가 한 번에 나온다.
+- **Disconnected**: 배포 파일에는 있지만 에이전트 코드에 접속하는 곳이 없는 서비스. 장애라는 뜻은 아니다. **Environment** 는 환경 변수, **Deployment** 는 배포 구성 그림이다.
 
-데이터 탭은 테이블마다 읽고 쓰는 노드와 API, 체크포인트에 저장되는 State 필드 중 커질 수 있는 필드를 코드 위치와 함께 보여준다. 실제 크기는 PostgreSQL 용 읽기 전용 쿼리를 복사해 직접 실행하고, 결과를 붙여넣어서 본다. 붙여넣은 내용은 이 컴퓨터 밖으로 나가지 않는다.
+![Infra 의 테이블 화면](assets/readme-data.webp)
+
+용도는 코드에 적힌 설명(docstring, SQL 주석)이 있을 때만 출처와 함께 보여주고, 없으면 없다고 적는다. checkpoint 테이블에서는 커질 수 있는 State 필드를 먼저 보여준다. 실제 크기는 읽기 전용 쿼리를 복사해 직접 실행하고 결과를 붙여넣어서 본다. 예제는 `examples/travel_infra`.
 
 ## Ask
 
