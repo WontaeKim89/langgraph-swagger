@@ -43,7 +43,7 @@ ENDPOINT = ("base_url", "openai_api_base", "azure_endpoint", "endpoint", "api_ba
 CALLBACKS = {"callbacks", "callback_manager", "tags", "metadata", "messages", "input", "contents", "prompt", "http_client", "http_async_client", "tools", "system", "text", "texts", "query"}
 WEB = {"httpx", "requests", "aiohttp"}
 WEB_CLIENT = {"Client", "AsyncClient", "Session", "session", "ClientSession"}
-VERBS = {"get", "post", "put", "patch", "delete", "head", "request", "stream"}
+VERBS = {"get", "post", "put", "patch", "delete", "head", "request", "stream", "build_request"}
 OBSERVE = {"langfuse": ("Langfuse", {"Langfuse", "CallbackHandler", "get_client", "observe"}), "langsmith": ("LangSmith", {"Client", "AsyncClient", "traceable", "trace", "tracing_context"}),
            "opentelemetry": ("OpenTelemetry", {"TracerProvider", "get_tracer"}), "phoenix": ("Phoenix", {"register", "launch_app"}), "agentops": ("AgentOps", {"init"})}  # fmt: skip
 ENV_CALL = re.compile(r"(os\.)?getenv|(os\.)?environ\.get")
@@ -172,17 +172,21 @@ def _tools(r, sc, e, depth: int = 0) -> tuple:
 # ---------------------------------------------------------------------------- following a name to where it is given
 def _values(r, sc, e, calls: bool = False) -> list:
     """The expressions a name or attribute stands for, each with the scope it is written in. ``calls``: an argument is followed to the callers."""
-    from langgraph_swagger.dbmap import FN, Scope, _own
+    from langgraph_swagger.dbmap import FN, Scope, _own, _places
 
     if isinstance(e, ast.Name):
         o = sc.fn
         while o is not None:
-            got = [n.value for n in _own(o.node) if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None and n.value is not e
-                   and any(getattr(t, "id", None) == e.id for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+            got = [x for x in _given_to(o.node).get(e.id, ()) if x[1] is not e]
+            here = _places(o.node).get(id(e)) if o is sc.fn else None
+            if here is not None and any(i >= here and e in _names_in(v) for i, v in got):  # url = url or os.getenv("URL"): the one inside is the earlier url
+                got = [x for x in got if x[0] < here]
             if got:
-                return [(sc if o is sc.fn else r.scope(o), v) for v in got]
+                return [(sc if o is sc.fn else r.scope(o), v) for _i, v in got]
             if isinstance(o.node, FN) and e.id in {a.arg for a in [*o.node.args.posonlyargs, *o.node.args.args, *o.node.args.kwonlyargs]}:
-                return r.sites(o, e.id) if calls else []
+                if not calls:
+                    return []
+                return _passed(r, sc, o, e.id) if o is sc.fn and getattr(sc, "call", None) else r.sites(o, e.id)
             o = o.outer
         st = r.p.lookup(sc.fn.mod, e.id)
         if st and isinstance(st[1], (ast.Assign, ast.AnnAssign)) and f"{st[0]}::" in r.fns and st[1].value is not e:
@@ -204,32 +208,148 @@ def _values(r, sc, e, calls: bool = False) -> list:
                 if isinstance(s, FN) and f"{m}::{q}.{s.name}" in r.fns:
                     f = r.fns[f"{m}::{q}.{s.name}"]
                     if s.name == e.attr and any(_attr(d) in ("property", "cached_property") for d in s.decorator_list):
-                        out += [(r.scope(f), n.value) for n in _own(s) if isinstance(n, ast.Return) and n.value is not None]
-                    out += [(r.scope(f), n.value) for n in _own(s) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None
-                            and any(isinstance(x, ast.Attribute) and x.attr == e.attr and getattr(x.value, "id", "") in ("self", "cls") for x in (n.targets if isinstance(n, ast.Assign) else [n.target]))]  # fmt: skip
+                        out += [(r.at(f, n), n.value) for n in _own(s) if isinstance(n, ast.Return) and n.value is not None]
+                    own = _places(s)
+                    out += [(r.at(f, n), n.value) for n in r._selfs(s).get(e.attr, ()) if n.value is not None and id(n) in own]
             if out:
                 break
+        if not out and k and not me and not r.method(k, "__init__"):  # Settings(url=...): a dataclass says it where it is made
+            fields = [s.target.id for m, q in r.mro(k)[::-1] for s in r.classes[(m, q)].body if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)]
+            for g, c in r._calls.get(k[1].split(".")[-1], ())[:12]:
+                if e.attr in fields and r.cls_of(g.mod, c.func) == k:
+                    i = fields.index(e.attr)
+                    v = _first(c, e.attr) or (c.args[i] if i < len(c.args) else None)
+                    if v is not None:
+                        out.append((r.at(g, c), v))
         return out
     return []
 
 
+def _names_in(v: ast.AST) -> list:
+    from langgraph_swagger.dbmap import _all
+
+    return [x for x in _all(v) if isinstance(x, ast.Name)]
+
+
+def _given_to(node: ast.AST) -> dict[str, list]:
+    """name -> [(place, expression)] of every assignment in a function; ``a, b = f()`` gives a the first item of f()."""
+    from langgraph_swagger.dbmap import _binds
+
+    got = getattr(node, "gives", None)
+    if got is None:
+        got = node.gives = collections.defaultdict(list)  # type: ignore[attr-defined]
+        for i, n in _binds(node):
+            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+                for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                    if isinstance(t, ast.Name):
+                        got[t.id].append((i, n.value))
+                    elif isinstance(t, (ast.Tuple, ast.List)) and not any(isinstance(x, ast.Starred) for x in t.elts):
+                        for j, x in enumerate(t.elts):
+                            if isinstance(x, ast.Name):
+                                got[x.id].append((i, ast.copy_location(ast.Subscript(n.value, ast.copy_location(ast.Constant(j), x), ast.Load()), x)))
+    return got
+
+
+def _passed(r, sc, f, name: str) -> list:
+    """What this very call gives a parameter (the function was entered through it), else the parameter's default."""
+    at, c = sc.call
+    a = f.node.args
+    names = [x.arg for x in [*a.posonlyargs, *a.args]]
+    dflt = dict(zip(names[::-1], a.defaults[::-1])) | {x.arg: d for x, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None}
+    if f.cls and names[:1] in (["self"], ["cls"]):
+        names = names[1:]
+    i = names.index(name) if name in names else -1
+    v = _first(c, name) or (c.args[i] if 0 <= i < len(c.args) and not isinstance(c.args[i], ast.Starred) else None)
+    return [(at, v)] if v is not None else [(r.scope(r.fns[f"{f.mod}::"]), dflt[name])] if name in dflt else []
+
+
 def _returns(r, sc, e: ast.Call) -> list:
-    from langgraph_swagger.dbmap import _own
+    from langgraph_swagger.dbmap import _binds, _own
 
     f = [x for x in r.callee(sc, e.func) if x.name != "__init__"]
     if len(f) != 1:
         return []
     to = r.bound(sc, f[0], e) or r.scope(f[0])
+    for _j, n in _binds(f[0].node):
+        r.bind(to, n)
+    to.call = (sc, e)
     return [(to, n.value) for n in _own(f[0].node) if isinstance(n, ast.Return) and n.value is not None]
+
+
+def _key(r, sc, e):
+    """The key of ``MODES[mode]``: written there, or the one value the code gives it. None when it is not certain."""
+    if isinstance(e, ast.Constant):
+        return e.value
+    got = _values(r, sc, e, calls=True) if isinstance(e, (ast.Name, ast.Attribute)) else []
+    said = {v.value if isinstance(v, ast.Constant) else None for _s, v in got}
+    return said.pop() if len(said) == 1 else None
+
+
+def _pick(r, sc, base, key, depth: int = 0) -> list:
+    """``base[key]`` where the code writes the dict, list or tuple out: the expressions at that place."""
+    if isinstance(base, ast.Await):
+        return _pick(r, sc, base.value, key, depth)
+    if isinstance(base, ast.Dict):
+        return [(sc, v) for k, v in zip(base.keys, base.values) if isinstance(k, ast.Constant) and k.value == key]
+    if isinstance(base, (ast.Tuple, ast.List)):
+        return [(sc, base.elts[key])] if type(key) is int and -len(base.elts) <= key < len(base.elts) else []
+    if isinstance(base, ast.Call) and _attr(base) == "dict" and isinstance(key, str):
+        return [(sc, k.value) for k in base.keywords if k.arg == key]
+    if depth > 5 or not isinstance(base, (ast.Name, ast.Attribute, ast.Call, ast.Subscript)):
+        return []
+    if isinstance(base, ast.Subscript):
+        k = _key(r, sc, base.slice)
+        to = _pick(r, sc, base.value, k, depth + 1) if k is not None else []
+    else:
+        to = _returns(r, sc, base) if isinstance(base, ast.Call) else _values(r, sc, base, calls=True)
+    return [x for s2, v in to[:8] for x in _pick(r, s2, v, key, depth + 1)]
+
+
+SETS = {"os", "dotenv", "decouple", "environs", "dynaconf", "pydantic_settings", "azure", "boto3", "hvac", "yaml", "tomllib", "configparser", "streamlit"}  # what a settings file reads from
+
+
+def _setting(r, sc, e: ast.Call) -> str | None:
+    """``config.get("search-url")``: the name asked of a settings object of the project (its method looks up what it is given)."""
+    from langgraph_swagger.dbmap import FN, _own
+
+    if not e.args or not isinstance(e.func, (ast.Attribute, ast.Name)):
+        return None
+    s = r.text(sc, e.args[0])
+    if not isinstance(s, str) or not re.fullmatch(r"[A-Za-z][\w.\-/]{2,80}", s):
+        return None
+    f = [x for x in r.callee(sc, e.func) if x.name != "__init__"]
+    if len(f) != 1 or not isinstance(f[0].node, FN) or not {(b or a or "").split(".")[0] for b, a in r.p._imports(f[0].mod).values()} & SETS:
+        return None
+    a = f[0].node.args
+    ps = [x.arg for x in [*a.posonlyargs, *a.args]]
+    par = next(iter(ps[1:] if f[0].cls and ps[:1] in (["self"], ["cls"]) else ps), None)
+    for n in _own(f[0].node):
+        k = n.args[0] if isinstance(n, ast.Call) and n.args and _attr(n) in ("get", "getenv", "get_secret", "__getitem__") else n.slice if isinstance(n, ast.Subscript) else None
+        if par and isinstance(k, ast.Name) and k.id == par:
+            return s
+    return None
 
 
 PLAIN = {"rstrip", "strip", "lstrip", "removesuffix", "removeprefix", "format", "replace", "get_secret_value", "unicode_string", "geturl"}
 
 
 def env_of(r, sc, e, depth: int = 0) -> list[str]:
-    """Names of the environment variables an expression is made from, in the order they are written. Never a value."""
-    if e is None or depth > 7:
+    """Names of the environment variables (or settings) an expression is made from, in the order they are written. Never a value."""
+    if depth == 0:
+        r.hops, r.path = 0, set()
+    r.hops += 1
+    r.steps += 1
+    me = (id(e), id(getattr(sc, "call", (0, 0))[1]))
+    if e is None or depth > 16 or r.hops > 600 or me in r.path:
         return []
+    r.path.add(me)
+    try:
+        return list(dict.fromkeys(_env_of(r, sc, e, depth)))
+    finally:
+        r.path.discard(me)
+
+
+def _env_of(r, sc, e, depth: int) -> list[str]:
     out: list[str] = []
     if isinstance(e, ast.Await):
         return env_of(r, sc, e.value, depth + 1)
@@ -239,21 +359,27 @@ def env_of(r, sc, e, depth: int = 0) -> list[str]:
             return [s] if isinstance(s, str) and "x__hole" not in s else []
         if isinstance(e.func, ast.Attribute) and e.func.attr in PLAIN:
             return env_of(r, sc, e.func.value, depth + 1)
+        if nm := _setting(r, sc, e):
+            return [nm]
         ret = _returns(r, sc, e)
         for s2, v in ret:
             out += env_of(r, s2, v, depth + 1)
-        if not ret and r.dotted(sc.fn.mod, e.func).split(".")[-1:] != [""]:  # str(url), urljoin(base, path), SecretStr(x)
+        if not ret:  # str(url), urljoin(base, path), SecretStr(x)
             for x in e.args[:2] if _attr(e) in ("str", "urljoin", "SecretStr", "AnyHttpUrl", "URL", "Secret") else ():
                 out += env_of(r, sc, x, depth + 1)
-    elif isinstance(e, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(e.value)):
-        s = r.text(sc, e.slice)
-        return [s] if isinstance(s, str) else []
+    elif isinstance(e, ast.Subscript):
+        if re.fullmatch(r"(os\.)?environ", ast.unparse(e.value)):
+            s = r.text(sc, e.slice)
+            return [s] if isinstance(s, str) else []
+        if (k := _key(r, sc, e.slice)) is not None:
+            for s2, v in _pick(r, sc, e.value, k)[:8]:
+                out += env_of(r, s2, v, depth + 1)
     elif isinstance(e, ast.Attribute):
         via = r.via.get(e.attr, set())
-        if len(via) == 1 and not (isinstance(e.value, ast.Name) and e.value.id == "self" and not _values(r, sc, e)):
-            got = [x for s2, v in _values(r, sc, e) for x in env_of(r, s2, v, depth + 1)]
-            return list(dict.fromkeys(got)) or [next(iter(via))]
-        for s2, v in _values(r, sc, e):
+        got = _values(r, sc, e)
+        if len(via) == 1 and not (isinstance(e.value, ast.Name) and e.value.id == "self" and not got):
+            return [x for s2, v in got for x in env_of(r, s2, v, depth + 1)] or [next(iter(via))]
+        for s2, v in got:
             out += env_of(r, s2, v, depth + 1)
     elif isinstance(e, ast.Name):
         for s2, v in _values(r, sc, e, calls=True)[:8]:
@@ -262,7 +388,24 @@ def env_of(r, sc, e, depth: int = 0) -> list[str]:
         for x in ast.iter_child_nodes(e):
             if not (isinstance(e, ast.IfExp) and x is e.test):
                 out += env_of(r, sc, x, depth + 1)
-    return list(dict.fromkeys(out))
+    return out
+
+
+def origin(r, sc, e, depth: int = 0) -> list | None:
+    """[file, line] where the value of an expression comes from, as far as the code can be followed."""
+    if e is None or not hasattr(e, "lineno"):
+        return None
+    got: list = []
+    if depth < 12:
+        if isinstance(e, ast.Call):
+            got = _returns(r, sc, e) or ([(sc, e.func.value)] if isinstance(e.func, ast.Attribute) and e.func.attr in PLAIN else [])
+        elif isinstance(e, ast.Subscript) and (k := _key(r, sc, e.slice)) is not None:
+            got = _pick(r, sc, e.value, k)
+        elif isinstance(e, (ast.Name, ast.Attribute)):
+            got = _values(r, sc, e, calls=True)
+        elif isinstance(e, ast.BoolOp):
+            got = [(sc, e.values[0])]
+    return next((o for s2, v in got[:3] if (o := origin(r, s2, v, depth + 1))), None) or [r.p.rel(sc.fn.mod), e.lineno]
 
 
 def _flat(r, sc, e, depth: int = 0) -> list:
@@ -298,7 +441,7 @@ def _where(r, sc, e) -> tuple:
             continue
         got = env_of(r, *x) if not text else []
         if got and env is None:
-            env = got[0]
+            env = _or(r, got)
         else:
             nm = _attr(x[1]) or "…"
             text += "{" + nm + "}"
@@ -313,7 +456,13 @@ def _base(r, sc, e) -> tuple[list, str | None]:
     if e is None:
         return [], None
     env = env_of(r, sc, e)
-    return (env[:1], None) if env else ([], _where(r, sc, e)[1])
+    return ([_or(r, env)], None) if env else ([], _where(r, sc, e)[1])
+
+
+def _or(r, names: list[str]) -> str:
+    """The first name; the others it can also come from (``a or b``, other callers) are kept beside it."""
+    r.also.setdefault(names[0], {}).update(dict.fromkeys(names[1:]))
+    return names[0]
 
 
 # ---------------------------------------------------------------------------- models
@@ -329,7 +478,7 @@ def _named(r, sc, e) -> tuple[str | None, str | None]:
     if isinstance(s, tuple) and s[0] == "any" and 0 < len(s[1]) < 6 and all(isinstance(x, str) for x in s[1]):
         s = ", ".join(dict.fromkeys(s[1]))
     s = s if isinstance(s, str) and s and "x__hole" not in s and "\x00" not in s and "\x02" not in s else None
-    return s, env[0] if env else None
+    return s, _or(r, env) if env else None
 
 
 def _kws(r, sc, e: ast.Call) -> list:
@@ -374,16 +523,26 @@ def _entry(r, sc, e: ast.Call, typ: str, cls: str, sdk: tuple | None = None) -> 
     else:
         x = next((kws[k] for k in ENDPOINT if k in kws), None)
         env, url = _base(r, *x) if x else ([], None)
+    return _keep(r, sc, e, typ, name, envn, cls, env, url, at, None if sdk else x, sdk)
+
+
+def _keep(r, sc, e: ast.Call, typ, name, envn, cls, env, url, at, x, sdk=None) -> tuple:
     key = (typ, name, envn, cls, tuple(env), url)
     m = r.llm.setdefault(key, {"type": typ, "n": name, "envn": envn, "cls": cls, "env": env, "url": url, "none": at is None, "at": [], "prm": [], "calls": [], "fns": []})
+    if at and not name and not envn and "from" not in m:
+        m["from"] = origin(r, *at)
+    if x and not env and not url and "afrom" not in m:
+        m["afrom"] = origin(r, *x)
     place = [r.p.rel(sc.fn.mod), e.lineno]
     if sdk and list(sdk[4]) not in m["at"]:
         m["at"].append(list(sdk[4]))
+    if sdk and (made := next((f for f in r.fns.values() if r.p.rel(f.mod) == sdk[4][0] and f.qual and f.line <= sdk[4][1] <= (f.node.end_lineno or 0)), None)) and made.id not in m["fns"]:
+        m["fns"].append(made.id)
     if not sdk and place not in m["at"]:
         m["at"].append(place)
         m["fns"].append(sc.fn.id)
     for p in [*([list(x) for x in sdk[5]] if sdk else []), *_params(r, sc, e)]:
-        if p not in m["prm"]:
+        if p not in m["prm"] and not (cls == "HTTP" and p[0] in ("json", "data", "content", "headers")):
             m["prm"].append(p)
     return key
 
@@ -407,6 +566,9 @@ def call(r, sc, n: ast.Call, a: str, t: tuple | None) -> None:
         return
     if (t and t[0] == "web" or d.split(".")[0] in WEB and d.count(".") == 1) and a in VERBS:
         _web(r, sc, n, a, t, at)
+        return
+    if d == "urllib.request.urlopen":
+        _urlopen(r, sc, n, at)
         return
     o = OBSERVE.get(d.split(".")[0]) if d else None
     if o and a in o[1] and not d.startswith("langfuse.openai"):
@@ -453,7 +615,7 @@ def both_chain(t, v):
 def _web(r, sc, n, a, t, at) -> None:
     from langgraph_swagger.dbmap import FN, _own
 
-    i = 1 if a in ("request", "stream") else 0
+    i = 1 if a in ("request", "stream", "build_request") else 0
     u = _first(n, "url") or (n.args[i] if len(n.args) > i else None)
     verb = r.text(sc, n.args[0]) if i and n.args else a
 
@@ -462,7 +624,8 @@ def _web(r, sc, n, a, t, at) -> None:
         if t and not env and not host:
             env, host, path = t[1], t[2], (t[3] or "") + path if t[1] or t[2] else path
         v = r.text(s, n.args[0]) if i and n.args else verb
-        return {"env": env, "host": host, "ep": f"{v.upper() if isinstance(v, str) else 'HTTP'} {path or '/'}", "at": place, "fnid": fn.id, "home": sc.fn.id}
+        come = None if env or host else (origin(r, s, u) if u is not None and not (path or "").startswith("/") else None) or [r.p.rel(sc.fn.mod), n.lineno]
+        return {"env": env, "host": host, "ep": f"{v.upper() if isinstance(v, str) else 'HTTP'} {'' if not path or path[0] in '/{' else '/'}{path or '/'}", "at": place, "fnid": fn.id, "home": sc.fn.id, **({"from": come} if come else {})}
 
     f, one = sc.fn, row(sc, sc.fn, at)
     ps = {x.arg for x in [*f.node.args.posonlyargs, *f.node.args.args, *f.node.args.kwonlyargs]} if isinstance(f.node, FN) else set()
@@ -479,9 +642,53 @@ def _web(r, sc, n, a, t, at) -> None:
                 r.bind(to, y)
             got.append(row(to, s2.fn, [r.p.rel(s2.fn.mod), x[0].lineno]))
         if got:
-            r.web += [g for g in got if g not in r.web]
+            _send(r, sc, n, got)
             return
-    r.web.append(one)
+    _send(r, sc, n, [one])
+
+
+def _urlopen(r, sc, n: ast.Call, at) -> None:
+    """``urllib.request.urlopen(Request(url, method="POST"))``."""
+    s, x = sc, _first(n, "url") or (n.args[0] if n.args else None)
+    if isinstance(x, ast.Name):
+        s, x = next(iter(_values(r, sc, x)), (sc, x))
+    verb = "GET"
+    if isinstance(x, ast.Call) and _attr(x) == "Request":
+        m = _first(x, "method")
+        verb = m.value if isinstance(m, ast.Constant) else "POST" if _first(x, "data") is not None or len(x.args) > 1 else "GET"
+        x = _first(x, "url") or (x.args[0] if x.args else None)
+    if x is not None:
+        env, host, path = _where(r, s, x)
+        _send(r, sc, n, [{"env": env, "host": host, "ep": f"{verb} {path or '/'}", "at": at, "fnid": sc.fn.id, "home": sc.fn.id, **({} if env or host else {"from": origin(r, s, x)})}])
+
+
+PROTOCOL = {"/embeddings": "Embedding", "/chat/completions": "LLM"}  # OpenAI's paths: whoever answers them is a model
+
+
+def _send(r, sc, n: ast.Call, rows: list) -> None:
+    """Keeps the calls of one HTTP request: a model asked over HTTP, Azure AI Search, or an outside API."""
+    typ = next((t for p, t in PROTOCOL.items() if all(w["ep"].endswith(p) for w in rows)), None)
+    body = _first(n, "json")
+    m = _pick(r, sc, body, "model") if typ and body is not None else []
+    at = [r.p.rel(sc.fn.mod), n.lineno]
+    if m:
+        name, envn = _named(r, *m[0])
+        r.sent.append((*at, sc.fn.id))
+        for w in rows:
+            key = _keep(r, sc, n, typ, name, envn, "HTTP", [w["env"]] if w["env"] else [], w["host"], m[0], None)
+            if w.get("from"):
+                r.llm[key].setdefault("afrom", w["from"])
+            c = {"m": w["ep"], "at": w["at"], "fnid": w["fnid"], "tools": [], "out": None, **({} if w["at"] == at else {"in": at})}
+            if c not in r.llm[key]["calls"]:
+                r.llm[key]["calls"].append(c)
+        return
+    if all(re.search(r"/indexes(/|\(').+/docs(/search|/index|/suggest|/autocomplete|\?|$)", w["ep"]) for w in rows):
+        w = rows[0]
+        r.sent.append((*at, sc.fn.id))
+        r.conn.append({"kind": "search", "what": "REST", "env": [w["env"]] if w["env"] else [], "file": r.p.rel(sc.fn.mod), "line": n.lineno, "fn": sc.fn.id})
+        r.add(sc, "search", None, "write" if w["ep"].endswith("/docs/index") else "read", n)
+        return
+    r.web += [g for g in rows if g not in r.web]
 
 
 # ---------------------------------------------------------------------------- what the page shows
@@ -514,9 +721,69 @@ def addressy(name: str) -> bool:
     return bool(re.search(r"URL|URI|HOST|ENDPOINT|DSN|CONN", name, re.I)) and not re.search(r"PASS|USER|PORT", name, re.I)
 
 
-def first_doc(r, files) -> dict | None:
-    mods = {r.p.rel(m): m for m in r.mods}
-    return next((d for f in files if f in mods and (d := doc_of(r, mods[f]))), None)
+def uses(r) -> dict[str, set]:
+    """function id -> what it connects to, reads, calls. A sentence about a file is about one thing only when the file has one."""
+    out: dict[str, set] = collections.defaultdict(set)
+    for c in [*r.conn, *r.acc]:
+        out[c["fn"]].add(("db", c["kind"]))
+    for c in r.savers:
+        if c["how"] != "memory":
+            out[c["fn"]].add(("db", c["kind"]))
+    for k, m in r.llm.items():
+        for i in [*m["fns"], *(c["fnid"] for c in m["calls"] if c["fnid"])]:
+            out[i].add(("model", k))
+    for w in r.web:
+        out[w["home"]].add(("web", w["env"], w["host"]))
+    for w in r.watch:
+        if w["n"] != "OpenTelemetry":  # tracing plumbing beside anything
+            out[w["fnid"]].add(("watch", w["n"]))
+    return out
+
+
+def about(r, fnid: str, mine: set) -> dict | None:
+    """What the code says of the one thing (``mine``) made in this function: its class, else its file. None when they do more than that."""
+    f = r.fns.get(fnid)
+    if not f:
+        return None
+    k = r.own_cls(f)
+    if k and {x for i, u in r.uses.items() if (g := r.fns[i]).mod == f.mod and r.own_cls(g) == k for x in u} <= mine and (d := class_doc(r, k)):
+        return d
+    return doc_of(r, f.mod) if {x for i, u in r.uses.items() if r.fns[i].mod == f.mod for x in u} <= mine else None
+
+
+def _kept(r, c: dict) -> bool:
+    """The connection stays in this file (a pool, a client in a variable); one that is handed straight back belongs to the caller."""
+    from langgraph_swagger.uses import _ups
+
+    n = next((x for x in r._calls.get(c["what"].split(".")[-1], ()) if x[0].id == c["fn"] and x[1].lineno == c["line"]), None)
+    return not n or not any(isinstance(u, (ast.Return, ast.Yield)) for u in _ups(n[1]))
+
+
+VECTOR = {"search", "elastic", "qdrant", "chroma", "milvus", "weaviate", "pinecone", "faiss", "lancedb"}
+
+
+def store_doc(r, kind: str, conns: list) -> dict | None:
+    """What a database is for: from the file that connects to it and reads or writes it, else from the one file that keeps the connection."""
+    mine = {("db", kind), *([("db", "sql")] if kind in ("postgres", "mysql", "sqlite", "mssql", "oracle") else [])}  # "sql": SQLAlchemy, the kind is not said there
+    if kind in VECTOR:  # the embedding model beside a vector database is part of searching it
+        mine |= {("model", k) for k in r.llm if k[0] == "Embedding"}
+    file = lambda i: r.fns[i].mod  # noqa: E731
+    busy = collections.Counter(file(a["fn"]) for a in r.acc if a["kind"] == kind)
+    mods = list(dict.fromkeys(file(c["fn"]) for c in conns))
+    for m in sorted((m for m in mods if 2 * busy[m] > sum(busy[x] for x in mods)), key=lambda m: -busy[m]):
+        return next((d for c in conns if file(c["fn"]) == m and (d := about(r, f"{m}::", mine))), None)
+    held = list(dict.fromkeys(file(c["fn"]) for c in conns if _kept(r, c)))
+    return about(r, f"{held[0]}::", mine) if len(held) == 1 else None
+
+
+def api_doc(r, key: tuple, calls: list) -> dict | None:
+    """What an outside API is for: from the file (or class) that sends most of its requests, when it does nothing else."""
+    n = collections.Counter(w["home"] for w in calls)
+    by = collections.Counter()
+    for i, c in n.items():
+        by[r.fns[i].mod] += c
+    mod, most = by.most_common(1)[0]
+    return about(r, next(i for i in n if r.fns[i].mod == mod), {key}) if 2 * most > sum(by.values()) else None
 
 
 def ids(r) -> set[str]:
@@ -525,6 +792,7 @@ def ids(r) -> set[str]:
 
 def attach(model: dict, r, own: dict, data: dict) -> None:
     fname = lambda i: r.fns[i].qual or None if i else None  # noqa: E731
+    r.uses = uses(r)
     named = collections.defaultdict(list)  # node name -> its full names, for an agent handed to add_node
     for g in model.get("graphs", []):
         for n in g.get("nodes", []):
@@ -536,14 +804,20 @@ def attach(model: dict, r, own: dict, data: dict) -> None:
     for w in web:
         k = (w["env"], w["host"])
         a = apis.setdefault(k, {"type": "External API", "n": w["env"] or w["host"], "env": bool(w["env"]), "calls": []})
+        a.setdefault("why", api_doc(r, ("web", *k), [x for x in web if (x["env"], x["host"]) == k]))
+        if w.get("from") and w["from"] not in a.setdefault("from", []):
+            a["from"].append(w["from"])
+        if r.also.get(w["env"]):
+            a["also"] = list(r.also[w["env"]])
         a["calls"].append({"ep": w["ep"], "fn": fname(w["fnid"]), "who": [list(x) for x in own.get(w["fnid"], [])], "at": w["at"]})
     for w in r.watch:
         a = apis.setdefault((w["n"],), {"type": "Observability", "n": w["n"], "env": False, "calls": []})
         a["calls"].append({"ep": w["ep"], "fn": fname(w["fnid"]), "who": [list(x) for x in own.get(w["fnid"], [])], "at": w["at"]})
+        a.setdefault("why", api_doc(r, ("watch", w["n"]), [{"home": x["fnid"]} for x in r.watch if x["n"] == w["n"]]))
     seen = {tuple(c["at"]) for a in apis.values() for c in a["calls"]} | {tuple(w["in"]) for w in r.web if w.get("in")} | {tuple(w["at"]) for w in r.web}
     _more_web(model, r, apis, seen, homes)
     for a in apis.values():
-        a["why"] = first_doc(r, dict.fromkeys(c["at"][0] for c in a["calls"]))
+        a.setdefault("why", None)
         a["calls"] = [dict(t) for t in {str(c): c for c in a["calls"]}.values()]
     data["models"] = sorted(rows + dec, key=lambda m: ({"LLM": 0, "Decision": 1}.get(m["type"], 2), not m["calls"], (m["envn"] or m["n"] or "~").lower()))
     data["apis"] = sorted(apis.values(), key=lambda a: (a["type"] != "External API", a["n"] is None, (a["n"] or "").lower()))
@@ -573,10 +847,14 @@ def _models(model: dict, r, own: dict, named: dict, fname) -> list[dict]:
     for g in model.get("graphs", []):
         for n in g.get("nodes", []):
             for e in n.get("events", []):
+                hit = at.get((e.get("file"), e.get("line")), [])
+                if e["kind"] == "http":  # a model asked over HTTP
+                    for _m, c in hit:
+                        if _m["cls"] == "HTTP" and not c["who"]:
+                            c["who"].append(["node", f"{g['id']} › {n['name']}"])
                 if e["kind"] not in ("llm", "embedding"):
                     continue
                 x, me = e.get("extra") or {}, ["node", f"{g['id']} › {n['name']}"]
-                hit = at.get((e.get("file"), e.get("line")), [])
                 cls = str(x.get("model") or "").split(":")[0]
                 hit = [h for h in hit if h[0]["cls"] == cls] or hit
                 if hit:  # the live analysis followed this call: it knows its node, tools and output for sure
@@ -601,7 +879,7 @@ def _models(model: dict, r, own: dict, named: dict, fname) -> list[dict]:
                     continue
                 typ = "LLM" if e["kind"] == "llm" else "Embedding"
                 same = [m for m in rows if m["cls"] == cls and m["type"] == typ] if cls else []
-                to = same[0] if len(same) == 1 else lost.setdefault((typ, cls), {"type": typ, "n": None, "envn": None, "cls": cls or None, "env": [], "url": None, "at": [], "prm": [], "calls": [], "fns": [], "lost": True})
+                to = same[0] if len(same) == 1 and not r.partial else lost.setdefault((typ, cls), {"type": typ, "n": None, "envn": None, "cls": cls or None, "env": [], "url": None, "at": [], "prm": [], "calls": [], "fns": [], "lost": True})
                 row = next((c for c in to["calls"] if c["at"] == [e.get("file"), e.get("line")] and c["m"] == (x.get("method") or e["label"].split(".")[-1])), None)
                 if not row:
                     fn = (e.get("chain") or [""])[-1].split(" (")[0] or (n.get("func") or {}).get("qualname")
@@ -611,7 +889,10 @@ def _models(model: dict, r, own: dict, named: dict, fname) -> list[dict]:
                     row["who"].append(me)
     for m in [*rows, *lost.values()]:
         f = next((r.fns[i] for i in m["fns"] if r.fns[i].qual and any(isinstance(y, ast.Return) and y.value is not None for y in _own(r.fns[i].node)) and (r.returns(r.fns[i]) or ("",))[0] == "model"), None)
-        m["why"] = (fn_doc(r, f) if f else None) or first_doc(r, [p[0] for p in m["at"]])  # the factory that returns it, else its file
+        k = (m["type"], m["n"], m["envn"], m["cls"], tuple(m["env"]), m["url"])
+        m["why"] = (fn_doc(r, f) if f else None) or next((d for i in m["fns"] if (d := about(r, i, {("model", k)}))), None)  # the factory that returns it, else its class or file
+        if (alt := list(dict.fromkeys(x for v in [m["envn"], *m["env"]] if v for x in r.also.get(v, ())))):
+            m["also"] = {v: list(r.also[v]) for v in [m["envn"], *m["env"]] if v and r.also.get(v)} if alt else None
         if m["type"] == "Embedding":
             for c in r.embeds:
                 if c["key"] == (m["type"], m["n"], m["envn"], m["cls"], tuple(m["env"]), m["url"]):
@@ -629,6 +910,10 @@ def _models(model: dict, r, own: dict, named: dict, fname) -> list[dict]:
 def _decisions(model: dict, r) -> tuple[list[dict], set[str]]:
     """Decision models: the project's function that asks one (the analysis names it), and the address it posts to."""
     from langgraph_swagger.dbmap import _own
+
+    def said(sc, z):
+        y = _first(z, "criteria", "choices", "labels", "options") or (z.args[1] if len(z.args) > 1 else None)
+        return r.words(sc, y) if y is not None else []
 
     out: dict[str, dict] = {}
     homes: set[str] = set()
@@ -657,7 +942,7 @@ def _decisions(model: dict, r) -> tuple[list[dict], set[str]]:
                                 prm += [p for p in _params(r, r.scope(y), z) if p[0] == "timeout" and p not in prm]
                     w = web[0] if web else {}
                     m = out[key] = {"type": "Decision", "n": name, "envn": envn, "cls": "HTTP" if web else "", "env": [w["env"]] if w.get("env") else [], "url": w.get("host"), "at": [w["at"]] if w else [[r.p.rel(f.mod), f.line]] if f else [],
-                                    "prm": prm, "calls": [], "why": (fn_doc(r, f) if f else None) or first_doc(r, [w["at"][0]] if w else []), "fnn": (f.qual if f else None), "unset": not (name or envn)}  # fmt: skip
+                                    "prm": prm, "calls": [], "why": (fn_doc(r, f) if f else None) or (about(r, w["home"], {("web", w["env"], w["host"])}) if w else None), "fnn": (f.qual if f else None), "fnid": f.id if f else None, "unset": not (name or envn), **({"from": w["from"]} if w.get("from") else {})}  # fmt: skip
                 me, at = ["node", f"{g['id']} › {n['name']}"], [e.get("file"), e.get("line")]
                 row = next((c for c in m["calls"] if c["at"] == at), None)
                 if not row:
@@ -665,20 +950,40 @@ def _decisions(model: dict, r) -> tuple[list[dict], set[str]]:
                     labels = []
                     for z in _own(fn.node) if fn else ():
                         if isinstance(z, ast.Call) and z.lineno == at[1] and _attr(z) == e["label"]:
-                            y = _first(z, "criteria", "choices", "labels", "options") or (z.args[1] if len(z.args) > 1 else None)
-                            labels = r.words(r.at(fn, z), y) if y is not None else []
+                            labels = said(r.at(fn, z), z)
                     row = {"m": x.get("method") or e["label"], "at": at, "fn": fn.qual if fn else None, "who": [], "labels": labels or ([x["labels"]] if x.get("labels") else [])}
                     m["calls"].append(row)
                 if me not in row["who"]:
                     row["who"].append(me)
-    return list(out.values()), homes
+    for m in out.values():  # the code that asks it outside the steps the graph analysis followed
+        f = r.fns.get(m["fnid"])
+        for sc, (z, _e) in r.sites(f, None, True) if f else ():
+            at = [r.p.rel(sc.fn.mod), z.lineno]
+            if sc.fn.mod != f.mod and not any(c["at"] == at for c in m["calls"]):
+                m["calls"].append({"m": _attr(z), "at": at, "fn": sc.fn.qual or None, "who": [list(w) for w in r.who(sc.fn.id)], "labels": said(sc, z)})
+    rows: dict = {}
+    for i, m in enumerate(out.values()):
+        k = (m["n"], m["envn"], tuple(m["env"]), m["url"]) if (m["n"] or m["envn"]) and (m["env"] or m["url"]) else i
+        o = rows.setdefault(k, m)
+        if o is not m:  # classify() and ask() of one client are one model
+            o["calls"] += [c for c in m["calls"] if c not in o["calls"]]
+            o["at"] += [a for a in m["at"] if a not in o["at"]]
+            o["prm"] += [p for p in m["prm"] if p not in o["prm"]]
+            c1, c2 = (r.own_cls(r.fns[x["fnid"]]) if x["fnid"] else None for x in (o, m))
+            o["why"] = class_doc(r, c1) if c1 and c1 == c2 else None
+            o.pop("fnn", None)
+    for m in rows.values():
+        m.pop("fnid", None)
+        if (alt := {v: list(r.also[v]) for v in [m["envn"], *m["env"]] if v and r.also.get(v)}):
+            m["also"] = alt
+    return list(rows.values()), homes
 
 
 def _more_web(model: dict, r, apis: dict, seen: set, homes: set) -> None:
     """HTTP calls only the live analysis followed (a client the text does not type)."""
     data_at = {(a["file"], a["line"]) for a in r.acc}
     lines = {tuple(w["at"]) for w in r.web} | {(r.p.rel(r.fns[w["home"]].mod), None) for w in r.web if w["home"] in homes}
-    spans = [(r.p.rel(r.fns[w["home"]].mod), r.fns[w["home"]].line, getattr(r.fns[w["home"]].node, "end_lineno", 10**9) or 10**9) for w in r.web]
+    spans = [(r.p.rel(r.fns[h].mod), r.fns[h].line, getattr(r.fns[h].node, "end_lineno", 10**9) or 10**9) for h in [*(w["home"] for w in r.web), *(x[2] for x in r.sent)]]
     for g in model.get("graphs", []):
         for n in g.get("nodes", []):
             for e in n.get("events", []):

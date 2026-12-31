@@ -268,9 +268,13 @@ const DV = (() => {
   const MD = ids(D?.models || [], m => `${m.type}:${m.n || m.envn || m.cls || "?"}`), AP = ids(D?.apis || [], a => a.n || "?");
   const callers = (calls) => who(calls);
   const mName = (m) => m.n ? `<b class="mono">${esc(m.n)}</b>` : m.envn ? `<b class="mono">${esc(m.envn)}</b>` : chip("u", "이름 확인 못함", m.unset ? "모델 이름을 넘기는 코드가 없습니다" : "실행할 때 정해지는 이름입니다");
-  const mSub = (m) => m.envn ? `<span class="rs-mu">${m.n ? `<span class="mono">${esc(m.envn)}</span>로 바꿀 수 있음` : "이름은 환경 변수로 지정"}</span>` : "";
-  const endp = (m) => m.env?.[0] ? envB(m.env[0]) : m.url ? `<span class="mono">${esc(m.url)}</span>` : "";
-  const endt = (m) => m.env?.[0] || m.url ? `<span class="mono">${esc(m.env?.[0] || m.url)}</span>` : "";
+  // the same value can come from more than one variable (a or b, another caller); a value nobody could name says where it comes from
+  const alt = (l) => l?.length ? ` <span class="rs-mu" title="${esc(l.join(", "))}">외 ${l.length}</span>` : "";
+  const alts = (l) => l?.length ? `<br><span class="rs-mu">또는</span> ${l.map(envB).join(", ")}` : "";
+  const src = (at, link) => at?.[0] ? `<span class="rs-mu">값이 오는 곳 ${link ? LONG(at) : `<span class="mono">${esc(at0(at))}</span>`}</span>` : "";
+  const mSub = (m, link) => m.envn ? `<span class="rs-mu">${m.n ? `<span class="mono">${esc(m.envn)}</span>로 바꿀 수 있음` : "이름은 환경 변수로 지정"}${link ? "" : alt(m.also?.[m.envn])}</span>${link ? alts(m.also?.[m.envn]) : ""}` : m.n ? "" : src(m.from, link);
+  const endp = (m) => m.env?.[0] ? envB(m.env[0]) + alts([...m.env.slice(1), ...(m.also?.[m.env[0]] || []).filter(x => !m.env.includes(x))]) : m.url ? `<span class="mono">${esc(m.url)}</span>` : src(m.afrom, true);
+  const endt = (m) => m.env?.[0] || m.url ? `<span class="mono">${esc(m.env?.[0] || m.url)}</span>${alt(m.also?.[m.env?.[0]])}` : src(m.afrom);
   const cut2 = (l) => l?.length ? `<span title="${esc(l.join(", "))}">${esc(l.slice(0, 4).join(", "))}${l.length > 4 ? ` 외 ${l.length - 4}` : ""}</span>` : none;
   function models(p) {
     const m = p[1] && MD.find(x => x.id === p[1]);
@@ -278,7 +282,7 @@ const DV = (() => {
       : empty("코드에서 모델을 찾지 못했습니다", "LangChain 모델, OpenAI·Anthropic·Google 등 공급사 SDK, LiteLLM, 판단 모델을 부르는 코드를 찾아봤습니다.");
     const L = m.type === "LLM", h = L ? ["Tools", "Output schema"] : m.type === "Decision" ? ["Labels", ""] : ["Used for", ""];
     const row = (c) => `<div class="rs-r"><span class="rs-cn">${people(c).slice(0, 6).map(person).join("")}${people(c).length > 6 ? `<details class="rs-fold"><summary>외 ${people(c).length - 6}</summary>${people(c).slice(6).map(person).join("")}</details>` : ""}${c.who.length ? "" : chip("u", "No caller found")}<span class="rs-l">${LONG(c.at)}</span></span><span data-h="Method" class="mono">${esc(c.m)}</span>${L ? `<span data-h="Tools">${cut2(c.tools)}</span><span data-h="Output schema">${c.out ? `<span class="mono">${esc(c.out)}</span>` : none}</span>` : `<span class="rs-2" data-h="${h[0]}">${m.type === "Decision" ? esc((c.labels || []).join(", ")) || none : c.used ? `<span class="mono">${esc(c.used)}</span> 검색에 사용` : none}</span>`}</div>`;
-    return `${crumb(["Models", "md"], [m.type, "md"], [mName(m)])}<header class="rs-top"><div><h2>${mName(m)}${chip("n", m.type)}</h2>${mSub(m)}<p>${why1(m.why)}</p>${from(m.why)}</div>${kv([["Client", esc(m.cls || "") || `<span class="rs-mu">확인 못함</span>`], ["Endpoint", endp(m) || `<span class="rs-mu">${m.type === "Decision" || !m.at?.length ? "확인 못함" : "코드에 없음 (라이브러리 기본값)"}</span>`], ["Created at", (m.at || []).slice(0, 4).map(LONG).join("<br>")]])}</header>
+    return `${crumb(["Models", "md"], [m.type, "md"], [mName(m)])}<header class="rs-top"><div><h2>${mName(m)}${chip("n", m.type)}</h2>${mSub(m, true)}<p>${why1(m.why)}</p>${from(m.why)}</div>${kv([["Client", esc(m.cls || "") || `<span class="rs-mu">확인 못함</span>`], ["Endpoint", endp(m) || `<span class="rs-mu">${m.type === "Decision" || !m.at?.length ? "확인 못함" : "코드에 없음 (라이브러리 기본값)"}</span>`], ["Created at", (m.at || []).slice(0, 4).map(LONG).join("<br>")]])}</header>
       <div class="rs-two"><section class="rs-a" id="rsa"><div class="rs-ph"><h3>Called by</h3><small class="num">${m.calls.length}</small></div>${m.calls.length ? `<div class="rs-r rs-hd" aria-hidden="true"><span>Caller</span><span>Method</span><span>${h[0]}</span><span>${h[1]}</span></div>${m.calls.map(row).join("")}` : `<p class="rs-none">이 모델을 부르는 코드를 찾지 못했습니다.</p>`}</section>
       <aside class="rs-b" id="rsb"><div class="rs-ph"><h3>Parameters</h3><small>코드에 적힌 값</small></div>${(m.prm || []).length ? `<dl class="rs-kv rs-pr">${m.prm.map(([k, v, t]) => `<dt class="mono">${esc(k)}</dt><dd>${t === "env" ? envB(v) : `<span class="${t === "code" ? "mono" : ""}">${esc(v)}</span>`}</dd>`).join("")}</dl>` : `<p class="rs-none">코드에 적힌 값이 없습니다.</p>`}</aside></div>`;
   }
@@ -288,9 +292,9 @@ const DV = (() => {
   const aIc = (a) => lineIc(a.type === "Observability" ? "observability" : "ext", 30);
   function apis(p) {
     const a = p[1] && AP.find(x => x.id === p[1]);
-    if (!a) return AP.length ? `<div class="rs-bar">${seg(AP)}</div>${list("rs-md", ["", "API", "Purpose", "Endpoints", "Called by", ""], groups(AP, x => { const e = uniq(x.calls.map(c => c.ep)); return `<button class="rs-r" data-rs="${esc(pos("ap", x.id))}">${aIc(x)}<span class="rs-n">${aName(x)}</span><span class="rs-w">${why1(x.why)}</span><span data-h="Endpoints"><span class="rs-ns" ${e.length > 5 ? `title="${esc(e.join("\n"))}"` : ""}>${e.slice(0, 5).map(y => `<span class="mono">${esc(y)}</span>`).join("")}${e.length > 5 ? `<span class="rs-mu">외 ${e.length - 5}</span>` : ""}</span></span><span data-h="Called by">${cap(callers(x.calls), nm)}</span>${go1}</button>`; }))}`
+    if (!a) return AP.length ? `<div class="rs-bar">${seg(AP)}</div>${list("rs-md", ["", "API", "Purpose", "Endpoints", "Called by", ""], groups(AP, x => { const e = uniq(x.calls.map(c => c.ep)); return `<button class="rs-r" data-rs="${esc(pos("ap", x.id))}">${aIc(x)}<span class="rs-n">${aName(x)}${x.also?.length ? `<span class="rs-mu">또는 <span class="mono">${esc(x.also[0])}</span>${alt(x.also.slice(1))}</span>` : ""}${x.n ? "" : src(x.from?.[0])}</span><span class="rs-w">${why1(x.why)}</span><span data-h="Endpoints"><span class="rs-ns" ${e.length > 5 ? `title="${esc(e.join("\n"))}"` : ""}>${e.slice(0, 5).map(y => `<span class="mono">${esc(y)}</span>`).join("")}${e.length > 5 ? `<span class="rs-mu">외 ${e.length - 5}</span>` : ""}</span></span><span data-h="Called by">${cap(callers(x.calls), nm)}</span>${go1}</button>`; }))}`
       : empty("코드에서 외부 API 호출을 찾지 못했습니다", "httpx, requests, aiohttp로 부르는 주소와 Langfuse, LangSmith 같은 추적 도구를 찾아봤습니다.");
-    return `${crumb(["APIs", "ap"], [a.type, "ap"], [aName(a)])}<header class="rs-top"><div><h2>${aName(a)}${chip("n", a.type)}</h2><p>${why1(a.why)}</p>${from(a.why)}</div>${kv([["Address", a.env ? envB(a.n) : a.n && a.type !== "Observability" ? `<span class="mono">${esc(a.n)}</span>` : ""], ["Endpoints", String(uniq(a.calls.map(c => c.ep)).length)]])}</header>
+    return `${crumb(["APIs", "ap"], [a.type, "ap"], [aName(a)])}<header class="rs-top"><div><h2>${aName(a)}${chip("n", a.type)}</h2><p>${why1(a.why)}</p>${from(a.why)}</div>${kv([["Address", a.env ? envB(a.n) + alts(a.also) : !a.n && a.from?.length ? `<span class="rs-mu">값이 오는 곳</span> ${a.from.slice(0, 5).map(LONG).join("<br>")}` : a.n && a.type !== "Observability" ? `<span class="mono">${esc(a.n)}</span>` : ""], ["Endpoints", String(uniq(a.calls.map(c => c.ep)).length)]])}</header>
       ${list("rs-ap", ["Endpoint", "Tool / function", "Called by", "Code"], a.calls.map(c => `<div class="rs-r"><b class="mono rs-n">${esc(c.ep)}</b><span data-h="Function" class="mono">${esc(c.fn || "—")}</span><span data-h="Called by"><span class="rs-ns">${c.who.length ? people(c).slice(0, 6).map(person).join("") + (people(c).length > 6 ? `<span class="rs-mu">외 ${people(c).length - 6}</span>` : "") : chip("u", "No caller found")}</span></span><span data-h="Code">${LONG(c.at)}</span></div>`).join(""))}`;
   }
 
@@ -358,7 +362,15 @@ const DV = (() => {
 
   /* ---- draw ---- */
   const on = () => !!$("#v-infra .rs");
-  const notes = () => [D.parser ? "" : "SQL을 읽는 부품(sqlglot)을 불러오지 못해 SQL 문자열 안의 테이블과 필드는 빠져 있습니다. 앱을 업데이트하거나 다시 설치하면 돌아옵니다.", D.partial ? "코드가 많아 시간 안에 다 읽지 못했습니다. 빠진 항목이 있을 수 있습니다." : ""].filter(Boolean).map(t => `<div class="dv-note top">${icon("warn")}<span>${t}</span></div>`).join("");
+  // the reading stops at a fixed amount of work, never at a time: the same code always gives the same page
+  function stopped() {
+    const l = D?.left, e = (IXD?.coverage?.skipped || []).find(s => s.reason === "limit" || s.reason === "time"), out = [];
+    if (D?.partial) out.push(`코드가 너무 커서 끝까지 읽지 못했습니다. 저장소, 테이블, 모델, 외부 API와 그것을 쓰는 코드가 빠져 있을 수 있습니다.${l ? ` 읽지 못한 파일 ${l[0]}개: <span class="mono">${l[1].map(esc).join(", ")}</span>${l[0] > l[1].length ? " 등" : ""}` : ""}`);
+    if (e) out.push(`파일이 너무 많아 환경 변수와 배포 설정을 끝까지 읽지 못했습니다. 빠진 항목이 있을 수 있습니다.${e.file !== "…" ? ` 여기부터 읽지 못함: <span class="mono">${esc(e.file)}</span>` : ""}`);
+    return out.join("<br>");
+  }
+  const note = (t) => `<div class="dv-note top">${icon("warn")}<span>${t}</span></div>`;
+  const notes = () => [D.parser ? "" : "SQL을 읽는 부품(sqlglot)을 불러오지 못해 SQL 문자열 안의 테이블과 필드는 빠져 있습니다. 앱을 업데이트하거나 다시 설치하면 돌아옵니다.", stopped()].filter(Boolean).map(note).join("");
   const canBuild = () => NOTIFY?.acts?.rebuild || BR.enabled && BR.rebuild;
   const oldNote = () => OLD ? `<div class="dv-note top">${icon("info")}<span>이전 버전으로 만든 지도라 용도, 모델, API 정보가 없습니다.${canBuild() ? " 다시 분석하면 보입니다." : ' <span class="mono">lgs build</span> 로 다시 만들면 보입니다.'}</span>${canBuild() ? `<button class="btn sm" data-dv="rebuild">다시 분석</button>` : ""}</div>` : "";
   let was = "";
@@ -445,6 +457,6 @@ const DV = (() => {
   document.addEventListener("click", (e) => { const b = e.target.closest?.("[data-dv-open], [data-rs-open]"); if (!b) return; if (b.dataset.rsOpen) go({ tab: "infra", ix: b.dataset.rsOpen }); else open(b.dataset.dvOpen, b.dataset.f || "", b.dataset.sid || ""); });
   const nodesOf = (name) => { const m = new Map(); for (const t of D?.tables || []) if (!t.lib && t.n.toLowerCase() === String(name).toLowerCase()) for (const a of t.acc) for (const [k, n] of a.who) if (k === "node") { const u = m.get(n) || m.set(n, { rw: new Set(), at: a.at, conf: a.conf }).get(n); rwOf(a).forEach(x => u.rw.add(x)); } return [...m].map(([n, u]) => { const [graph, node] = n.split(" › "); return { graph, node, rw: u.rw.size > 1 ? "read+write" : [...u.rw][0], file: u.at[0], line: u.at[1], conf: u.conf || "inferred" }; }); };
   const nodePos = (g, n) => pos("nd", "node", `${g} › ${n}`);
-  return { on: !!D, old: OLD, nodesOf, nodePos, count: { db: ST.length, md: MD.length, ap: AP.length, di: D?.off.length || 0 }, total: TOTAL, html, after: see, open, index, ofState, ofNode, crumb, read: { sizes: readSizes, grow: readGrow } };
+  return { on: !!D, old: OLD, nodesOf, nodePos, count: { db: ST.length, md: MD.length, ap: AP.length, di: D?.off.length || 0 }, total: TOTAL, html, stopped: () => stopped() && note(stopped()), after: see, open, index, ofState, ofNode, crumb, read: { sizes: readSizes, grow: readGrow } };
 })();
 window.lgsData = DV;

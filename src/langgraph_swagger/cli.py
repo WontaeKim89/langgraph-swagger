@@ -47,7 +47,8 @@ STATE_DIR = ".langgraph-swagger"
 # 17 = which tables and fields the code reads and writes, and who; which State fields the checkpointer saves (data).
 # 18 = .sql files, what a table is for, LangGraph's own tables; models, APIs and services no code connects to (data.models/apis/off).
 # 19 = ⌘E in the map frame starts the voice input (chat.js): a map saved before keeps the old page.
-SCHEMA = 19
+# 20 = 18 with every connection, model and API named after the setting it is read from, or where its value comes from.
+SCHEMA = 20
 
 
 # --------------------------------------------------------------------------- helpers
