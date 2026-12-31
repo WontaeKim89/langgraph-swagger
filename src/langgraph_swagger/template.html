@@ -1846,6 +1846,7 @@ document.addEventListener("keydown", e => {
     return;
   }
   if (IN_APP && mod && e.code === "KeyK" && parent.lgsChat) { e.preventDefault(); parent.lgsChat.toggle(); return; }
+  if (IN_APP && mod && e.code === "KeyE" && parent.lgsChat?.voiceKey?.(e)) return;
   if (IN_APP && mod && e.shiftKey && e.code === "KeyA" && parent.lgsChat?.nextAccount?.()) { e.preventDefault(); return; }
   if (mod && e.code === "KeyB" && e.altKey) { e.preventDefault(); toggleDetail(); return; }
   if (mod && (e.code === "KeyB" || e.code === "Backslash")) { e.preventDefault(); toggleNav(); return; }

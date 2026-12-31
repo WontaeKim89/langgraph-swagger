@@ -4,6 +4,24 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.58.0 · 2026-12-31
+
+**Voice input with ⌘E, and microphones that were not heard**
+
+### New
+
+- ⌘E (Ctrl+E on Windows and Linux) starts voice input and stops it when pressed again. It works anywhere in the app and opens the chat when it is closed. The words stay in the text box and are not sent.
+
+### Improved
+
+- When the default microphone changes while listening, or a USB microphone is plugged in or pulled out, it goes on with the new default.
+- When nothing was heard, the message names the microphone that was used.
+- The microphone is switched on first, so words said right after the key press are kept.
+
+### Fixed
+
+- A microphone with several channels, such as a wireless receiver, was not heard when its first channel was silent.
+
 ## v1.57.0 · 2026-12-31
 
 **Infra rebuilt around stores, models and APIs**
