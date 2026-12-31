@@ -60,6 +60,7 @@ EVERY = float(os.environ.get("LGS_UPDATE_EVERY", "3600"))
 STALE = float(os.environ.get("LGS_UPDATE_STALE", "600"))  # window focus re-checks at most this often
 APP_PROC = os.environ.get("LGS_APP_PROC", "LangGraph ?Swagger.app/Contents/MacOS/")  # pkill -f
 FIRST = float(os.environ.get("LGS_UPDATE_FIRST", "4"))  # after launch, once the window is up
+SHELL = 2  # the app window this version needs (Shell.swift, lgsNative.version)
 STEPS = (  # install.sh's "==> " lines, in order
     ("installing uv", "uv 설치"),
     ("installing langgraph-swagger", "langgraph-swagger 설치"),
@@ -234,6 +235,7 @@ class Updater:
         self.cause: str | None = None  # why it failed, in plain Korean (None: unknown)
         self.detail: list[str] = []  # the install log's last lines, under a fold
         self.native = False  # the macOS app window is the client (it can install + relaunch)
+        self.old_shell = False  # that window is older than this package needs (SHELL)
         self.mismatch = False  # failed: an update restart kept the old version
         self.job: Job | None = None
         self.restart = None  # set by app.main: restart(relaunch_app_path or None)
@@ -275,22 +277,26 @@ class Updater:
 
     @property
     def newer(self) -> bool:
-        return bool(
-            self.latest
-            and self.current != "dev"
-            and vtuple(self.latest["version"]) > vtuple(self.current)
-        )
+        if not self.latest or self.current == "dev":
+            return False
+        new, cur = vtuple(self.latest["version"]), vtuple(self.current)
+        # bootstrap.sh's daily upgrade replaces only the package: the app itself comes with an update
+        return new > cur or (new == cur and self.native and self.old_shell)
 
     def view(self) -> dict:
         j = self.job
         step = None
+        latest = self.latest if self.newer else None
+        if latest and vtuple(latest["version"]) == vtuple(self.current):
+            latest = {**latest, "title": "앱 창 업데이트", "notes": [
+                "앱 창이 예전 버전이라 음성 입력 같은 기능을 쓸 수 없습니다. 업데이트하면 앱을 새로 내려받습니다."]}  # fmt: skip
         if j:
             seen = " ".join(x for x in j.log if x.startswith("==> ")).lower()
             i = max((i for i, (k, _) in enumerate(STEPS) if k in seen), default=0)
             step = {"i": i, "of": len(STEPS), "label": STEPS[i][1]}
         return {
             "current": self.current,
-            "latest": self.latest if self.newer else None,
+            "latest": latest,
             "checked": self.checked,
             "checking": self.checking,
             "ok": self.ok,
@@ -483,4 +489,14 @@ if __name__ == "__main__":  # self-check
         assert "v1.0.1" in u.error and not (home / PENDING).exists()
         (home / PENDING).write_text(pend)
         assert Updater(fake, "1.0.1").phase == "idle"  # type: ignore[arg-type]  # no file: idle
+        # the package is current, the app window is not: offered in that window only
+        u = Updater(fake, "1.0.1")  # type: ignore[arg-type]
+        u.latest = {"tag": "v1.0.1", "version": "1.0.1"}
+        assert not u.newer
+        u.old_shell = True
+        assert not u.newer
+        u.native = True
+        assert u.newer
+        u.old_shell, u.current = False, "1.0.0"
+        assert u.newer
     print("ok")

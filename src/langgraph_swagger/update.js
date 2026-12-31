@@ -7,7 +7,7 @@
   const post = (body) => fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({}));
   document.body.insertAdjacentHTML("beforeend", `<section class="ubanner" id="ubanner" hidden role="status" aria-live="polite"></section>`);
   const box = $("#ubanner");
-  post({ action: "client", native: !!window.lgsNative });
+  post({ action: "client", native: !!window.lgsNative, shell: window.lgsNative?.version });
 
   // the banner shows itself only while installing; the sidebar / footer open it (close overrides until the phase changes)
   const working = (u) => ["queued", "running", "restarting"].includes(u.phase);

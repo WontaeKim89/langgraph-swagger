@@ -3,11 +3,14 @@
 // Why native: a browser page can neither show a folder dialog nor learn the absolute
 // path of a folder dropped on it. Here NSOpenPanel and AppKit drag-and-drop (onto the
 // window or the Dock icon) give real paths, handed to the page as a `lgs:open` event.
-// The page also gets `window.lgsNative.pickFolder(prompt)` (a Promise of a path or null).
+// The page also gets `window.lgsNative.pickFolder(prompt)` (a Promise of a path or null) and
+// `lgsNative.voice(act, id, lang, names)`: speech to text on this Mac, answered with `lgs:voice` events (class Voice).
 //
 // Built by `lgs make-app --native` (swiftc, CI on a macOS runner); Resources/bootstrap.sh
 // installs uv + the package on first launch and starts the server (`bootstrap.sh serve`).
+@preconcurrency import AVFoundation
 import Cocoa
+import Speech
 import WebKit
 
 // After an update `open` starts this app with the old server's environment, and macOS garbles non-ASCII letters in it:
@@ -41,9 +44,10 @@ func isDir(_ path: String) -> Bool {
 
 let bridgeJS = """
 window.lgsNative = {
-  version: 1,
+  version: 2,  // update.py SHELL: raise both when the page needs something new from this file
   pickFolder: (prompt) => window.webkit.messageHandlers.lgs.postMessage({cmd: "pick", prompt: prompt || ""}),
   setRecents: (items) => window.webkit.messageHandlers.lgs.postMessage({cmd: "recents", items: items || []}),
+  voice: (act, id, lang, names) => window.webkit.messageHandlers.lgs.postMessage({cmd: "voice", act, id: id || 0, lang: lang || "ko-KR", names: names || []}),
 };
 """
 
@@ -84,6 +88,195 @@ final class DropWebView: WKWebView {
     }
 }
 
+/// Speech to text for the chat's text box. The audio is recognised on this Mac: it is never sent, stored or logged.
+/// macOS 26 uses DictationTranscriber, which only works on the device; older systems use SFSpeechRecognizer with
+/// requiresOnDeviceRecognition, and it does not start where that is not supported. Both take `names` (the map's nodes, tools
+/// and fields), so an English name said in a Korean sentence is written as it is in the code (SpeechTranscriber cannot).
+/// Events (`id` is the page's number for one press of the button): prep (Apple's language model is being downloaded),
+/// ready (the microphone is on), level (how loud, 0-1), text (everything heard so far), end, error + code.
+class Voice {
+    private let emit: ([String: Any]) -> Void  // on the main thread
+    private var engine: AVAudioEngine?
+    private var changed: NSObjectProtocol?
+    private var finish: (() -> Void)?  // no more audio: the last words follow, then `end`
+    private(set) var feed: ((AVAudioPCMBuffer) -> Void)?
+    private(set) var run = 0  // the session that may use the microphone, 0: none
+
+    init(_ emit: @escaping ([String: Any]) -> Void) { self.emit = emit }
+
+    func start(_ id: Int, _ lang: String, _ names: [String]) {
+        stop()
+        run = id
+        guard AVCaptureDevice.default(for: .audio) != nil else { return fail(id, "no-mic") }
+        AVCaptureDevice.requestAccess(for: .audio) { ok in  // asks once, then answers by itself
+            DispatchQueue.main.async {
+                guard self.run == id else { return }
+                if ok { self.prepare(id, Locale(identifier: lang), names) } else { self.fail(id, "mic-denied") }
+            }
+        }
+    }
+
+    /// The microphone goes off at once.
+    func stop() {
+        run = 0
+        if let c = changed { NotificationCenter.default.removeObserver(c) }
+        changed = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+        feed = nil
+        finish?()
+        finish = nil
+    }
+
+    func send(_ id: Int, _ type: String, _ more: [String: Any] = [:]) {
+        emit(["id": id, "type": type].merging(more) { $1 })
+    }
+
+    private func fail(_ id: Int, _ code: String) {
+        if run == id { stop() }
+        send(id, "error", ["code": code])
+    }
+
+    func prepare(_ id: Int, _ locale: Locale, _ names: [String]) {
+        #if compiler(>=6.2)  // Xcode 26: older ones do not know SpeechAnalyzer (release-app.yml checks that the release has it)
+        if #available(macOS 26, *) { return analyzer(id, locale, names) }
+        #endif
+        recognizer(id, locale, names)
+    }
+
+    func listen(_ id: Int) {
+        let e = AVAudioEngine()
+        let format = e.inputNode.outputFormat(forBus: 0)
+        guard let feed = feed, format.sampleRate > 0, format.channelCount > 0 else { return fail(id, "no-mic") }
+        e.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            feed(buffer)
+            guard let x = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+            var sum: Float = 0
+            for i in 0..<Int(buffer.frameLength) { sum += x[i] * x[i] }
+            let level = min(1, (sum / Float(buffer.frameLength)).squareRoot() * 8)
+            DispatchQueue.main.async { if self?.run == id { self?.send(id, "level", ["v": level]) } }
+        }
+        do { try e.start() } catch {
+            e.inputNode.removeTap(onBus: 0)
+            return fail(id, "no-mic")
+        }
+        engine = e
+        // another microphone was plugged in or this one is gone: the engine has stopped
+        changed = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: e, queue: .main
+        ) { [weak self] _ in if self?.run == id { self?.stop() } }
+        send(id, "ready")
+    }
+
+    #if compiler(>=6.2)
+    @available(macOS 26, *)
+    private func analyzer(_ id: Int, _ locale: Locale, _ names: [String]) {
+        Task { @MainActor in
+            do {
+                guard let known = await DictationTranscriber.supportedLocale(equivalentTo: locale) else { return fail(id, "no-lang") }
+                let words = DictationTranscriber(
+                    locale: known, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults],
+                    attributeOptions: [])
+                do {
+                    let installed = await AssetInventory.status(forModules: [words]) == .installed
+                    if let model = try await AssetInventory.assetInstallationRequest(supporting: [words]) {
+                        guard run == id else { return }
+                        if !installed { send(id, "prep") }
+                        try await model.downloadAndInstall()
+                    }
+                } catch { return fail(id, "no-lang") }
+                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [words]) else { return fail(id, "no-lang") }
+                guard run == id else { return }
+                let analyzer = SpeechAnalyzer(modules: [words])
+                let (input, audio) = AsyncStream.makeStream(of: AnalyzerInput.self)
+                var converter: AVAudioConverter?
+                feed = { buffer in
+                    if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+                    let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
+                    guard let c = converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
+                    var given = false
+                    c.convert(to: out, error: nil) { _, status in
+                        status.pointee = given ? .noDataNow : .haveData
+                        given = true
+                        return buffer
+                    }
+                    if out.frameLength > 0 { audio.yield(AnalyzerInput(buffer: out)) }
+                }
+                var started = false
+                finish = {
+                    audio.finish()
+                    if started { Task { try? await analyzer.finalizeAndFinishThroughEndOfInput() } }
+                }
+                listen(id)  // before the recogniser is up (about a second): the stream keeps the first words for it
+                let context = AnalysisContext()
+                context.contextualStrings[.general] = names
+                try await analyzer.setContext(context)
+                try await analyzer.start(inputSequence: input)
+                started = true
+                if run != id { try await analyzer.finalizeAndFinishThroughEndOfInput() }  // stopped meanwhile
+                var done = ""
+                for try await r in words.results {
+                    let text = done + String(r.text.characters)
+                    if r.isFinal { done = text }
+                    send(id, "text", ["text": text])
+                }
+                if run == id { stop() }
+                send(id, "end")
+            } catch {
+                log("voice: \(error)")
+                fail(id, "failed")
+            }
+        }
+    }
+
+    #endif
+
+    private func recognizer(_ id: Int, _ locale: Locale, _ names: [String]) {
+        SFSpeechRecognizer.requestAuthorization { status in
+            DispatchQueue.main.async {
+                guard self.run == id else { return }
+                guard status == .authorized else { return self.fail(id, "speech-denied") }
+                guard let r = SFSpeechRecognizer(locale: locale), r.supportsOnDeviceRecognition, r.isAvailable else {
+                    return self.fail(id, "dictation")
+                }
+                let request = SFSpeechAudioBufferRecognitionRequest()
+                request.requiresOnDeviceRecognition = true
+                request.shouldReportPartialResults = true
+                request.contextualStrings = names
+                if #available(macOS 13, *) { request.addsPunctuation = true }
+                var done = "", last = "", paused = false, over = false
+                let task = r.recognitionTask(with: request) { result, error in  // on the main queue
+                    _ = r  // the recogniser lives as long as its task
+                    if over { return }
+                    if let result = result {
+                        let text = result.bestTranscription.formattedString
+                        // after a pause some versions start again with an empty text, others go on with the whole
+                        if paused, !text.hasPrefix(String(last.prefix(3))) { done += last + " " }
+                        if !text.isEmpty { last = text }
+                        paused = result.speechRecognitionMetadata != nil
+                        self.send(id, "text", ["text": done + last])
+                    }
+                    guard error != nil || result?.isFinal == true else { return }
+                    over = true
+                    let code = (error as NSError?)?.code ?? 0
+                    // 201: dictation is off, 1110: no speech; any other error after the first words only ends it
+                    if code == 201 { return self.fail(id, "dictation") }
+                    if code != 0, code != 1110, last.isEmpty, self.run == id { return self.fail(id, "failed") }
+                    if self.run == id { self.stop() }
+                    self.send(id, "end")
+                }
+                self.feed = { request.append($0) }
+                self.finish = {
+                    request.endAudio()
+                    task.finish()
+                }
+                self.listen(id)
+            }
+        }
+    }
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate,
     WKScriptMessageHandlerWithReply, WKNavigationDelegate, WKUIDelegate
 {
@@ -94,6 +287,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var pending: [(String, String)] = []  // (path, via) that arrived before the page was ready
     var recents: [(name: String, path: String)] = []
     let recentMenu = NSMenu(title: "최근 프로젝트")
+    lazy var voice = Voice { [weak self] event in
+        guard let json = try? JSONSerialization.data(withJSONObject: event) else { return }
+        self?.web.evaluateJavaScript(
+            "window.dispatchEvent(new CustomEvent('lgs:voice', {detail: \(String(decoding: json, as: UTF8.self))}))")
+    }
     let boot = Bundle.main.path(forResource: "bootstrap", ofType: "sh") ?? ""
 
     // ------------------------------------------------------------------ launch
@@ -229,9 +427,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 return (n, p)
             }
             replyHandler(true, nil)
+        case "voice":
+            if body["act"] as? String == "start" {
+                voice.start(body["id"] as? Int ?? 0, body["lang"] as? String ?? "ko-KR", body["names"] as? [String] ?? [])
+            } else {
+                voice.stop()
+            }
+            replyHandler(true, nil)
         default:
             replyHandler(nil, "unknown command")
         }
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        voice.stop()  // the page that asked for the microphone is gone
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -245,6 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         log("web content process ended; reloading")
         ready = false
+        voice.stop()
         if let server = server { webView.load(URLRequest(url: server)) }
     }
 

@@ -4,6 +4,20 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.56.0 · 2026-12-31
+
+**Ask the chat by voice**
+
+### New
+
+- The microphone button beside send in the chat writes what you say into the text box as you speak. Holding Space in the box works too. Nothing is sent until you press Enter; Esc cancels and puts back what the box held.
+- Speech is turned into text on this computer only. Audio is not sent or stored. In a browser it is on only where on-device recognition is confirmed.
+- The map's node, tool and field names help it write English names said in a Korean sentence as they are in the code.
+
+### Improved
+
+- An update also replaces an app you moved to /Applications yourself. When only the app window is an older version, the update button says so.
+
 ## v1.55.1 · 2026-12-29
 
 **Versions no longer stops at 준비 중 right after the app starts**
