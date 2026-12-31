@@ -471,6 +471,8 @@ class Mongo(Base):
 
     def refused(self, e: Exception) -> Trouble:
         t, low, code = str(e), str(e).lower(), getattr(e, "code", None)
+        for tail in (" (configured timeouts", ", Timeout:", ", full error:"):  # pymongo repeats the whole topology after these
+            t = t.split(tail)[0]
         if code in (18, 13) or "authentication failed" in low or "requires authentication" in low or "auth" in low and "fail" in low:
             return Trouble("login", "로그인이 거부되었습니다. 계정과 비밀번호, 이 DB를 볼 권한이 있는지 확인하세요.", t)
         if "ssl" in low or "certificate" in low or "tls" in low:
