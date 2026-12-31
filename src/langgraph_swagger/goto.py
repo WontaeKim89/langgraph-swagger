@@ -670,10 +670,10 @@ def unknown(thing):
             r = definition(root, env, f, line, col, word, same=True)
             at = [f"{t['file']}:{t['line']}" for t in r["targets"]]
             ok = (r.get("none") and not at if want == "-" else want[1:] in r.get("why", "") and not at if want[:1] == "!"
-                  else not at and [x["line"] for x in r["same"]] == [18] if want == "?"
+                  else not at and [x["line"] for x in r.get("same", [])] == [18] if want == "?"
                   else bool(at) and at[0].startswith("lib:st") if want == "lib:" else at == [want])  # fmt: skip
             if not ok:
-                bad.append((f, line, word, want, at, r.get("why")))
+                bad.append((f, line, word, want, at, r.get("why"), env if not bad else ""))
         assert not bad, "\n".join(map(str, bad))
         r = definition(root, env, "app/graph.py", 24, 4, "make_agent")
         assert r["here"] and "Agent" in r["targets"][0]["code"][0], r
