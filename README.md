@@ -67,7 +67,7 @@ On Windows the folders are `%LOCALAPPDATA%\langgraph-swagger` and `%USERPROFILE%
 |---|---|
 | `lgs: command not found` / `'lgs' is not recognized` right after the install | Open a new terminal. Still missing (an install before v1.44.0, or the app from the zip): `~/.local/bin/uv tool update-shell`, then a new terminal |
 | `uv: command not found` / `'uv' is not recognized` | Open a new terminal; if uv is not installed, run the first line above |
-| `Git executable not found` | Install [git](https://git-scm.com/downloads) and open a new terminal, or install the two wheels (see offline networks below). `install.sh` and the macOS app do not need git |
+| `Git executable not found` | Install [git](https://git-scm.com/downloads) and open a new terminal, or install the wheels (see offline networks below). `install.sh` and the macOS app do not need git |
 | macOS: "'LangGraph Swagger' Not Opened" (열지 않음) | System Settings → Privacy & Security → **Open Anyway**, once. The `curl` line above avoids it |
 | `uv tool upgrade` says `Nothing to upgrade` (the command versions before v1.38.2 show) | `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1` |
 | `lgs: cannot listen on 127.0.0.1:<port>` | Another program uses that port: leave `--port` out, or give another |
@@ -77,9 +77,9 @@ On Windows the folders are `%LOCALAPPDATA%\langgraph-swagger` and `%USERPROFILE%
 
 More: [GUIDE: Troubleshooting](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#troubleshooting).
 
-**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the two dependencies (`truststore`, `sqlglot`) come from there; lgs itself still comes from GitHub.
+**Company networks that reach github.com but not pypi.org:** set `UV_INDEX_URL` to your internal mirror (Nexus, Artifactory) first, for example `https://nexus.example.com/repository/pypi/simple`. The build tool and the dependencies (`truststore`, `sqlglot`, `jedi`, `parso`) come from there; lgs itself still comes from GitHub.
 
-**Offline or air-gapped networks, or github.com blocked:** bring the three wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl`, `truststore-*.whl` and `sqlglot-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
+**Offline or air-gapped networks, or github.com blocked:** bring the five wheels from the latest release (`langgraph_swagger-<version>-py3-none-any.whl`, `truststore-*.whl`, `sqlglot-*.whl`, `jedi-*.whl` and `parso-*.whl`) and install with `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl --offline --find-links .`. Steps and what works offline: [GUIDE](https://github.com/WontaeKim89/langgraph-swagger/blob/main/GUIDE.md#폐쇄망-반입-closed-networks-windows-linux-macos).
 
 Then open a project:
 
@@ -133,6 +133,8 @@ The first screen. The graph top to bottom or left to right, with a legend that d
 ### Code
 
 The project's source, read only, as a sidebar view of the app (`⌘8`). A file tree with name search, tabs, line numbers, Python highlighting and find in file (`⌘F`); `⌘P` finds a file and `⌘⇧F` searches all the code. Each node's function line carries a chip that opens the node on the Map, and every **코드** button in the map (and every `file:line` the chat cites) lands here at that line. Links look like `#tab=code&file=<path>&line=<n>`. Secret files (`.env`, key files, `*.tfvars`) are never opened and key values in other files are masked.
+
+`⌘`+click on a name (`Ctrl`+click on Windows and Linux) goes to its definition, as in VS Code: hold `⌘` for an underline and a preview, `F12` does the same, `⇧F12` or a click on the definition itself lists the places that use it, and `⌃-` / `⌃⇧-` or the arrows above the file go back and forward. Installed libraries open read only. When the code does not say where a name comes from, it says so instead of guessing.
 
 ![Code: graph.py with a node chip on each node's function line](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-code.webp)
 

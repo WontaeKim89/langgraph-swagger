@@ -42,7 +42,7 @@ find_uv() {
 from_wheel() {
 	[ -n "${TAG:-}" ] || return 1
 	W=$(mktemp -d) F="langgraph_swagger-${TAG#v}-py3-none-any.whl"
-	for f in "$F" $(curl -fsSL "$REPO/releases/expanded_assets/$TAG" | grep -oE '(truststore|sqlglot)-[^"/]*\.whl' | sort -u); do
+	for f in "$F" $(curl -fsSL "$REPO/releases/expanded_assets/$TAG" | grep -oE '[A-Za-z0-9_.]+-[^"/]*\.whl' | grep -v '^langgraph_swagger-' | sort -u); do
 		curl -fsSL "$REPO/releases/download/$TAG/$f" -o "$W/$f" || { rm -rf "$W"; return 1; }
 	done
 	"$UV" tool install --quiet --force --no-index --find-links "$W" "$W/$F"; r=$?

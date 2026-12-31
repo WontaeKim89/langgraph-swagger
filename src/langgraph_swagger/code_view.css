@@ -70,11 +70,11 @@
 .cd-rows .r.hit { background: color-mix(in srgb, var(--warn) 9%, transparent); }
 ::highlight(cd-find) { background-color: color-mix(in srgb, #F0B04A 42%, transparent); }
 ::highlight(cd-cur) { background-color: #F0A020; color: #10131C; }
-:is(#v-code, #cdDock) .tk { color: #1D47B3; font-weight: 600; } :is(#v-code, #cdDock) .ts { color: #0B7A57; } :is(#v-code, #cdDock) .tc { color: #7D879E; font-style: italic; } :is(#v-code, #cdDock) .tn { color: #B25A00; }
-:is(#v-code, #cdDock) .tf { color: #A1347A; font-weight: 600; } :is(#v-code, #cdDock) .tb { color: #0A7894; } :is(#v-code, #cdDock) .td { color: #8A5A00; } :is(#v-code, #cdDock) .tv { color: #B4433A; font-style: italic; }
-:root[data-theme="dark"] :is(#v-code, #cdDock) .tk { color: #8AB8FF; } :root[data-theme="dark"] :is(#v-code, #cdDock) .ts { color: #7FD8AE; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tc { color: #6F7B96; }
-:root[data-theme="dark"] :is(#v-code, #cdDock) .tn { color: #F0B04A; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tf { color: #FF9BCF; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tb { color: #6CCFEA; }
-:root[data-theme="dark"] :is(#v-code, #cdDock) .td { color: #E8BE6A; } :root[data-theme="dark"] :is(#v-code, #cdDock) .tv { color: #FF948B; }
+:is(#v-code, #cdDock, .cdg-tip) .tk { color: #1D47B3; font-weight: 600; } :is(#v-code, #cdDock, .cdg-tip) .ts { color: #0B7A57; } :is(#v-code, #cdDock, .cdg-tip) .tc { color: #7D879E; font-style: italic; } :is(#v-code, #cdDock, .cdg-tip) .tn { color: #B25A00; }
+:is(#v-code, #cdDock, .cdg-tip) .tf { color: #A1347A; font-weight: 600; } :is(#v-code, #cdDock, .cdg-tip) .tb { color: #0A7894; } :is(#v-code, #cdDock, .cdg-tip) .td { color: #8A5A00; } :is(#v-code, #cdDock, .cdg-tip) .tv { color: #B4433A; font-style: italic; }
+:root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tk { color: #8AB8FF; } :root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .ts { color: #7FD8AE; } :root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tc { color: #6F7B96; }
+:root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tn { color: #F0B04A; } :root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tf { color: #FF9BCF; } :root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tb { color: #6CCFEA; }
+:root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .td { color: #E8BE6A; } :root[data-theme="dark"] :is(#v-code, #cdDock, .cdg-tip) .tv { color: #FF948B; }
 .cd-empty { height: 100%; align-content: center; }
 .cd-empty > svg.i { width: 34px; height: 34px; color: var(--accent); }
 .cd-empty b { color: var(--ink); font-size: 15px; }
@@ -103,8 +103,48 @@ body.big.big-drawer.big-sub .cd-dock { right: calc(min(52vw, 820px) + 14px); }
 .cd-find .i { width: 14px; height: 14px; }
 .cd-find .i.up { transform: rotate(180deg); }
 /* infra_view.css has a global .tb (resource card); the tokenizer's builtin class is .tb too */
-:is(#v-code, #cdDock) .cd-rows .tb { position: static; z-index: auto; background: none; border: 0; border-radius: 0; filter: none; overflow: visible; cursor: inherit; }
+:is(#v-code .cd-rows, #cdDock .cd-rows, .cdg-tip) .tb { position: static; z-index: auto; background: none; border: 0; border-radius: 0; filter: none; overflow: visible; cursor: inherit; }
 @media (max-width: 700px) {  /* narrow: the tree above, the file below it */
   .cd-wrap { grid-template: minmax(0, 32%) minmax(0, 1fr) / minmax(0, 1fr); }
-  #v-code .cd-crumbs { flex-wrap: wrap; } #v-code .cd-crumbs .path { flex-basis: 100%; }
+  #v-code .cd-crumbs { flex-wrap: wrap; } #v-code .cd-crumbs .path { flex-basis: calc(100% - 80px); }
 }
+/* Cmd+click (code_goto.js) and the places visited */
+.cd-goes { display: flex; flex: none; margin-left: -6px; }
+.cd-goes .cd-go { width: 28px; height: 28px; }
+.cd-goes .cd-go .i { width: 15px; height: 15px; }
+.cd-goes .cd-go.bk .i { transform: rotate(180deg); }
+.cd-goes .cd-go:disabled { opacity: .35; cursor: default; pointer-events: none; }
+.cd-lib { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cd-tabs .cd-tab .lib { font-style: italic; }
+::highlight(cd-link) { text-decoration: underline; color: var(--accent-ink); }
+.cd-pane.cd-link, .cd-pane.cd-link * { cursor: pointer; }
+.cd-pane:focus { outline: 0; }
+.cdg-tip { position: fixed; z-index: 300; max-width: min(720px, calc(100vw - 16px)); padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-md); background: var(--surface); color: var(--ink); box-shadow: var(--e3); font-size: 12px; line-height: 1.5; pointer-events: none; }
+.cdg-tip[hidden] { display: none; }
+.cdg-tip pre { margin: 0 0 6px; overflow: hidden; font-family: var(--mono); font-size: 12px; line-height: 18px; tab-size: 4; }
+.cdg-tip p { margin: 0; color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; } .cdg-tip p b { color: var(--ink); font-weight: 600; }
+.cdg-peek { position: sticky; left: 0; z-index: 2; display: flex; flex-direction: column; height: 270px; margin: 2px 0; border-block: 1px solid var(--accent); background: var(--surface); font-family: var(--body); font-size: 12.5px; line-height: 1.5; }
+.cdg-peek header { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--line); background: var(--surface-2); flex: none; white-space: nowrap; }
+.cdg-peek header > b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; } .cdg-peek header > span { color: var(--muted); }
+.cdg-peek header .lnk { margin-left: auto; padding: 3px 8px; border: 0; border-radius: 5px; background: none; color: var(--accent-ink); font: inherit; font-size: 12px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; }
+.cdg-peek header .lnk:hover { background: var(--line); }
+.cdg-peek .icon-btn { width: 26px; height: 26px; flex: none; } .cdg-peek .icon-btn .i { width: 14px; height: 14px; }
+.cdg-peek .bd { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 38%); }
+.cdg-peek .src { position: relative; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 19px; padding: 4px 0; }
+.cdg-peek .sr { display: flex; min-width: max-content; } .cdg-peek .sr span { white-space: pre; tab-size: 4; }
+.cdg-peek .sr > i { width: 52px; padding-right: 14px; flex: none; text-align: right; font-style: normal; color: var(--cd-faint); }
+.cdg-peek .sr > span > span { white-space: pre; }
+.cdg-peek .sr.on { background: color-mix(in srgb, var(--accent) 13%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.cdg-peek .ls { overflow: auto; padding: 4px 0 8px; border-left: 1px solid var(--line); outline: 0; }
+.cdg-peek h5 { display: flex; gap: 8px; align-items: baseline; margin: 0; padding: 6px 12px 2px; font-size: 12px; white-space: nowrap; } .cdg-peek h5 b { font-weight: 650; }
+.cdg-peek h5 small { color: var(--muted); font-size: 11px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.cdg-peek h4 { margin: 8px 0 0; padding: 8px 12px 2px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--warn); } .cdg-peek h4:first-child { margin: 0; border: 0; padding-top: 4px; }
+.cdg-peek h4 small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; }
+.cdg-peek .ls button { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 24px; padding: 0 12px 0 14px; border: 0; background: none; color: var(--ink); text-align: left; font-family: var(--mono); font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+.cdg-peek .ls button > i { min-width: 28px; flex: none; text-align: right; font-style: normal; color: var(--muted); }
+.cdg-peek .ls button > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cdg-peek .ls button em { flex: none; font-family: var(--body); font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.cdg-peek .ls mark { background: color-mix(in srgb, #F0B04A 34%, transparent); color: inherit; border-radius: 2px; }
+.cdg-peek .ls button:hover { background: var(--surface-2); }
+.cdg-peek .ls button[aria-selected="true"] { background: var(--tint); } .cdg-peek .ls:focus button[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); }
+.cdg-peek.thin .src { display: none; } .cdg-peek.thin .bd { grid-template-columns: minmax(0, 1fr); } .cdg-peek.thin .ls { border-left: 0; }

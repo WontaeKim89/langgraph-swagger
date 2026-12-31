@@ -127,8 +127,8 @@ jobs:
       - name: Add the wheel's dependencies
         run: |
           rm -f dist/*.tar.gz  # the sdist goes to PyPI only
-          # its two dependencies, for installs without an index (closed networks, install.sh fallback)
-          pipx run pip download truststore sqlglot --no-deps --only-binary :all: --dest dist
+          # its dependencies, for installs without an index (closed networks, install.sh fallback)
+          pipx run pip download truststore sqlglot jedi parso --no-deps --only-binary :all: --dest dist
           ls dist/*.whl
       - name: Attach to the release
         run: |
@@ -149,7 +149,7 @@ jobs:
 
           Install or update from GitHub (needs [uv](https://docs.astral.sh/uv/) and git): `uv tool install --upgrade git+https://github.com/WontaeKim89/langgraph-swagger@v1`, then `lgs app`.
 
-          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` (the OS certificate verifier, for company TLS proxies) and `sqlglot-*.whl` (reads the SQL in your code) are its two dependencies. `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <mirror>/simple` when the two come from an internal package mirror, or `--offline --find-links .` with the three wheels in the folder.
+          `langgraph_swagger-<version>-py3-none-any.whl`: the `lgs` command and the map without github.com (Mermaid and fonts are inside). `truststore-*.whl` (the OS certificate verifier, for company TLS proxies), `sqlglot-*.whl` (reads the SQL in your code), `jedi-*.whl` and `parso-*.whl` (Cmd+click in the Code view) are its dependencies. `uv tool install ./langgraph_swagger-<version>-py3-none-any.whl`, with `--index-url <mirror>/simple` when these come from an internal package mirror, or `--offline --find-links .` with all five wheels in the folder.
           NOTES
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*-macOS.zip dist/*.whl --clobber

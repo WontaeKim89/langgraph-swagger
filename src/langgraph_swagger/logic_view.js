@@ -216,7 +216,7 @@
   };
   // Code: the def line of every function with decisions, and the switch above the file
   function lens(file) {
-    if (!/\.py$/.test(file || "")) return;
+    if (!/\.py$/.test(file || "") || file.startsWith("lib:")) return;
     const put = () => {
       if (lgsCode.state().file !== file || !$("#cdRows")) return;
       for (const x of list(file) || []) {
