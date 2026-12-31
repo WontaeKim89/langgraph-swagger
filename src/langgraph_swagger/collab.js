@@ -313,6 +313,7 @@
       if (it && node) return { kind: "item", g, node, el: it, item: { type: it.classList.contains("route") ? "route" : it.matches(".ev, .mcard, .erow.call") ? "call" : "field", name: ($(".ecx", it) || it).innerText.trim().split("\n")[0].slice(0, 80) } };
       const el = e.target.closest(".view:not(#v-map):not(#v-settings) tbody tr, .cd-rows .r, .lv-r[data-line], .rf-it, .trow, #rp :is(.frow, .qt tr, .fxt tbody tr), #stDock tbody tr");
       if (!el || e.target.closest("input, textarea, select")) return null;
+      if (el.matches(".cd-rows .r") && window.lgsCode?.state().file?.startsWith("lib:")) return null;  // a library's source is not the project's: no comments on it
       const lv = el.matches(".lv-r") && window.lgsLogic?.state();  // a step of 판단 순서: its line in the code
       if (lv) return { kind: "view", g: G[S.graph] || M.graphs[0], el, line: `${lv.file}:${el.dataset.line}`, view: "code", view_name: `Code · ${lv.file}:${el.dataset.line}` };
       const line = el.matches(".cd-rows .r") ? `${window.lgsCode?.state().file}:${$(".n", el).textContent}` : el.closest(".cfile") && (el.dataset.n || el.dataset.o) ? `${el.closest(".cfile").dataset.path}:${el.dataset.n || el.dataset.o}` : null;

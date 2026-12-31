@@ -68,7 +68,7 @@ Tracing shows what one request did. This shows everything the code can do, inclu
 - LangGraph 1.x (tested on 1.0 and 1.2)
 - macOS 12 or later (Apple silicon and Intel), Windows and Linux. The native app window is macOS only; on Windows and Linux `lgs app` opens the same screens in the browser. Every pull request runs the build and the app end to end on `windows-latest` and `ubuntu-latest` with the network blocked (see [폐쇄망 반입](#폐쇄망-반입-closed-networks-windows-linux-macos)).
 
-The package has two dependencies, both pure Python: `truststore` (the OS certificate verifier) and `sqlglot` (reads the SQL in your code). The build runs inside your project's environment because it has to import your graph.
+The package has three dependencies, all pure Python: `truststore` (the OS certificate verifier), `sqlglot` (reads the SQL in your code) and `jedi` with its parser `parso` (go to definition in the Code view). The build runs inside your project's environment because it has to import your graph.
 
 ## Install
 
@@ -113,9 +113,9 @@ After the first project, the same panel lists recent projects with their build s
 
 ### 폐쇄망 반입 (closed networks: Windows, Linux, macOS)
 
-**한국어 요약.** 반입할 것은 Release 의 wheel 세 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함), 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 함)과 `sqlglot-*.whl`(코드 안의 SQL 을 읽음). 의존성 둘은 순수 Python 패키지이고 사내 PyPI 미러에도 있습니다. 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
+**한국어 요약.** 반입할 것은 Release 의 wheel 다섯 개입니다: `langgraph_swagger-<버전>-py3-none-any.whl`(Mermaid·글꼴 포함), 의존성 `truststore-*.whl`(회사 TLS 프록시 인증서를 OS 가 확인하게 함), `sqlglot-*.whl`(코드 안의 SQL 을 읽음), `jedi-*.whl`·`parso-*.whl`(Code 화면의 정의로 이동). 의존성은 모두 순수 Python 패키지이고 사내 PyPI 미러에도 있습니다. 에이전트 프로젝트의 패키지는 평소처럼 uv 가 사내 PyPI 미러(Nexus)에서 받습니다. Windows·Linux 는 `lgs app` 을 띄워 브라우저에서 쓰고, macOS 는 앱 zip 도 함께 반입할 수 있습니다. 지도·State·Components·Entry points·Infra·Inspection(오픈소스 취약점 DB 는 파일로 반입)·Versions·Trace 재생(파일 또는 사내 Langfuse)은 외부 인터넷 없이 동작합니다. 의견·멘션·이슈와 Versions 의 PR 설명은 GitHub, AI 채팅은 Claude/ChatGPT 로그인이 필요합니다.
 
-**github.com reachable, pypi.org not (an internal mirror such as Nexus or Artifactory):** nothing has to be carried in. `lgs` comes from GitHub (git needed), the build tool, `truststore` and `sqlglot` from the mirror.
+**github.com reachable, pypi.org not (an internal mirror such as Nexus or Artifactory):** nothing has to be carried in. `lgs` comes from GitHub (git needed), the build tool and the dependencies (`truststore`, `sqlglot`, `jedi`, `parso`) from the mirror.
 
 ```bash
 export UV_INDEX_URL=https://nexus.example.com/repository/pypi/simple     # PowerShell: $env:UV_INDEX_URL = "..."
@@ -126,9 +126,9 @@ uv tool install git+https://github.com/WontaeKim89/langgraph-swagger@v1
 
 ```bash
 # 1. uv itself: copy the uv binary in, or install it from the internal mirror
-# 2. lgs from the wheel; no index needed with its two dependencies (truststore, sqlglot) in the same folder
+# 2. lgs from the wheel; no index needed with its dependencies (truststore, sqlglot, jedi, parso) in the same folder
 uv tool install ./langgraph_swagger-1.22.1-py3-none-any.whl --offline --find-links .
-#    (or take the two from the mirror: drop --offline --find-links, set UV_INDEX_URL as in step 3)
+#    (or take those from the mirror: drop --offline --find-links, set UV_INDEX_URL as in step 3)
 # 3. your agent project's packages from the internal mirror (Nexus)
 #    (or set it once in pyproject.toml: [[tool.uv.index]] url = "https://nexus.example.com/repository/pypi/simple", default = true)
 $env:UV_INDEX_URL = "https://nexus.example.com/repository/pypi/simple"   # PowerShell
@@ -285,7 +285,17 @@ Each node whose function lives in the open file gets a chip on that function's f
 
 ![Code in the sidebar: graph.py at the supervisor LLM call, a node chip on each node function line](assets/app-code.png)
 
-Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused).
+**Go to definition**, as in VS Code (Python files, here and in the code beside the node panel):
+
+- Hold `⌘` (`Ctrl` on Windows and Linux) over a name: it is underlined and a preview of the definition opens. A name that cannot be followed gets no underline.
+- `⌘`+click, or `F12` for the name you clicked last or selected, opens the file at the definition and marks the line. Several definitions (two branches of an `if`, an attribute set in several methods) open a list under the line: `↑` `↓` preview, `Enter` or a double click opens, `Esc` closes.
+- `⌘`+click on the definition itself, or `⇧F12` anywhere, lists every place in the project that uses it. With a single use it goes straight there. Places with the same name that could not be proven to mean the same thing are listed apart, under **이름만 같은 곳**.
+- `⌃-` / `⌃⇧-` (`Alt+←` / `Alt+→` on Windows, `Ctrl+Alt+-` / `Ctrl+Shift+-` on Linux), the arrows above the file and a mouse's back / forward buttons return to the places visited, with the scroll position. When there is nothing to go back to, the mouse button goes to the previous screen as before.
+- Libraries installed in the project's environment and the standard library open read only. A library that is not installed is named in a short message. When the code does not say what a name is (a value from untyped data, for example), the message says so and definitions of the same name are offered, labelled as such.
+
+How it works: [jedi](https://github.com/davidhalter/jedi) reads the source as text in a process of its own, started when you first move the mouse over Python code and ended after 10 minutes without a question. Your code and your project's Python are not run, nothing leaves the computer and no AI is used. Only `.py` / `.pyi` files of the project's own environment can be opened outside the project folder.
+
+Files over 1.5 MB are not rendered. The server only serves files inside the project folder (paths and symlinks that resolve outside it are refused), and Python files of its environment for go to definition.
 
 ### Order of decisions (판단 순서, app only)
 
@@ -773,6 +783,9 @@ How it is read: your source text, plus FastAPI's own route list and `app.openapi
 | Find a file by name (app only) | `⌘P` | `Ctrl+P` |
 | Search the project's code (app only) | `⌘⇧F` | `Ctrl+Shift+F` |
 | Find in the open file (Code) | `⌘F` | `Ctrl+F` |
+| Go to the definition of a name (Code) | `⌘`+click, `F12` | `Ctrl`+click, `F12` |
+| List the places that use a name (Code) | `⇧F12` | `Shift+F12` |
+| Back / forward through the places visited (Code) | `⌃-` / `⌃⇧-` | Windows `Alt+←` / `Alt+→`, Linux `Ctrl+Alt+-` / `Ctrl+Shift+-` |
 | Fold the sidebar to icons, or unfold it | `⌘\` (or `⌘B`) | `Ctrl+\` (or `Ctrl+B`) |
 | Toggle the right panel | `⌥⌘B` | `Ctrl+Alt+B` |
 | Ask about the screen (app only) | `⌘K` | `Ctrl+K` |
@@ -781,7 +794,7 @@ How it is read: your source text, plus FastAPI's own route list and `app.openapi
 | Flip the flow between top-down and left-right | `L` | `L` |
 | Open or close 크게 보기 (the flow over the window); `/` inside it finds a node | `F` | `F` |
 | Close a popover or the Ask box, then the code beside the panel, the search results, the received-state list, the field panel, the drawer, the opened sub-agent, the selection, then 크게 보기, then go back one screen | `Esc` | `Esc` |
-| Back to the previous screen (also the mouse back button) | `⌘[` | `Ctrl+[` |
+| Back to the previous screen (also the mouse back button; in Code it first goes back through the places visited) | `⌘[` | `Ctrl+[` |
 
 **크게 보기** in the Flow panel header, next to the direction toggle (or `F`), lifts the Flow panel over the whole window: the same drawing with its selection, expanded sub-agents, replay and comment pins, re-fitted to the bigger space (and, on 자동, the direction is picked again for the wider panel). A node opens its detail as a drawer over the right side, and the drawing moves so the node stays in view; a sub-agent opens its graph in a wider drawer. `/` opens a small find: type part of a node name, `Enter` goes to it. `Esc` closes one thing at a time: the find, the drawer, then the big view; `F` or ✕ closes it too. It is not remembered: the app opens in the normal layout. To get only more width, fold the sidebar (`⌘\`) and the right panel (`⌥⌘B`).
 
