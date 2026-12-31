@@ -42,12 +42,13 @@
       <div class="catt" id="catt" role="group" aria-label="첨부한 항목" hidden></div>
       <div class="ccomp" id="ccomp">
         <div class="cin" id="cin"><span class="mini-l">${ic("spark", "spark")}</span><textarea id="cq" rows="1" placeholder="이 화면에 대해 물어보세요" aria-label="질문"></textarea>
-          <button class="csend" id="csend" aria-label="보내기">${ic("up")}</button>
+          <button class="cmic" id="cmic" type="button">${ic("mic")}</button><button class="csend" id="csend" aria-label="보내기">${ic("up")}</button>
           <span class="mini-r"><button class="icon-btn" data-c="expand" title="펼치기" aria-label="펼치기">${ic("expand")}</button><button class="icon-btn" data-c="close" title="닫기 (${MOD}K)" aria-label="닫기">${ic("x")}</button></span></div>
+        <div class="cvox" id="cvox" role="status" hidden></div>
         <div class="cmeta" id="cmeta"></div>
       </div>
     </section>`);
-  const el = { pill: $("#cpill"), hint: $("#chint"), chat: $("#chat"), head: $("#ch-h"), notes: $("#cnotes"), ctx: $("#ctx"), body: $("#cbody"), att: $("#catt"), comp: $("#ccomp"), cin: $("#cin"), q: $("#cq"), send: $("#csend"), meta: $("#cmeta") };
+  const el = { pill: $("#cpill"), hint: $("#chint"), chat: $("#chat"), head: $("#ch-h"), notes: $("#cnotes"), ctx: $("#ctx"), body: $("#cbody"), att: $("#catt"), comp: $("#ccomp"), cin: $("#cin"), q: $("#cq"), send: $("#csend"), mic: $("#cmic"), vox: $("#cvox"), meta: $("#cmeta") };
 
   // ---------------------------------------------------------------- server state
   const repo = () => (typeof S !== "undefined" && S && S.current ? S.current : null);
@@ -87,7 +88,7 @@
     if (want && !frame()) return;
     C.open = want;
     if (want) { C.pop = null; load(true); requestAnimationFrame(() => el.q.focus()); }
-    else { dropWant(); closeAC(); document.body.classList.remove("chat-focus"); }
+    else { dropWant(); closeAC(); dropVoice(); document.body.classList.remove("chat-focus"); }
     place(); render();
   }
   function bounds() {  // the map area: below the top bar, above the footer
@@ -538,6 +539,7 @@
       : `${pickA}<span>${srcOn() ? "소스 읽기 켜짐" : "지도만 사용"}</span><span class="sp"></span><span><kbd>Enter</kbd> 보내기</span><span><kbd>⇧Enter</kbd> 줄바꿈</span>`);
     renderModelPop();
     renderAcctPop();
+    renderVoice();
     grow();
   }
   // the model menu (above the composer): models grouped by provider, then switch / disconnect
@@ -659,6 +661,7 @@
   async function send(text, attached = C.att) {
     text = (text ?? el.q.value).trim();
     if (!text || busy() || gate() || C.sending) return;
+    dropVoice();
     const ca = curAcct();
     if (ca && !ca.confirmed && !C.confirmOk) { C.confirmQ = text; el.q.value = ""; render(); return; }
     C.confirmOk = false;
@@ -747,7 +750,7 @@
     if (!box) { box = document.createElement("div"); box.className = "cac"; box.setAttribute("role", "listbox"); el.comp.appendChild(box); }
     morph(box, html);
   }
-  el.q.addEventListener("input", () => { updateAC(); renderComp(); });
+  el.q.addEventListener("input", () => { if (V.s) dropVoice(); V.err = null; updateAC(); renderComp(); });
   el.q.addEventListener("click", updateAC);
   el.q.addEventListener("keydown", (e) => {
     if (C.ac) {
@@ -759,6 +762,129 @@
   });
   el.comp.addEventListener("mousedown", (e) => { const b = e.target.closest("[data-ac]"); if (b) { e.preventDefault(); insertName(C.ac.list[+b.dataset.ac].name); } });
   el.send.addEventListener("click", () => (busy() ? stop() : send()));
+
+  // ---------------------------------------------------------------- voice input
+  // Spoken words go into the text box at the caret; nothing is sent by itself. The audio stays on this computer: the macOS app
+  // recognises it there (Shell.swift, class Voice), and a browser is used only when it confirms that it works on the device.
+  // Both answer with prep / ready / level / text (all words so far) / end / error, for the press of the button with that id.
+  // It works like Claude's own dictation (code.claude.com/docs/en/voice-dictation): click, or hold Space, to talk; Esc cancels and puts
+  // back what the box held; it stops by itself after 60 seconds without a word or after 10 minutes.
+  const V = { s: null, id: 0, err: null, off: "" }, VLANG = document.documentElement.lang === "en" ? "en-US" : "ko-KR";
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const VMSG = {
+    "mic-denied": window.lgsNative ? ["마이크 권한이 꺼져 있습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 LangGraph Swagger 를 켜고 다시 누르세요.", "Privacy_Microphone"]
+      : ["마이크 권한이 꺼져 있습니다. 주소창 왼쪽의 사이트 설정에서 마이크를 허용하고 다시 누르세요."],
+    "speech-denied": ["음성 인식 권한이 꺼져 있습니다. 시스템 설정 › 개인정보 보호 및 보안 › 음성 인식에서 LangGraph Swagger 를 켜고 다시 누르세요.", "Privacy_SpeechRecognition"],
+    "no-mic": ["연결된 마이크가 없습니다. 마이크를 연결하고 다시 누르세요."],
+    "no-lang": ["이 컴퓨터에 한국어 음성 인식 모델이 없습니다. 인터넷에 연결한 뒤 다시 누르면 모델을 내려받습니다. 음성은 보내지 않습니다."],
+    dictation: ["이 Mac 에서 한국어 음성 인식을 쓸 수 없습니다. 시스템 설정 › 키보드 › 받아쓰기를 켜고 언어에 한국어를 추가한 뒤 다시 누르세요."],
+    idle: ["1분 동안 들린 말이 없어 멈췄습니다. 더 말하려면 다시 누르세요."],
+    limit: ["10분이 지나 멈췄습니다. 더 말하려면 다시 누르세요."],
+    nothing: ["들린 말이 없습니다. 마이크 입력을 확인하고 다시 누르세요."],
+    failed: ["음성 인식이 중단됐습니다. 다시 누르세요."],
+  };
+  const VSAY = { start: "마이크 준비 중", prep: "한국어 인식 모델을 내려받는 중 · 처음 한 번만", listen: "듣는 중 · 다시 누르면 마침 · Esc 취소", hold: "듣는 중 · Space 를 떼면 마침 · Esc 취소", finish: "마무리하는 중" };
+  // names said in English are written as in the code (Apple takes up to 100)
+  const spoken = () => [...new Set(["LangGraph", "LLM", "API", "state", "node", "edge", "tool", "prompt", "endpoint", "entry point", ...names().list.map((x) => x.name.replace(/[_.]+/g, " ").trim())])].slice(0, 100);
+  const VOPT = { langs: [VLANG], processLocally: true };  // on the device: "available", "downloadable" (its language model, once), "downloading" or not at all
+  const local = async () => { try { return SR && "processLocally" in SR.prototype ? await SR.available(VOPT) : ""; } catch { return ""; } };
+  const mic = window.lgsNative ? { start: (id) => lgsNative.voice("start", id, VLANG, spoken()), stop: () => lgsNative.voice("stop") } : {
+    async start(id) {
+      const on = (type, more) => heard({ id, type, ...more });
+      const st = await local();
+      if (st !== "available") { on("prep"); await SR.install?.(VOPT).catch(() => 0); if ((await local()) !== "available") return on("error", { code: "no-lang" }); }
+      if (V.s?.id !== id) return;
+      const r = this.r = new SR();
+      Object.assign(r, { lang: VLANG, continuous: true, interimResults: true, processLocally: true });
+      r.onstart = () => on("ready");
+      r.onresult = (e) => on("text", { text: [...e.results].map((x) => x[0].transcript).join("") });
+      r.onerror = (e) => { const code = { "not-allowed": "mic-denied", "service-not-allowed": "mic-denied", "audio-capture": "no-mic", "language-not-supported": "no-lang" }[e.error]; if (e.error !== "no-speech" && e.error !== "aborted") on("error", { code: code || "failed" }); };
+      r.onend = () => on("end");
+      r.start();
+    },
+    stop() { this.r?.stop(); this.r = null; },
+  };
+  if (!window.lgsNative) {
+    V.off = "이 브라우저에서는 음성 입력을 쓸 수 없습니다. 소리를 이 컴퓨터 안에서만 처리하는지 확인되지 않습니다. macOS 앱에서 쓸 수 있습니다.";
+    local().then((st) => { if (["available", "downloadable", "downloading"].includes(st)) { V.off = ""; renderVoice(); } });
+  } else if (!lgsNative.voice) V.off = "앱을 업데이트하면 음성 입력을 쓸 수 있습니다.";  // the app window is older than this page
+
+  function startVoice(hold) {
+    const t = el.q, a = t.selectionStart ?? t.value.length, z = t.selectionEnd ?? a, now = Date.now();
+    V.err = null; closeAC();
+    V.s = { id: ++V.id, phase: "start", head: t.value.slice(0, a), tail: t.value.slice(z), at: a, was: t.value, sel: [a, z], hold, said: "", seen: now, t0: now, place: voicePlace(), tick: setInterval(tickVoice, 300) };
+    renderVoice(); t.focus();
+    Promise.resolve(mic.start(V.s.id)).catch(() => heard({ id: V.id, type: "error", code: "failed" }));
+  }
+  function endVoice(err = null) { clearInterval(V.s?.tick); V.s = null; V.err = err; renderVoice(); }
+  function dropVoice() { if (V.s) mic.stop(); if (V.s || V.err) endVoice(); }  // what is in the box stays, later words are ignored
+  function cancelVoice() {  // Esc
+    const { was, sel, said } = V.s; dropVoice();
+    if (said) { el.q.value = was; el.q.setSelectionRange(...sel); renderComp(); }
+  }
+  // `why`: it was not the user who stopped it (true: nothing to say about it)
+  function stopVoice(why) {  // the microphone is off now; the last words may still follow
+    const s = V.s; if (!s || s.phase === "finish") return;
+    if (s.phase !== "listen") return dropVoice();
+    mic.stop(); s.phase = "finish"; s.why = why; s.seen = Date.now(); renderVoice();
+  }
+  const voicePlace = () => `${repo()?.path}|${snapshot()?.view || ""}`;
+  function tickVoice() {
+    const s = V.s, idle = Date.now() - s.seen, at = voicePlace();
+    if (s.place.endsWith("|")) s.place = at;
+    if (!C.open || el.comp.hidden || document.hidden || modalKind || (at !== s.place && !at.endsWith("|"))) return s.phase === "finish" ? 0 : stopVoice(true);
+    if (s.hold && !document.hasFocus()) return stopVoice(true);  // the key's release went to another window
+    if (s.phase === "finish" && idle > 3000) endVoice(verdict(s));
+    else if (s.phase === "listen" && idle > 60000) stopVoice("idle");
+    else if (s.phase === "listen" && Date.now() - s.t0 > 600000) stopVoice("limit");
+  }
+  const verdict = (s) => (s.why === true ? null : s.why || (s.said ? null : "nothing"));
+  function heard(e) {
+    const s = V.s; if (!s || e.id !== s.id) return;
+    if (e.type === "level") return el.mic.style.setProperty("--lv", e.v);
+    if (e.type === "prep") s.phase = "prep";
+    else if (e.type === "ready") { s.phase = "listen"; s.seen = Date.now(); }
+    else if (e.type === "text") { if (e.text.trim() !== s.said) { s.said = e.text.trim(); s.seen = Date.now(); putVoice(s); } return; }
+    else if (e.type === "error") return endVoice(VMSG[e.code] ? e.code : "failed");
+    else if (e.type === "end") return endVoice(verdict(s));
+    renderVoice();
+  }
+  function putVoice(s) {
+    const t = el.q, a = t.selectionStart, z = t.selectionEnd, was = s.at;
+    const front = s.head + (s.said && /\S$/.test(s.head) ? " " : "") + s.said;
+    t.value = front + (s.said && /^\S/.test(s.tail) ? " " : "") + s.tail; s.at = front.length;
+    const move = (i) => (i >= was ? i + s.at - was : Math.min(i, s.at));  // the caret follows the words, a caret put elsewhere stays there
+    t.setSelectionRange(move(a), move(z));
+    renderComp(); t.scrollTop = t.value.length === s.at ? t.scrollHeight : t.scrollTop;
+  }
+  function renderVoice() {
+    const s = V.s, m = s ? null : V.err === "off" ? [V.off] : VMSG[V.err], h = el.vox.hidden;
+    el.mic.classList.toggle("on", s?.phase === "listen");
+    if (!s) el.mic.style.removeProperty("--lv");
+    el.mic.classList.toggle("wait", !!s && s.phase !== "listen");
+    el.mic.setAttribute("aria-disabled", String(!!V.off));
+    el.mic.setAttribute("aria-pressed", String(!!s));
+    el.mic.setAttribute("aria-label", s ? "듣기 멈추기" : "말로 입력");
+    el.mic.title = V.off || (s ? "듣기 마치기" : "말로 입력 (Space 길게)\n소리는 이 컴퓨터 안에서만 처리합니다");
+    el.vox.hidden = !s && !m;
+    el.vox.classList.toggle("err", !!m);
+    const upd = V.err === "off" && window.lgsNative && S?.update?.latest;
+    morph(el.vox, s ? `<i class="vd ${s.phase}"></i><span>${VSAY[s.hold && s.phase === "listen" ? "hold" : s.phase]}</span>` : m ? `${ic("alert")}<span>${esc(m[0])}${m[1] && window.lgsNative ? ` <a href="x-apple.systempreferences:com.apple.preference.security?${m[1]}">설정 열기</a>` : ""}${upd ? ` <button type="button" data-c="voice-upd">업데이트 보기</button>` : ""}</span>` : "");
+    if (h !== el.vox.hidden && C.mode === "mini") place();
+  }
+  addEventListener("lgs:voice", (e) => heard(e.detail));  // the macOS app
+  addEventListener("pagehide", dropVoice);
+  // Space held in the box: talk until it is released. The spaces typed meanwhile are taken back
+  let held = null;
+  el.q.addEventListener("keydown", (e) => {
+    if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || V.off) return;
+    if (V.s?.hold) return e.preventDefault();
+    if (!e.repeat) { held = V.s ? null : { at: Date.now(), v: el.q.value, a: el.q.selectionStart, z: el.q.selectionEnd }; return; }
+    if (!held || V.s || Date.now() - held.at < 400) return;
+    e.preventDefault(); el.q.value = held.v; el.q.setSelectionRange(held.a, held.z); held = null; startVoice(true);
+  });
+  addEventListener("keyup", (e) => { if (e.code === "Space") { held = null; if (V.s?.hold) stopVoice(); } }, true);
+  el.mic.addEventListener("click", () => { if (V.off) { V.err = V.err ? null : "off"; renderVoice(); } else if (V.s) stopVoice(); else startVoice(); });
 
   // clicks inside the window
   el.chat.addEventListener("click", async (e) => {
@@ -836,6 +962,7 @@
     }
     if (c === "acct-default") { const id = C.st.settings.account === C.st.account ? "" : C.st.account; return setSettings({ account: id }); }
     if (c === "acct-ok") { const q = C.confirmQ; C.confirmQ = null; await post("/api/chat/account", { confirm: true, id: C.st.account }); C.confirmOk = true; await load(); return send(q); }
+    if (c === "voice-upd") return window.lgsUpdate?.show();
     if (c === "rebuild") return rebuildOrRefresh();
     if (c === "clear-ai") return clearAI();
   });
@@ -855,6 +982,7 @@
 
   // keys: ⌘K toggles, ⌘N new conversation (inside the chat), Esc stops / clears marks / closes
   function esc_() {
+    if (V.s) { cancelVoice(); return true; }
     if (C.ac) { closeAC(); return true; }
     if (C.pop) { C.pop = null; renderHead(); renderModelPop(); return true; }
     if (busy()) { stop(); return true; }
