@@ -769,12 +769,15 @@ class _Scan:
                     col = T.get(name.lower(), {}).get("columns", {}).get(a[1])
                     if col is not None and kw.get("type_") is not None:
                         col["type"] = _type(kw["type_"])
+                    if col is not None and (doc := _const(kw.get("comment"))):
+                        col["doc"] = str(doc)[:200]
                     if col is not None and isinstance(kw.get("new_column_name"), ast.Constant):
                         T[name.lower()]["columns"][kw["new_column_name"].value] = T[name.lower()]["columns"].pop(a[1])
                 elif fn == "execute" and name:
                     self.ddl(name, rel, ln, r)
 
     DDL = [
+        (re.compile(r"COMMENT\s+ON\s+COLUMN\s+([\w.\"]+)\s+IS\s+'((?:[^']|'')+)'", re.I), "comment"),
         (re.compile(r"CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w.\"]+)\s*\((.*)\)", re.I | re.S), "create"),
         (re.compile(r"DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([\w.\"]+)", re.I), "drop"),
         (re.compile(r"ALTER\s+TABLE\s+([\w.\"]+)\s+ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s+(\w+)", re.I), "add"),
@@ -787,7 +790,11 @@ class _Scan:
             if not m:
                 continue
             name = m.group(1).replace('"', "")
-            if kind == "create":
+            if kind == "comment":
+                *_, tab, col = ["", *name.split(".")]
+                if (c := self.tables.get(tab.lower(), {}).get("columns", {}).get(col)) is not None:
+                    c["doc"] = m.group(2).replace("''", "'")[:200]
+            elif kind == "create":
                 t = self.table(name)
                 t["sources"].append({"kind": "alembic", "file": rel, "line": ln, "rev": rev})
                 t["partial"] = True
@@ -836,6 +843,8 @@ class _Scan:
                          "fk": fk.group(1) if fk else None, "null": "None" in inner or "Optional" in inner}  # fmt: skip
                     if isinstance(s.value, ast.Call) and _callee(s.value) in ("mapped_column", "Column") and (real := _column(s.value)["type"]) != "?":
                         c["type"] = real  # mapped_column(String(255)): what the database gets
+                    if isinstance(s.value, ast.Call) and (doc := _doc(s.value)):
+                        c["doc"] = doc
                     if isinstance(s.value, ast.Call) and _callee(s.value) in ("mapped_column", "Column") and s.value.args and isinstance(s.value.args[0], ast.Constant) and isinstance(s.value.args[0].value, str):
                         res[s.value.args[0].value] = c
                     else:
@@ -1100,7 +1109,7 @@ class _Scan:
                 t["partial"] = True
             elif len(schemas) > 1:
                 t["conf"] = "inferred"
-            t["columns"] = [{"name": k, **{kk: v.get(kk) for kk in ("type", "pk", "fk", "null", "added_in")}} for k, v in t["columns"].items()]
+            t["columns"] = [{"name": k, **{kk: v.get(kk) for kk in ("type", "pk", "fk", "null", "added_in")}, **({"doc": v["doc"]} if v.get("doc") else {})} for k, v in t["columns"].items()]
             tables.append(t)
         tables.sort(key=lambda t: t["name"].lower())
         cov = {"files": sum(self.counts.values()), "by_kind": dict(sorted(self.counts.items())), "partial": self.partial,
@@ -1430,6 +1439,17 @@ def _sqlmodel_like(cls: ast.ClassDef) -> bool:
     return any("SQLModel" in ast.unparse(b) for b in cls.bases)
 
 
+def _doc(c: ast.Call) -> str:
+    """What the code says a column is: ``comment=`` / ``doc=`` of a column, ``description=`` / ``sa_column_kwargs`` of a SQLModel field."""
+    kw = {k.arg: k.value for k in c.keywords}
+    more = kw.get("sa_column_kwargs")
+    if isinstance(more, ast.Dict):
+        kw |= {k.value: v for k, v in zip(more.keys, more.values) if isinstance(k, ast.Constant)}
+    inner = kw.get("sa_column")
+    got = [_const(kw.get(k)) for k in ("comment", "doc", "description")] + ([_doc(inner)] if isinstance(inner, ast.Call) else [])
+    return next((" ".join(x.split())[:200] for x in got if isinstance(x, str) and x.strip()), "")
+
+
 def _column(c: ast.Call) -> dict:
     kw = {k.arg: k.value for k in c.keywords}
     args = list(c.args)
@@ -1444,7 +1464,7 @@ def _column(c: ast.Call) -> dict:
         return isinstance(kw.get(k), ast.Constant) and kw[k].value is True
 
     return {"type": ty or "?", "pk": flag("primary_key"), "fk": fk,
-            "null": not (isinstance(kw.get("nullable"), ast.Constant) and kw["nullable"].value is False) and not flag("primary_key")}  # fmt: skip
+            "null": not (isinstance(kw.get("nullable"), ast.Constant) and kw["nullable"].value is False) and not flag("primary_key"), **({"doc": d} if (d := _doc(c)) else {})}  # fmt: skip
 
 
 SQL_START = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|MERGE)\b", re.I)

@@ -58,7 +58,7 @@ from langgraph_swagger import (
     update,
 )
 from langgraph_swagger import explain as explainmod
-from langgraph_swagger import explain_page, goto, sse_fill
+from langgraph_swagger import dbconn, explain_page, goto, sse_fill
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
 from langgraph_swagger import runs as runsmod
@@ -662,6 +662,7 @@ class App:
         self.makers = (self.explain, self.fill)  # one job at a time between them
         self.explain_token = secrets.token_urlsafe(24)  # in the map page only; every /api/explain/* request needs it
         self.runs = runsmod.Runs(self)  # the agent run from the app: off until switched on for a project
+        self.db = dbconn.DB(self)  # Infra › Storage: databases the person connects to, on a click only
         self._whatsnew_mark()
         # left over if the app quit while forget() was deleting in the background
         threading.Thread(target=shutil.rmtree, args=(home / "trash", True), daemon=True).start()
@@ -1224,6 +1225,7 @@ class App:
             for d in (self.info, self.cands, self.checks):
                 d.pop(path, None)
             self.save()
+            self.db.drop(path)
             for x in self.makers:  # its 상세설명 documents and AI 예시, and one being made
                 x.forget(path)
             from langgraph_swagger import dbsizes
@@ -2408,6 +2410,7 @@ class _Handler(BaseHTTPRequestHandler):
                 tags += b"<link rel='stylesheet' href='/changes.css'>"
                 tags += b"<script src='/changes.js'></script>"
                 tags += f"<script>window.LGS_EXPLAIN = '{self.app.explain_token}'</script>".encode()
+                tags += f"<script>window.LGS_DB = '{self.app.db.token}'</script>".encode()
                 tags += b"<link rel='stylesheet' href='/explain.css'>"  # Versions › 상세설명
                 tags += b"<script src='/explain.js'></script>"
                 tags += b"<link rel='stylesheet' href='/code_view.css'>"  # the Code view (⌘8)
@@ -2508,7 +2511,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"error": "cross-origin request refused"}, 403)
             return
         length = int(self.headers.get("Content-Length") or 0)
-        big = {"/api/trace/import": TRACE_MAX, "/api/collab/act": 2 << 20, "/api/inspection/export": 16 << 20, "/api/inspection/issue": 16 << 20}  # a trace file; a region PNG (1 MB); the page's findings  # noqa: E501
+        big = {"/api/trace/import": TRACE_MAX, "/api/collab/act": 2 << 20, "/api/inspection/export": 16 << 20, "/api/inspection/issue": 16 << 20, "/api/db/query": 256 << 10}  # a trace file; a region PNG (1 MB); the page's findings  # noqa: E501
         if length > big.get(urlparse(self.path).path, MAX_BODY):
             self._json({"error": "too large"}, 413)
             return
@@ -2531,6 +2534,11 @@ class _Handler(BaseHTTPRequestHandler):
             elif self._known(path):
                 name = route.rsplit("/", 1)[-1]
                 self._json(*(sse_fill if route.startswith("/api/sse/") else explainmod).route(app, name, path, body))
+            else:
+                self._json({"error": "모르는 프로젝트입니다."}, 404)
+        elif route.startswith("/api/db/"):  # opens a database: the map page only (its token), known projects only, never a GET
+            if self._known(path):
+                self._json(*app.db.route(route[8:], path, self.headers.get("X-LGS-DB") or "", body))
             else:
                 self._json({"error": "모르는 프로젝트입니다."}, 404)
         elif route == "/api/data/sizes":  # sizes the user pasted and asked to keep (numbers only): the map page only (its token)
@@ -3303,6 +3311,7 @@ def main(argv: list[str]) -> int:
     if app.job and app.job.running:
         app.job.cancel()  # do not leave a build (or a probe stuck on a file) behind
     app.runs.close()  # nor a run of the agent
+    app.db.close()  # nor a connection to a database: what was not applied is rolled back
     for x in app.makers:  # nor an AI call for a 상세설명 or AI 예시
         x.close()
     for r in list(app.chat.repos.values()):  # chat engines (their sessions resume next time)

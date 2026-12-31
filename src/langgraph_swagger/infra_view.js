@@ -214,7 +214,7 @@ function renderInfra() {
     <div class="ix-tabs ix-side" role="tablist" aria-label="Infra 설정">${side.map(tab).join("")}</div></div>${act ? `<div class="rs-bar">${act}</div>` : ""}${menu}${["env", "arch"].includes(sub) || arg === "~rel" ? DV.stopped() : ""}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
   bindInfra();
   const bar = $(".ix-bar", v), cur = $('[aria-selected="true"]', bar); if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - bar.offsetLeft - 40;  // a narrow window: the chosen tab stays in sight
-  requestAnimationFrame(() => sub === "arch" ? !empty && wire(A) : sub === "db" && arg === "~rel" ? erWire() : sub !== "env" && DV.after());
+  requestAnimationFrame(() => sub === "arch" ? !empty && wire(A) : sub === "db" && arg === "~rel" ? erWire() : sub !== "env" && DV.after()); DV.begin();
 }
 function filePop() {
   const c = IXD.coverage, KO = { terraform: "Terraform", tfvars: "tfvars", docker: "Dockerfile", compose: "compose", k8s: "k8s", ci: "CI", litellm: "LiteLLM", envtpl: ".env 템플릿", python: "Python" };

@@ -48,7 +48,8 @@ STATE_DIR = ".langgraph-swagger"
 # 18 = .sql files, what a table is for, LangGraph's own tables; models, APIs and services no code connects to (data.models/apis/off).
 # 19 = ⌘E in the map frame starts the voice input (chat.js): a map saved before keeps the old page.
 # 20 = 18 with every connection, model and API named after the setting it is read from, or where its value comes from.
-SCHEMA = 20
+# 21 = what a column is (COMMENT ON COLUMN, a comment beside it, comment= / doc=), and the new storage screens in the page.
+SCHEMA = 21
 
 
 # --------------------------------------------------------------------------- helpers

@@ -1,6 +1,40 @@
 {
  "versions": [
   {
+   "version": "1.60.0",
+   "date": "2027-01-01",
+   "title": {
+    "ko": "Infra 에서 DB 에 연결해 데이터 조회와 쿼리 실행",
+    "en": "Connect to your databases in Infra: rows and queries"
+   },
+   "ko": {
+    "new": [
+     "Infra › Storage 에서 프로젝트가 쓰는 PostgreSQL 과 MongoDB 에 연결할 수 있습니다. 연결을 눌렀을 때만 접속하고, 주소는 프로젝트 설정에서 찾은 값을 쓰거나 직접 입력합니다. 처음 한 번 드라이버(PostgreSQL 약 4.5MB, MongoDB 약 1.4MB)를 설치합니다.",
+     "연결하면 테이블마다 Data 탭에서 행을 100개씩 보고, Query 에서 SQL 이나 MongoDB 쿼리를 실행합니다. 최대 500행, 10초이고 도중에 멈출 수 있습니다.",
+     "연결은 읽기 전용으로 시작합니다. 데이터 수정 허용을 켜면 추가, 수정, 삭제를 실행할 수 있고, 바뀌는 행 수를 확인한 뒤 적용을 눌러야 저장됩니다. 60초가 지나면 되돌립니다. MongoDB 는 적용한 뒤 되돌릴 수 없습니다.",
+     "비밀번호와 조회 결과는 파일, 로그, AI 채팅에 남기지 않습니다. 운영 DB 는 읽기 권한만 있는 계정으로 연결하는 것이 가장 안전합니다.",
+     "Azure Database for PostgreSQL 은 az login 으로도 로그인합니다. 실제 Azure 서버에서는 아직 시험하지 못했습니다."
+    ],
+    "improved": [
+     "테이블 화면을 새로 구성했습니다. 왼쪽에 테이블 목록, 오른쪽에 고른 테이블이 나오고 Schema, State fields, Used in 탭으로 나뉩니다. 컬럼을 누르면 쓰고 읽는 코드가 그 아래에 펼쳐집니다.",
+     "컬럼 설명을 보여줍니다. SQL 의 COMMENT ON COLUMN 과 줄 끝 주석, 모델의 comment, doc, description 에서 읽습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Infra › Storage can connect to the PostgreSQL and MongoDB databases your project uses. It connects only when you press the button, with the address from your project's settings or one you type in. The driver is installed the first time (PostgreSQL about 4.5 MB, MongoDB about 1.4 MB).",
+     "Once connected, a table's Data tab shows its rows, 100 at a time, and Query runs SQL or a MongoDB call: at most 500 rows, 10 seconds, and it can be stopped.",
+     "A connection starts read-only. With the data-change switch on, inserts, updates and deletes show how many rows they change and are saved only when you apply them; after 60 seconds they are rolled back. MongoDB cannot roll back an applied change.",
+     "Passwords and rows are not written to files or logs and are not given to the AI chat. For a production database, an account that may only read is the safest.",
+     "Azure Database for PostgreSQL also works with az login. This has not been tried on a real Azure server yet."
+    ],
+    "improved": [
+     "The table page is new: the tables stay on the left and the chosen one is on the right, in the tabs Schema, State fields and Used in. A column opens to the code that writes and reads it.",
+     "Columns show their description, read from COMMENT ON COLUMN and end-of-line comments in SQL and from comment, doc and description in models."
+    ]
+   }
+  },
+  {
    "version": "1.59.0",
    "date": "2026-12-31",
    "title": {

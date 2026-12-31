@@ -2,7 +2,7 @@
 """Table definitions written as SQL: CREATE TABLE / ALTER TABLE / COMMENT ON in the repo's own ``.sql`` files.
 
 sqlglot reads one statement at a time, so a file with something it does not know (a function body, psql commands)
-still gives its tables. Only the structure is taken: names, types, keys, and the comment that describes a table.
+still gives its tables. Only the structure is taken: names, types, keys, and the comments that describe a table or a column.
 Rows in a dump are not read.
 """
 
@@ -68,8 +68,30 @@ def _col(c, exp, dialect) -> dict:
     kinds = [k.args.get("kind") for k in c.args.get("constraints") or []]
     ref = next((k for k in kinds if isinstance(k, exp.Reference)), None)
     pk = any(isinstance(k, exp.PrimaryKeyColumnConstraint) for k in kinds)
+    doc = next((k.name for k in kinds if isinstance(k, exp.CommentColumnConstraint)), "")  # MySQL: name text COMMENT 'x'
     return {"name": c.name, "type": _type(c, dialect), "pk": pk, "fk": _ref(ref, exp) if ref is not None else None,
-            "null": not (pk or any(isinstance(k, exp.NotNullColumnConstraint) and not k.args.get("allow_null") for k in kinds))}  # fmt: skip
+            "null": not (pk or any(isinstance(k, exp.NotNullColumnConstraint) and not k.args.get("allow_null") for k in kinds)), **({"doc": doc[:200]} if doc else {})}  # fmt: skip
+
+
+INLINE = re.compile(r"""\s*[,(]?\s*["`\[]?(\w+)["`\]]?\s+\S.*?--+\s*(.*\S)""")
+
+
+def _inline(cols: list[dict], stmt: str) -> None:
+    """``status text, -- open, paid or cancelled``: the comment at the end of a column's own line."""
+    by = {c["name"].lower(): c for c in cols}
+    for line in stmt.splitlines()[1:]:
+        m = INLINE.match(re.sub(r"'(?:[^']|'')*'", "''", line))
+        c = by.get(m.group(1).lower()) if m else None
+        if c is not None and not c.get("doc") and any(ch.isalpha() for ch in m.group(2)):
+            c["doc"] = line[line.rindex(m.group(2)):].strip()[:200] if m.group(2) in line else m.group(2)[:200]
+
+
+def carry(cols: list[dict], old: list[dict]) -> None:
+    """The same table seen a second time: what the first place said about a column stays."""
+    said = {c["name"].lower(): c["doc"] for c in old if c.get("doc")}
+    for c in cols:
+        if not c.get("doc") and c["name"].lower() in said:
+            c["doc"] = said[c["name"].lower()]
 
 
 def _ref(r, exp) -> str | None:
@@ -144,7 +166,7 @@ def statements(tabs: dict, text: str, rel: str, lib, dialects: list[str]) -> int
     lines, miss = text.splitlines(), 0
     for ln, stmt in _split(text):
         head = re.sub(r"\s+", " ", stmt[:60]).lower()
-        if not head.startswith(("create table", "create unlogged table", "create or replace table", "create temp", "alter table", "comment on table", "drop table")) or head.startswith("create temp"):
+        if not head.startswith(("create table", "create unlogged table", "create or replace table", "create temp", "alter table", "comment on table", "comment on column", "drop table")) or head.startswith("create temp"):
             continue
         x = d = None
         for d in dialects:
@@ -157,7 +179,7 @@ def statements(tabs: dict, text: str, rel: str, lib, dialects: list[str]) -> int
         if x is None or isinstance(x, exp.Command):
             miss += head.startswith("create")
             continue
-        _apply(tabs, x, exp, d, rel, ln, lines)
+        _apply(tabs, x, exp, d, rel, ln, lines, stmt)
     return miss
 
 
@@ -183,11 +205,12 @@ def _one(text: str, a: int, b: int):
         yield text.count("\n", 0, a + lead) + 1, s[lead:]
 
 
-def _apply(tabs: dict, x, exp, d, rel: str, ln: int, lines: list[str]) -> None:
+def _apply(tabs: dict, x, exp, d, rel: str, ln: int, lines: list[str], stmt: str) -> None:
     if isinstance(x, exp.Create):
         if x.kind != "TABLE" or x.this.find(exp.Table) is None:
             return
         got = table(x, exp, d)
+        _inline(got["cols"], stmt)
         old = tabs.get(got["name"].lower())
         note = _note(lines, ln)
         if note and not set(re.findall(r"[^\W_]+", note["t"].lower())) - ECHO - set(got["name"].lower().split("_")) - {got["name"].lower().rstrip("s"), got["name"].lower() + "s"}:
@@ -195,8 +218,15 @@ def _apply(tabs: dict, x, exp, d, rel: str, ln: int, lines: list[str]) -> None:
         why = {"t": note["t"], "at": [rel, note["ln"]]} if note else {"t": got["note"][:200], "at": [rel, ln]} if got.get("note") else None
         if old and len(old["cols"]) > len(got["cols"]):  # the same table written out twice (a schema file and its migrations): the fuller one
             old["why"] = old["why"] or why
+            carry(old["cols"], got["cols"])
             return
+        carry(got["cols"], (old or {}).get("cols", []))
         tabs[got["name"].lower()] = {"name": got["name"], "schema": got["schema"], "cols": got["cols"], "why": why or (old or {}).get("why"), "at": [rel, ln]}
+        return
+    if isinstance(x, exp.Comment) and isinstance(x.this, exp.Column):
+        for c in tabs.get(x.this.table.lower(), {}).get("cols", []):
+            if c["name"].lower() == x.this.name.lower() and x.expression is not None and x.expression.name:
+                c["doc"] = x.expression.name[:200]
         return
     t = x.this if isinstance(x.this, exp.Table) else x.this.find(exp.Table) if x.this is not None else None
     low = t.name.lower() if t is not None else ""
@@ -246,7 +276,7 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.ddl
             "db/002_more.sql": "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS memo text;\nALTER TABLE ONLY public.bookings ADD CONSTRAINT fk FOREIGN KEY (traveler_id) REFERENCES travelers(id);\nALTER TABLE bookings ADD COLUMN gone int;\nALTER TABLE bookings DROP COLUMN gone;\n-- migrate:down\nDROP TABLE bookings;\n",
             "db/010_drop.sql": "drop table old_one;",
             "db/001_init.sql": "\\set x 1\nCREATE FUNCTION f() RETURNS trigger AS $$ BEGIN; CREATE TABLE no (a int); END; $$ LANGUAGE plpgsql;\n\n-- Flight and hotel bookings of a traveler\nCREATE TABLE IF NOT EXISTS public.bookings (\n  id SERIAL PRIMARY KEY, -- the number\n"
-            "  traveler_id INTEGER NOT NULL,\n  status VARCHAR(16) DEFAULT 'a;b',\n  amount NUMERIC(10,2)\n);\nCREATE TABLE travelers (id int, email text, primary key (id));\nCOMMENT ON TABLE travelers IS 'Who travels';\nCREATE TABLE old_one (a int);\nINSERT INTO bookings VALUES (1, 2);\n",
+            "  traveler_id INTEGER NOT NULL,\n  status VARCHAR(16) DEFAULT 'a;b', -- open -- or paid\n  amount NUMERIC(10,2)\n);\nCREATE TABLE travelers (id int, email text, primary key (id));\nCOMMENT ON TABLE travelers IS 'Who travels';\nCOMMENT ON COLUMN public.travelers.email IS 'It''s where the ticket goes';\nCREATE TABLE old_one (a int);\nINSERT INTO bookings VALUES (1, 2);\n",
         }
         for f, t in put.items():
             os.makedirs(os.path.dirname(os.path.join(root, f)), exist_ok=True)
@@ -256,6 +286,8 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.ddl
         assert set(got) == {"bookings", "travelers"} and not bad, (got, bad)
         b = {c["name"]: c for c in got["bookings"]["cols"]}
         assert list(b) == ["id", "traveler_id", "status", "amount", "memo"] and b["id"]["pk"] and b["status"]["type"] == "varchar(16)" and b["traveler_id"]["fk"] == "travelers.id", b
+        assert b["id"]["doc"] == "the number" and b["status"]["doc"] == "open -- or paid" and "doc" not in b["amount"], b
+        assert got["travelers"]["cols"][1]["doc"] == "It's where the ticket goes", got["travelers"]["cols"]
         assert got["bookings"]["why"] == {"t": "Flight and hotel bookings of a traveler", "at": ["db/001_init.sql", 4]}, got["bookings"]["why"]
         assert got["travelers"]["why"]["t"] == "Who travels" and got["travelers"]["cols"][0]["pk"]
     print("ddl ok")
