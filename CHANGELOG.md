@@ -4,6 +4,22 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.58.1 · 2026-12-31
+
+**Infra reads large projects to the end**
+
+### Improved
+
+- The Infra analysis is about 1.7 times faster and reads up to a fixed amount of work instead of a time. The same code gives the same result on a busy computer. If it cannot read to the end, every tab says what may be missing.
+- Model names and addresses are followed through functions, classes and settings objects to the name of their environment variable, and outside APIs are listed by it. When no name is found, the file and line the value comes from are shown.
+- Embedding and chat models called over plain HTTP are listed under Models, and Azure AI Search under Storage.
+- Calls made through a class that wraps an LLM, or in a function handed to a thread, are listed with their callers.
+
+### Fixed
+
+- Large projects showed only some of their stores, tables and models.
+- The description of a file that only opens connections for others, or that does several things, was shown as the purpose of a store, model or API. When it is not certain, no purpose is shown.
+
 ## v1.58.0 · 2026-12-31
 
 **Voice input with ⌘E, and microphones that were not heard**

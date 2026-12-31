@@ -20,14 +20,13 @@ import logging
 import os
 import re
 import sys
-import time
 
 from langgraph_swagger import ddl, resources
 from langgraph_swagger.static import Project
 from langgraph_swagger.uses import _link, _ups
 
 VERSION = 2
-BUDGET = 8.0  # seconds; past it the reading stops and the page says it is partial
+STEPS = 10_000_000  # how much is read before it stops and every tab says so: counted, not timed, so a busy or slow computer gives the same result (200 files, 65,000 lines: 0.6 million, 3 seconds)
 HOLE = "x__hole"
 FN = (ast.FunctionDef, ast.AsyncFunctionDef)
 SIDE = re.compile(r"(^|/)(tests?|testing|docs?|examples?|fixtures|benchmarks?)/|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$")
@@ -219,10 +218,16 @@ class Scope:
 
 
 class Reader:
-    def __init__(self, p: Project, until: float | None = None) -> None:
+    def __init__(self, p: Project) -> None:
         self.p = p
-        self.until = until or time.perf_counter() + BUDGET
+        self.steps = self.hops = 0
+        self.path: set = set()
+        self.also: dict[str, dict] = {}  # variable -> the others the same value can come from
+        self.sent: list[tuple] = []  # HTTP calls that ask a model or a search index
+        self._impl: dict[tuple, list] = {}
+        self._inner: dict[tuple, tuple | None] = {}
         self.partial = False
+        self.left: list[str] = []  # files not read when it stopped
         self.lib = _sqlglot()
         self.fns: dict[str, Fn] = {}
         self.byname: dict[str, list[Fn]] = collections.defaultdict(list)
@@ -236,6 +241,7 @@ class Reader:
         self.notes: list[str] = []
         self.sinks: dict[str, tuple[str, str]] = {}  # function id -> (parameter that is SQL, db kind)
         self._made: dict[tuple, dict] = {}
+        self._set: dict[tuple, dict] = {}
         self._madet: dict = {}
         self._calls: dict[str, list] = collections.defaultdict(list)
         self._globals: dict[tuple, list] = collections.defaultdict(list)
@@ -323,7 +329,7 @@ class Reader:
         walk(tree.body, "", None, None)
         f = Fn(mod, "", tree, None, None)
         self.fns[f.id] = f
-        for n in ast.walk(tree):
+        for n in _all(tree):
             if isinstance(n, (ast.Assign, ast.AnnAssign)) and isinstance(n.value, (ast.List, ast.Tuple, ast.Set)):
                 for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
                     if isinstance(t, (ast.Name, ast.Attribute)):
@@ -333,6 +339,30 @@ class Reader:
                     nm = t.id if isinstance(t, ast.Name) else t.attr if isinstance(t, ast.Attribute) else None
                     if nm:
                         self._consts[nm].add(n.value.value)
+
+    def _sets(self, k: tuple[str, str]) -> dict[str, set]:
+        """name -> the constants (None: something else) a class gives it anywhere inside."""
+        if k not in self._set:
+            out = self._set[k] = collections.defaultdict(set)
+            for n in ast.walk(self.classes[k]):
+                if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None:
+                    for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                        nm = getattr(t, "attr", None) or getattr(t, "id", None)
+                        if nm:
+                            out[nm].add(n.value.value if isinstance(n.value, ast.Constant) else None)
+        return self._set[k]
+
+    def _selfs(self, s: ast.AST) -> dict[str, list]:
+        """name -> the statements of a method that assign ``self.name``."""
+        got = getattr(s, "selfs", None)
+        if got is None:
+            got = s.selfs = collections.defaultdict(list)  # type: ignore[attr-defined]
+            for n in ast.walk(s):
+                if isinstance(n, (ast.Assign, ast.AnnAssign)):
+                    for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                        if isinstance(t, ast.Attribute) and getattr(t.value, "id", "") in ("self", "cls") and n not in got[t.attr]:
+                            got[t.attr].append(n)
+        return got
 
     def _drivers(self) -> set[str]:
         out = set()
@@ -655,17 +685,20 @@ class Reader:
         key = (f.id, name)
         if key not in self._given:
             self._given[key] = got = None
+            made = set()
             for sc, e in self.sites(f, name) if isinstance(f.node, FN) else ():
                 t = self.typ(sc, e) if isinstance(e, (ast.Name, ast.Attribute, ast.Call, ast.BinOp)) else None
                 got = resources.both(got, t) if t and t[0] in ("model", "sdk", "web", "saver") else got
-            self._given[key] = got
+                made |= {t} if t and t[0] == "inst" else set()
+            self._given[key] = got or (made.pop() if len(made) == 1 else None)  # an object of the project, when every caller gives the same kind
         return self._given[key]
 
     def at(self, f: Fn, stop: ast.AST) -> Scope:
         """The scope of ``f`` as it is when ``stop`` runs."""
         sc = self.scope(f)
-        for n in _own(f.node):
-            if n is stop:
+        i = _places(f.node).get(id(stop), 1 << 60)
+        for j, n in _binds(f.node):
+            if j >= i:
                 break
             self.bind(sc, n)
         return sc
@@ -685,13 +718,13 @@ class Reader:
                 if isinstance(s, FN):
                     if s.name == name and any(_attr(d) in ("property", "cached_property") for d in s.decorator_list):
                         got = got or self.returns(self.fns[f"{m}::{q}.{name}"])
-                    hits = [n for n in ast.walk(s) if isinstance(n, (ast.Assign, ast.AnnAssign)) and any(isinstance(t, ast.Attribute) and t.attr == name and getattr(t.value, "id", "") in ("self", "cls") for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+                    hits = self._selfs(s).get(name)
                     if hits and not got and f"{m}::{q}.{s.name}" in self.fns:
                         sc = self.scope(self.fns[f"{m}::{q}.{s.name}"])
                         if s.name == "__init__":
                             sc.strs.update(self.made(k))
                             sc.vars.update(self._madet.get(k, {}))
-                        for n in _own(s):
+                        for _j, n in _binds(s):
                             self.bind(sc, n)
                             if n in hits:
                                 got = got or (self.typ(sc, n.value) if n.value is not None else None) or self.ann(m, getattr(n, "annotation", None))
@@ -705,13 +738,13 @@ class Reader:
             if f.mod not in self._mvars:
                 self._mvars[f.mod] = {}
                 sc = Scope(f, self._mvars[f.mod], {})
-                for n in _own(f.node):
+                for _j, n in _binds(f.node):
                     self.bind(sc, n)
             return Scope(f, dict(self._mvars[f.mod]), {})
         base = self.scope(f.outer) if f.outer else self.scope(self.fns[f"{f.mod}::"])
         sc = Scope(f, base.vars, base.strs)
         if f.outer:
-            for n in _own(f.outer.node):
+            for _j, n in _binds(f.outer.node):
                 self.bind(sc, n)
         a = f.node.args
         every = [*a.posonlyargs, *a.args, *a.kwonlyargs]
@@ -726,6 +759,7 @@ class Reader:
 
     def bind(self, sc: Scope, n: ast.AST) -> None:
         """What a statement gives a name: its type, its text, the rows it loops over."""
+        self.steps += 1
         if isinstance(n, (ast.With, ast.AsyncWith)):
             for it in n.items:
                 if isinstance(it.optional_vars, ast.Name):
@@ -808,7 +842,7 @@ class Reader:
     def row_of(self, sc: Scope, e: ast.AST) -> tuple | None:
         """The one table class an expression speaks of (``session.query(User).first()``, ``result`` of ``select(User)``)."""
         found = set()
-        for n in ast.walk(e):
+        for n in _all(e):
             if isinstance(n, ast.Name):
                 t = sc.vars.get(n.id)
                 if t and t[0] == "row":
@@ -922,8 +956,8 @@ class Reader:
         if k:
             return ("row", k) if k in self.models else ("inst", k)
         if isinstance(e.func, ast.Attribute):
-            b = self.typ(sc, e.func.value, depth + 1)
             a = e.func.attr
+            b = self.inner(self.typ(sc, e.func.value, depth + 1), a)
             if b and b[0] in ("model", "sdk"):
                 return resources.chained(self, sc, e, b)
             if b and b[0] in ("web", "saver", "rt"):
@@ -1033,8 +1067,7 @@ class Reader:
                 if me and isinstance(self.made(k).get(e.attr), str):
                     return self.made(k)[e.attr]
                 for m, q in self.mro(k) if k else ():
-                    vals = {n.value.value if isinstance(n.value, ast.Constant) else None for n in ast.walk(self.classes[(m, q)]) if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None
-                            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if (getattr(t, "attr", None) or getattr(t, "id", None)) == e.attr}  # fmt: skip
+                    vals = set(self._sets((m, q)).get(e.attr, ()))
                     if vals:
                         v = vals.pop() if len(vals) == 1 else None
                         return v if isinstance(v, str) else None
@@ -1100,7 +1133,7 @@ class Reader:
             o = sc.fn
             while o:  # a function defined inside this one or around it
                 g = self.fns.get(f"{mod}::{o.qual}.{f.id}") if o.qual else None
-                if g and g.cls is None:
+                if g:
                     return [g]
                 o = o.outer
             g = self.fn_of(mod, f)
@@ -1135,6 +1168,7 @@ class Reader:
                     return []  # a client's own method
         if k:
             got = [m for m in [self.method(k, f.attr)] if m]
+            got += [m for c in self.behind(k) if (m := self.method(c, f.attr)) and m not in got]
             todo, seen = [k], set()
             while todo:  # a base class calling what its subclasses define
                 for s in self.subs.get(todo.pop(), ()):
@@ -1149,12 +1183,38 @@ class Reader:
         same = self.byname.get(f.attr, ())
         return list(same) if len(same) == 1 and same[0].cls and "_" in f.attr.strip("_") else []
 
+    def inner(self, t: tuple | None, name: str) -> tuple | None:
+        """An object that hands what it does not know to the one inside (``def __getattr__(self, n): return getattr(self._llm, n)``) is that one."""
+        if not t or t[0] != "inst" or self.method(t[1], name):
+            return t
+        if t[1] not in self._inner:
+            self._inner[t[1]] = None
+            f = self.method(t[1], "__getattr__")
+            c = next((n for n in _own(f.node) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "getattr" and len(n.args) > 1 and isinstance(n.args[0], ast.Attribute)), None) if f else None
+            got = self.typ(self.scope(f), c.args[0]) if c else None
+            self._inner[t[1]] = got if got and got[0] in ("model", "sdk", "web") else None
+        return self._inner[t[1]] or t
+
+    def behind(self, k: tuple[str, str]) -> list:
+        """The classes a Protocol stands for: what the functions declared to return it make."""
+        if k not in self._impl:
+            self._impl[k] = got = []
+            if any(_attr(b.value if isinstance(b, ast.Subscript) else b) == "Protocol" for b in self.classes[k].bases):
+                for f in self.fns.values():
+                    if isinstance(f.node, FN) and f.node.returns is not None and self.cls_of(f.mod, f.node.returns) == k:
+                        for n in _own(f.node):
+                            c = self.cls_of(f.mod, n.value.func) if isinstance(n, ast.Return) and isinstance(n.value, ast.Call) else None
+                            if c and c != k and c not in got:
+                                got.append(c)
+        return self._impl[k]
+
     # ------------------------------------------------------------------ reading
     def run(self) -> None:
-        todo = list(self.fns.values())
-        for f in todo:
-            if time.perf_counter() > self.until:
+        todo = sorted(self.fns.values(), key=lambda f: not self.near(f.mod))  # what speaks to a database, a model or the web comes first
+        for i, f in enumerate(todo):
+            if self.steps > STEPS:
                 self.partial = True
+                self.left = sorted({self.p.rel(g.mod) for g in todo[i:]})
                 break
             try:
                 self.read(f)
@@ -1162,12 +1222,12 @@ class Reader:
                 self.unknown.append({"why": "parse", "file": self.p.rel(f.mod), "line": f.line})
         for _ in range(3):  # a helper that runs the SQL it is given: read its callers' SQL
             new = {k: v for k, v in self.sinks.items() if k not in getattr(self, "_done", {})}
-            if not new or self.partial:
+            if not new:
                 break
             self._done = dict(self.sinks)
             self._called = getattr(self, "_called", set())
             for f in todo:
-                if time.perf_counter() > self.until:
+                if self.steps > 2 * STEPS:
                     self.partial = True
                     break
                 if any(isinstance(n, ast.Call) and _attr(n) in {self.fns[k].name for k in new} for n in _own(f.node)):
@@ -1178,11 +1238,15 @@ class Reader:
                 f = self.fns[k]
                 self.unknown.append({"why": "sql", "file": self.p.rel(f.mod), "line": f.line})
 
+    def near(self, mod: str) -> bool:
+        """The file itself imports a database, model or web library."""
+        return any((b or a or "").split(".")[0] in FIRST or (b or "").startswith(("langgraph.checkpoint", "langgraph.store")) for b, a in self.p._imports(mod).values())
+
     def dynamic_savers(self) -> None:
         """``getattr(import_module(...), "AsyncPostgresSaver")``: the class is only named as text."""
         have = {s["cls"].removeprefix("Async") for s in self.savers}
         for m in self.mods:
-            for n in ast.walk(self.p.trees[m]):
+            for n in _all(self.p.trees[m]):
                 v = n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else ""
                 k = v.removeprefix("Async")
                 if k in SAVERS and k not in have and not isinstance(getattr(n, "up", None), ast.Expr):
@@ -1282,7 +1346,7 @@ class Reader:
     def call(self, sc: Scope, n: ast.Call) -> None:
         a, mod = _attr(n), sc.fn.mod
         base = n.func.value if isinstance(n.func, ast.Attribute) else None
-        t = self.typ(sc, base) if base is not None else None
+        t = self.inner(self.typ(sc, base), a) if base is not None else None
         self.connection(sc, n)
         resources.call(self, sc, n, a, t)
         if t and t[0] == "saver" and a in (LG_CK if t[1] == "ck" else LG_STORE):
@@ -1663,21 +1727,22 @@ class Reader:
         for f in self.fns.values():
             for g in f.calls:
                 up[g].add(f.id)
-        out = {}
-        for q in {a["fn"] for a in self.acc} | {s["fn"] for s in self.savers} | {x["fn"] for x in self.lg} | resources.ids(self):
-            seen, todo, who = {q}, [q], set()
+        def who(q: str) -> list:
+            seen, todo, got = {q}, [q], set()
             while todo:
                 x = todo.pop()
                 r = self.fns[x].role
                 if r:
-                    who |= {(r[0], nm) for nm in r[1:]}
+                    got |= {(r[0], nm) for nm in r[1:]}
                     continue
                 for y in up[x]:
                     if y not in seen:
                         seen.add(y)
                         todo.append(y)
-            out[q] = sorted(who)
-        return out
+            return sorted(got)
+
+        self.who = who
+        return {q: who(q) for q in {a["fn"] for a in self.acc} | {s["fn"] for s in self.savers} | {x["fn"] for x in self.lg} | resources.ids(self)}
 
 
 def _every(f: Fn) -> set[str]:
@@ -1706,6 +1771,32 @@ def _own(node: ast.AST) -> list:
     got = getattr(node, "own", None)
     if got is None:
         got = node.own = list(_walk(node))  # type: ignore[attr-defined]
+    return got
+
+
+BINDS = (ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.comprehension, ast.AugAssign, ast.NamedExpr, ast.Assign, ast.AnnAssign)
+
+
+def _binds(node: ast.AST) -> list:
+    """The part of ``_own`` that gives a name something, each with its place in it."""
+    got = getattr(node, "binds", None)
+    if got is None:
+        got = node.binds = [(i, n) for i, n in enumerate(_own(node)) if isinstance(n, BINDS)]  # type: ignore[attr-defined]
+    return got
+
+
+def _places(node: ast.AST) -> dict[int, int]:
+    got = getattr(node, "places", None)
+    if got is None:
+        got = node.places = {id(n): i for i, n in reversed(list(enumerate(_own(node))))}  # type: ignore[attr-defined]
+    return got
+
+
+def _all(node: ast.AST) -> list:
+    """``ast.walk``, kept: the same classes and expressions are asked many times."""
+    got = getattr(node, "every", None)
+    if got is None:
+        got = node.every = list(ast.walk(node))  # type: ignore[attr-defined]
     return got
 
 
@@ -1751,6 +1842,10 @@ def _keys(x: ast.AST, r: Reader | None = None, sc: Scope | None = None) -> tuple
             if isinstance(y, (ast.Assign, ast.AnnAssign)) and isinstance(y.value, ast.Dict) and any(getattr(t, "id", None) == x.id for t in (y.targets if isinstance(y, ast.Assign) else [y.target])):
                 return _keys(y.value)
         return [], True
+    if isinstance(x, ast.Call) and r and sc:  # insert_one(_doc("USER", text)): the dict that function returns
+        f = r.callee(sc, x.func)
+        got = [_keys(n.value) for n in _own(f[0].node) if isinstance(n, ast.Return) and n.value is not None] if len(f) == 1 and f[0].name != "__init__" else []
+        return sorted({k for g in got for k in g[0]}), not got or any(g[1] for g in got)
     if not isinstance(x, ast.Dict):
         return [], True
     out, some = [], False
@@ -1984,7 +2079,7 @@ def growth(model: dict, r: Reader) -> dict:
         row["lv"] = 2 if any(w["k"] == "double" for w in row["why"]) else 1 if row["why"] else 0
         for k in ("w", "again", "r"):
             row[k] = [{"who": a, "at": b} for a, b in sorted(row[k].items())]
-    exits = [[r.p.rel(m), n.lineno] for m in r.mods for n in ast.walk(r.p.trees[m]) if isinstance(n, ast.Call) and getattr(_kw(n, "durability"), "value", None) == "exit"]
+    exits = [[r.p.rel(m), n.lineno] for m in r.mods for n in _all(r.p.trees[m]) if isinstance(n, ast.Call) and getattr(_kw(n, "durability"), "value", None) == "exit"]
     dele = []
     for f in r.fns.values():
         for n in _own(f.node):
@@ -2060,6 +2155,7 @@ LABEL = {"postgres": "PostgreSQL", "mysql": "MySQL", "sqlite": "SQLite", "mssql"
 
 LIBS = {"pymilvus": "milvus", "neo4j": "neo4j", "elasticsearch": "elastic", "opensearchpy": "elastic", "weaviate": "weaviate", "pinecone": "pinecone", "chromadb": "chroma", "qdrant_client": "qdrant",
         "cassandra": "cassandra", "lancedb": "lancedb", "pymongo": "mongo", "motor": "mongo", "redis": "redis"}  # fmt: skip
+FIRST = {*LIBS, *KNOWN, *SQL_CTORS, *resources.WEB, *(k.split(".")[0] for k in resources.SDK), "azure", "boto3", "aioboto3", "google", "langchain_openai", "sqlalchemy", "sqlmodel", "supabase", "urllib"} - {"fastapi", "pydantic", "langchain", "langgraph"}
 
 
 def attach(model: dict, root: str, exclude: tuple[str, ...] = (), p: Project | None = None) -> None:
@@ -2091,16 +2187,21 @@ def _stores(r: Reader, inf: dict, out: dict, home: str) -> list[dict]:
         rows.setdefault(t["db"], [])
         t["acc"].sort(key=lambda a: (a["rw"] == "read", ["lib"] != [w[0] for w in a["who"]], not a["who"], a["at"][0] or "", a["at"][1] or 0))
     for c in r.conn:
-        row = {"what": c["what"], "env": sorted((n for n in c["env"] if kinds.get(n) != "secret" or resources.addressy(n)), key=lambda n: 0 if kinds.get(n) == "address" or resources.addressy(n) else 1), "at": [c["file"], c["line"]]}
+        row = {"what": c["what"], "env": sorted((n for n in c["env"] if resources.addressy(n) or kinds.get(n) != "secret" and (n in kinds or not any(x in n.lower() for x in resources.SECRET))), key=lambda n: 0 if kinds.get(n) == "address" or resources.addressy(n) else 1), "at": [c["file"], c["line"]]}
         l = rows.setdefault(home if c["kind"] == "sql" else c["kind"], [])
         if row not in l:
             l.append(row)
-    done = []
+    done: list[dict] = []
+    r.uses = resources.uses(r)
     for kind, conn in rows.items():
         ts = [t for t in out.values() if t["db"] == kind]
         lib, own = [t for t in ts if t.get("lib")], [t for t in ts if not t.get("lib")]
         mine, other = [c for c in conn if c["what"] in libs], [c for c in conn if c["what"] not in libs]
         a, b = {c["env"][0] for c in mine if c["env"] and resources.addressy(c["env"][0])}, {c["env"][0] for c in other if c["env"]}
+        busy = {x["file"] for x in r.acc if x["kind"] == kind}
+        if a and b - a and not any(c["at"][0] in busy for c in other if c["env"][:1] and c["env"][0] in a):  # a pool made only to be given to the checkpointer
+            mine, other = [c for c in conn if c in mine or c["env"][:1] and c["env"][0] in a], [c for c in other if not (c["env"][:1] and c["env"][0] in a)]
+            b -= a
         base = {"kind": kind, "label": LABEL.get(kind, kind), "type": TYPE.get(kind) or ("Relational" if kind in SQL_KINDS else "Vector")}
         split = lib and a and b and not a & b
         for sid, l, c in [(kind, own, other), (kind + ".lg", lib, mine)] if split else [(kind, ts, conn)]:
@@ -2108,7 +2209,8 @@ def _stores(r: Reader, inf: dict, out: dict, home: str) -> list[dict]:
             if lib and (l is lib or not own):
                 s["lib"] = True
             else:
-                s["why"] = resources.first_doc(r, dict.fromkeys(x["at"][0] for x in c if x["what"] not in libs))
+                at = {tuple(x["at"]) for x in c if x["what"] not in libs}
+                s["why"] = resources.store_doc(r, kind, [x for x in r.conn if (home if x["kind"] == "sql" else x["kind"]) == kind and (x["file"], x["line"]) in at])
             for t in l:
                 t["s"] = sid
             if l or c:
@@ -2268,13 +2370,19 @@ def result(model: dict, r: Reader) -> dict:
     stores = _stores(r, inf, out, home)
     seen = set()
     unknown = [u for u in r.unknown if (k := (u["why"], u.get("kind"), u["file"], u["line"])) not in seen and not seen.add(k)]
+    first: dict[str, tuple] = {}
+    for m in r.mods:
+        for n in _all(r.p.trees[m]):
+            if isinstance(n, (ast.Import, ast.ImportFrom)):
+                for nm in [(getattr(n, "module", "") or "").split(".")[0], *(a.name.split(".")[0] for a in n.names if isinstance(n, ast.Import))]:
+                    first.setdefault(nm, (m, n.lineno))
     for lib, kind in LIBS.items():  # a database client is imported and no read or write of it was found: say so
-        at = next(((m, n.lineno) for m in r.mods for n in ast.walk(r.p.trees[m]) if isinstance(n, (ast.Import, ast.ImportFrom)) and lib in [(getattr(n, "module", "") or "").split(".")[0], *(a.name.split(".")[0] for a in n.names if isinstance(n, ast.Import))]), None) if kind not in {s["kind"] for s in stores} else None
+        at = first.get(lib) if kind not in {s["kind"] for s in stores} else None
         if at:
             unknown.append({"why": "lib", "kind": kind, "file": r.p.rel(at[0]), "line": at[1]})
     order = {k: i for i, k in enumerate(LABEL)}
     tabs = sorted(out.values(), key=lambda t: (order.get(t["db"], 99), not t.get("lib"), bool(t.get("unk")), 0 if t.get("lib") else t["n"].lower()))
-    return {"v": VERSION, "parser": bool(r.lib), "partial": r.partial, "stores": sorted(stores, key=lambda s: (order.get(s["kind"], 99), bool(s.get("lib")))), "tables": tabs,
+    return {"v": VERSION, "parser": bool(r.lib), "partial": r.partial, **({"left": [len(r.left), r.left[:5]]} if r.left else {}), "stores": sorted(stores, key=lambda s: (order.get(s["kind"], 99), bool(s.get("lib")))), "tables": tabs,
             "unknown": unknown, "savers": savers, "ck": growth(model, r)}
 
 
@@ -2302,6 +2410,9 @@ def summary_md(model: dict, key: str = "") -> str:
                                                        *(f"- {c['name']}: {c['type'] or 'type unknown'}{' PK' if c['pk'] else ''}{' FK ' + c['fk'] if c['fk'] else ''}" for c in t["cols"][:60]), *_use(t)))
     lines = ["", "## Data the code reads and writes (from the source; sizes are not known here)"]
     lines += ["- SQL text was not read (sqlglot could not be loaded): tables may be missing"] if not d["parser"] else []
+    if d.get("left") or d["partial"]:
+        n, some = d.get("left") or (0, [])
+        lines.append(f"- NOT COMPLETE: the project is too large to read to the end, so storage, tables, models, APIs and callers may be missing ({n} files not read: {', '.join(some)}{', ...' if n > len(some) else ''})")
     for t in d["tables"]:
         n = {rw: len({tuple(w) for a in t["acc"] if a["rw"] in (rw, "both") for w in a["who"]}) for rw in ("write", "read")}
         lines.append(f"- {LABEL.get(t['db'], t['db'])} `{t['n'] or 'name decided at run time'}`: written by {n['write']}, read by {n['read']}{' (LangGraph)' if t.get('lib') else ''}")
@@ -2309,8 +2420,10 @@ def summary_md(model: dict, key: str = "") -> str:
         lines.append(f"- not resolved ({len(d['unknown'])}): " + ", ".join(f"{u['file']}:{u['line']} ({u['why']})" for u in d["unknown"][:20]))
     if d.get("models") or d.get("apis"):
         by = lambda x: ", ".join(dict.fromkeys(n for c in x["calls"] for _k, n in c["who"])) or "no caller found"  # noqa: E731
-        lines += [f"- {m['type']} model `{m['envn'] or m['n'] or 'name not found'}` ({m.get('cls') or 'client not found'}{', endpoint ' + m['env'][0] if m.get('env') else ''}): called by {by(m)}" for m in d["models"]]
-        lines += [f"- {a['type']} `{a['n'] or 'address not found'}`: " + ", ".join(dict.fromkeys(c["ep"] for c in a["calls"][:12])) + f"; called by {by(a)}" for a in d["apis"]]
+        at = lambda p: f" (value comes from {p[0]}:{p[1]})" if p else ""  # noqa: E731
+        alt = lambda l: f" or {', '.join(l)}" if l else ""  # noqa: E731
+        lines += [f"- {m['type']} model `{m['envn'] or m['n'] or 'name not found'}`{alt((m.get('also') or {}).get(m['envn']))}{'' if m['envn'] or m['n'] else at(m.get('from'))} ({m.get('cls') or 'client not found'}{', endpoint ' + m['env'][0] + alt((m.get('also') or {}).get(m['env'][0])) if m.get('env') else ''}): called by {by(m)}" for m in d["models"]]
+        lines += [f"- {a['type']} `{a['n'] or 'address not found'}`{alt(a.get('also'))}{'' if a['n'] else at((a.get('from') or [None])[0])}: " + ", ".join(dict.fromkeys(c["ep"] for c in a["calls"][:12])) + f"; called by {by(a)}" for a in d["apis"]]
         lines += [f"- not connected from this code (this is not an outage): {o['label']} `{o['n']}` {o['at'][0]}:{o['at'][1]}" for o in d["off"]]
     kinds = sorted({s["cls"] for s in d["savers"]})
     lines.append("- checkpointer: " + (", ".join(kinds) if kinds else "none found in the code"))
@@ -2477,5 +2590,123 @@ def _demo() -> None:  # self-check: python -m langgraph_swagger.dbmap
     print("dbmap ok")
 
 
+def _demo_names() -> None:
+    """Where a name, an address and a purpose come from; and a reading that stops says what it did not read."""
+    import tempfile
+    import textwrap
+
+    files = {
+        "conf.py": """
+            '''Settings of the service.'''
+            import os
+            class Conf:
+                def __init__(self): self.d = dict(os.environ)
+                def get(self, name, default=None):
+                    return os.environ.get(name, default)
+            conf = Conf()
+            """,
+        "login.py": """
+            '''Token helper for the database.'''
+            import asyncpg
+            async def open_with_token(dsn):
+                return await asyncpg.connect(dsn)
+            """,
+        "chats.py": """
+            '''Chats of every trip.'''
+            import os, asyncpg
+            async def pool():
+                global P
+                P = await asyncpg.create_pool(os.environ["CHATS_DB_URL"])
+                return P
+            async def last(c):
+                return await (await asyncpg.create_pool(os.environ["CHATS_DB_URL"])).fetch("SELECT id FROM chats WHERE c = $1", c)
+            """,
+        "saver.py": """
+            import os
+            from psycopg_pool import AsyncConnectionPool
+            from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+            async def saver():
+                pool = AsyncConnectionPool(conninfo=os.environ["STEPS_DB_URL"])
+                return AsyncPostgresSaver(pool)
+            """,
+        "ask.py": """
+            '''Plans and vectors.'''
+            import json, httpx, urllib.request
+            from conf import conf
+            from langchain_openai import ChatOpenAI
+            def plan_settings():
+                return conf.get("trip-plan-url"), conf.get("trip-plan-model")
+            def planner():
+                '''The model that plans a trip.'''
+                url, name = plan_settings()
+                return ChatOpenAI(model=name, base_url=url)
+            MODES = {"search": {"model": conf.get("trip-vector-model"), "url": conf.get("trip-vector-url")}}
+            class Vectors:
+                '''Vectors from the model server.'''
+                def __init__(self, mode):
+                    self.base = MODES[mode]["url"]
+                    self.model = MODES[mode]["model"]
+                def make(self, text):
+                    return httpx.post(f"{self.base}/v1/embeddings", json={"model": self.model, "input": text}).json()
+            vectors = Vectors("search")
+            def look(q):
+                req = urllib.request.Request(conf.get("trip-index-url") + "/indexes/trips/docs/search?api-version=1", data=json.dumps({"search": q}).encode(), method="POST")
+                return urllib.request.urlopen(req).read()
+            def _fare_base():
+                return conf.get("trip-fare-url") or conf.get("trip-old-fare-url")
+            def fare(path):
+                return httpx.get(_fare_base() + path)
+            def other(where):
+                return httpx.get(where.address + "/seats")
+            """,
+        "log.py": """
+            import os
+            from pymongo import MongoClient
+            logs = MongoClient(os.environ["LOGS_URL"])["trip"]["logs"]
+            def _row(role, text):
+                return {"role": role, "text": text}
+            def keep(text):
+                logs.insert_one(_row("user", text))
+            """,
+        "nodes.py": """
+            import ask
+            def plan(state):
+                ask.vectors.make("x"); ask.look("x"); ask.fare("/fares"); ask.other(state["w"])
+                return {"plan": ask.planner().invoke(state["q"])}
+            """,
+    }  # fmt: skip
+    global STEPS
+    with tempfile.TemporaryDirectory() as d:
+        for n, t in files.items():
+            with open(os.path.join(d, n), "w", encoding="utf-8") as fh:
+                fh.write(textwrap.dedent(t))
+        base = lambda: {"graphs": [{"id": "main", "nodes": [{"name": "plan", "func": {"file": "nodes.py", "line": 3, "qualname": "plan"}}], "edges": []}], "schemas": {}, "entrypoints": [], "tools": []}  # noqa: E731
+        attach(m := base(), d)
+        got = m["data"]
+        md = {x["type"]: x for x in got["models"]}
+        assert (md["LLM"]["envn"], md["LLM"]["env"], md["LLM"]["why"]["t"]) == ("trip-plan-model", ["trip-plan-url"], "The model that plans a trip."), md["LLM"]
+        assert (md["Embedding"]["envn"], md["Embedding"]["env"], md["Embedding"]["why"]["t"]) == ("trip-vector-model", ["trip-vector-url"], "Vectors from the model server."), md["Embedding"]
+        assert md["Embedding"]["calls"][0]["who"] == [["node", "main › plan"]], md["Embedding"]
+        ap = {a["n"]: a for a in got["apis"]}
+        assert set(ap) == {"trip-fare-url", None} and ap["trip-fare-url"]["also"] == ["trip-old-fare-url"] and not ap["trip-fare-url"]["why"], ap  # ask.py does several things: its first line is not about this API
+        assert ap[None]["from"][0][0] == "ask.py", ap[None]
+        st = {(s["kind"], bool(s.get("lib"))): s for s in got["stores"]}
+        assert st[("postgres", False)]["why"]["t"] == "Chats of every trip.", got["stores"]  # not the token helper's
+        assert "STEPS_DB_URL" in str(st[("postgres", True)]) and "STEPS_DB_URL" not in str(st[("postgres", False)]), got["stores"]
+        assert "trip-index-url" in str(st[("search", False)]) and not st[("search", False)]["why"], got["stores"]
+        assert [c["name"] for t in got["tables"] if t["n"] == "logs" for c in t["cols"]] == ["role", "text"], got["tables"]
+        said = summary_md(m)
+        assert "trip-fare-url` or trip-old-fare-url" in said and "value comes from ask.py:" in said and "NOT COMPLETE" not in said, said
+        attach(m2 := base(), d)
+        assert m2["data"] == got  # the same code, the same page
+        keep, STEPS = STEPS, 40
+        try:
+            attach(m3 := base(), d)
+        finally:
+            STEPS = keep
+        assert m3["data"]["partial"] and m3["data"]["left"][0] and "NOT COMPLETE" in summary_md(m3), m3["data"]
+
+
 if __name__ == "__main__":
+    _demo_names()
     _demo()

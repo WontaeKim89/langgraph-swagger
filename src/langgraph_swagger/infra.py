@@ -32,7 +32,7 @@ except ImportError:  # the app's own Python (a map drawn without the project's e
 
 VERSION = 1
 MAX_BYTES = 1_000_000
-BUDGET = 5.0  # seconds; past it the scan stops and says "일부만 읽음"
+LIMIT = 100_000_000  # characters read (YAML and Terraform count ten times: slow to parse). Counted, not timed: a busy computer must not change the result
 MAX_RESOURCES = 200
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".terraform", "dist", "build",
              ".langgraph-swagger", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".tox", "site-packages"}  # fmt: skip
@@ -94,7 +94,7 @@ def _line(text: str, idx: int) -> int:
 class _Scan:
     def __init__(self, root: Path) -> None:
         self.root = root
-        self.t0 = time.perf_counter()
+        self.t0 = time.process_time()
         self.res: list[dict] = []
         self.env_def: list[dict] = []  # {name, source, file, line, resource, ref, conf}
         self.env_set: dict[str, list] = {}  # NAME -> where the code sets it itself (os.environ["X"] = ...)
@@ -103,7 +103,8 @@ class _Scan:
         self.revs: dict[str, dict] = {}
         self.counts: dict[str, int] = {}
         self.skipped: list[dict] = []
-        self.partial = 0
+        self.partial = self.spent = 0
+        self.stopped = False
         self.notes: list[str] = []
         self.kustomize: list[str] = []
         self.variants: set[str] = set()
@@ -121,10 +122,11 @@ class _Scan:
 
     def run(self) -> None:
         for p in self.files():
-            if not self.partial and time.perf_counter() - self.t0 > BUDGET:
-                self.skipped.append({"file": "…", "reason": "time"})
+            if self.spent > LIMIT and not self.stopped:
+                self.stopped = True
+                self.skipped.append({"file": p.relative_to(self.root).as_posix(), "reason": "limit"})
                 self.partial += 1
-            if self.partial:  # the environment is still looked for: a wrong list of variables is worse than a slow map
+            if self.stopped:  # the environment is still looked for: a wrong list of variables is worse than a slow map
                 if p.suffix == ".py":
                     try:
                         text = p.read_text("utf-8", errors="replace") if p.stat().st_size <= MAX_BYTES else ""
@@ -149,6 +151,8 @@ class _Scan:
             except Exception:  # one odd file never breaks the map
                 self.skipped.append({"file": rel, "reason": "parse"})
                 continue
+            finally:
+                self.spent += len(text) * (1 if kind == "python" else 10)
             if got is not False:
                 self.counts[kind if kind != "yaml" else got or "yaml"] = self.counts.get(kind if kind != "yaml" else got or "yaml", 0) + 1
         self.finish_tf()
@@ -929,26 +933,26 @@ class _Scan:
     # ------------------------------------------------------------------ os.getenv / os.environ
     def environ(self, model: dict, exclude: tuple = (), imports: tuple = ()) -> None:
         """Every read of the environment: which names it can be, whether it stops without them, and whether a run gets there."""
-        until = time.perf_counter() + 2 * BUDGET
+        spent, whole = 0, True
         trees: dict[str, ast.Module] = {}
         for rel in sorted(self.py, key=lambda f: f not in self.envy):
-            if time.perf_counter() > until:
-                if "time" not in {x["reason"] for x in self.skipped}:
-                    self.skipped.append({"file": "…", "reason": "time"})
+            x = self.py[rel]
+            spent += len(x) if isinstance(x, str) else 0
+            if spent > LIMIT:
+                if "limit" not in {y["reason"] for y in self.skipped}:
+                    self.skipped.append({"file": rel, "reason": "limit"})
+                whole = False
                 break
             try:
-                x = self.py[rel]
                 tree = ast.parse(x) if isinstance(x, str) else x
                 envnames.prepare(tree)
                 trees[rel] = tree
             except (SyntaxError, ValueError, RecursionError):
                 continue
-        else:
-            until = 0.0
-        if until:  # not every file was seen: then nothing is said about what a run reaches
+        if not whole:  # not every file was seen: then nothing is said about what a run reaches
             model = {}
         start = {*(model.get("meta") or {}).get("ran", []), *envnames.roots_of(self.root)} if model else ()
-        N = envnames.Names(trees, model, exclude, start, imports if model else (), bool(until))
+        N = envnames.Names(trees, model, exclude, start, imports if model else (), not whole)
 
         def where(rel: str, n: ast.AST | None = None) -> dict:
             if rel not in N.files:
@@ -1100,7 +1104,7 @@ class _Scan:
             tables.append(t)
         tables.sort(key=lambda t: t["name"].lower())
         cov = {"files": sum(self.counts.values()), "by_kind": dict(sorted(self.counts.items())), "partial": self.partial,
-               "seconds": round(time.perf_counter() - self.t0, 3), "skipped": self.skipped[:50],
+               "seconds": round(time.process_time() - self.t0, 3), "skipped": self.skipped[:50],
                "kustomize": self.kustomize, "notes": self.notes[:20]}  # fmt: skip
         if getattr(self, "alembic_heads", None):
             cov["alembic_heads"] = self.alembic_heads
