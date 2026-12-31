@@ -211,7 +211,7 @@ function renderInfra() {
   const tab = ([id, l, n]) => `<button role="tab" aria-selected="${sub === id}" data-ix="${id}">${l}${n === "" ? "" : `<span class="n num">${n}</span>`}</button>`;
   v.innerHTML = head + (sub === "arch" ? top : "") + notes + `<div class="ix-work${right ? "" : " nodrawer"}"><div class="panel" style="position:relative"><div class="panel-h ix-bar">
     <div class="ix-tabs" role="tablist" aria-label="Infra">${tabs.map(tab).join("")}</div>
-    <div class="ix-tabs ix-side" role="tablist" aria-label="Infra 설정">${side.map(tab).join("")}</div></div>${act ? `<div class="rs-bar">${act}</div>` : ""}${menu}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
+    <div class="ix-tabs ix-side" role="tablist" aria-label="Infra 설정">${side.map(tab).join("")}</div></div>${act ? `<div class="rs-bar">${act}</div>` : ""}${menu}${["env", "arch"].includes(sub) || arg === "~rel" ? DV.stopped() : ""}${left}</div>${right ? `<div class="panel">${right}</div>` : ""}</div>`;
   bindInfra();
   const bar = $(".ix-bar", v), cur = $('[aria-selected="true"]', bar); if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = cur.offsetLeft - bar.offsetLeft - 40;  // a narrow window: the chosen tab stays in sight
   requestAnimationFrame(() => sub === "arch" ? !empty && wire(A) : sub === "db" && arg === "~rel" ? erWire() : sub !== "env" && DV.after());
@@ -219,7 +219,7 @@ function renderInfra() {
 function filePop() {
   const c = IXD.coverage, KO = { terraform: "Terraform", tfvars: "tfvars", docker: "Dockerfile", compose: "compose", k8s: "k8s", ci: "CI", litellm: "LiteLLM", envtpl: ".env 템플릿", python: "Python" };
   const files = [...new Set([...IXD.resources.map(r => r.file), ...IXD.tables.flatMap(t => t.sources.map(s => s.file)), ...IXD.env.flatMap(e => e.defined_in.map(d => d.file))].filter(Boolean))].sort();
-  const why = { size: "1MB 초과", parse: "읽기 실패", time: "시간 초과" };
+  const why = { size: "1MB 초과", parse: "읽기 실패", time: "시간 초과", limit: "여기부터 읽지 못함 (프로젝트가 너무 큼)" };
   return `<div class="filepop" role="dialog" aria-label="읽은 파일"><h4>종류별</h4><div class="chips">${Object.entries(c.by_kind).map(([k, n]) => `<span class="chip">${esc(KO[k] || k)} ${n}</span>`).join("")}</div>
     <h4>정의가 나온 파일 ${files.length}</h4>${files.map(f => `<div class="fl">${icon("file")}${loc(f, null, true)}</div>`).join("")}
     ${(c.skipped || []).length ? `<h4>건너뛴 파일 ${c.skipped.length}</h4>${c.skipped.map(s => `<div class="fl">${icon("warn")}${esc(s.file)}<span class="w">${esc(why[s.reason] || s.reason)}</span></div>`).join("")}` : ""}

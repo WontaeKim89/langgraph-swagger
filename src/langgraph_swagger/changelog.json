@@ -1,6 +1,38 @@
 {
  "versions": [
   {
+   "version": "1.58.1",
+   "date": "2026-12-31",
+   "title": {
+    "ko": "큰 프로젝트에서도 Infra 를 끝까지 읽기",
+    "en": "Infra reads large projects to the end"
+   },
+   "ko": {
+    "improved": [
+     "Infra 분석이 약 1.7배 빨라졌고, 시간이 아니라 정해진 작업량까지 읽습니다. 컴퓨터가 바쁠 때도 같은 코드면 같은 결과가 나옵니다. 끝까지 읽지 못하면 모든 탭에 무엇이 빠질 수 있는지 표시합니다.",
+     "모델 이름과 접속 주소를 함수, 클래스, 설정 객체를 따라가 환경 변수 이름으로 보여줍니다. 외부 API 도 그 이름별로 나눕니다. 이름을 찾지 못하면 값이 오는 파일과 줄을 보여줍니다.",
+     "HTTP 로 직접 부르는 임베딩, 채팅 모델은 Models 에, Azure AI Search 는 Storage 에 나옵니다.",
+     "LLM 을 감싼 클래스를 거친 호출, 스레드로 넘긴 함수의 호출도 쓰는 곳에 나옵니다."
+    ],
+    "fixed": [
+     "큰 프로젝트에서 저장소, 테이블, 모델이 일부만 나오던 문제를 고쳤습니다.",
+     "접속만 대신 열어 주는 파일이나 여러 일을 하는 파일의 설명이 저장소, 모델, API 의 용도로 나오던 문제를 고쳤습니다. 확실하지 않으면 설명 없음으로 둡니다."
+    ]
+   },
+   "en": {
+    "improved": [
+     "The Infra analysis is about 1.7 times faster and reads up to a fixed amount of work instead of a time. The same code gives the same result on a busy computer. If it cannot read to the end, every tab says what may be missing.",
+     "Model names and addresses are followed through functions, classes and settings objects to the name of their environment variable, and outside APIs are listed by it. When no name is found, the file and line the value comes from are shown.",
+     "Embedding and chat models called over plain HTTP are listed under Models, and Azure AI Search under Storage.",
+     "Calls made through a class that wraps an LLM, or in a function handed to a thread, are listed with their callers."
+    ],
+    "fixed": [
+     "Large projects showed only some of their stores, tables and models.",
+     "The description of a file that only opens connections for others, or that does several things, was shown as the purpose of a store, model or API. When it is not certain, no purpose is shown."
+    ]
+   }
+  },
+  {
    "version": "1.58.0",
    "date": "2026-12-31",
    "title": {
