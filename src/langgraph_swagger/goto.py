@@ -674,7 +674,12 @@ def unknown(thing):
                   else bool(at) and at[0].startswith("lib:st") if want == "lib:" else at == [want])  # fmt: skip
             if not ok:
                 bad.append((f, line, word, want, at, r.get("why"), env if not bad else ""))
-        assert not bad, "\n".join(map(str, bad))
+        if bad:  # what the process itself says
+            import subprocess
+
+            ask = [{"root": root, "dirs": [env["std"]]}, {"op": "def", "file": str(Path(root, "names.py")), "line": 5, "col": 6, "word": "kw"}]
+            out = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "serve"], input="\n".join(map(json.dumps, ask)) + "\n", capture_output=True, text=True)
+            raise AssertionError("\n".join(map(str, bad[:5])) + f"\n{out.returncode} {out.stdout[-500:]}\n{out.stderr[-2500:]}")
         r = definition(root, env, "app/graph.py", 24, 4, "make_agent")
         assert r["here"] and "Agent" in r["targets"][0]["code"][0], r
         use = lambda *a: [(x["file"], x["line"], x["def"]) for x in usages(root, env, *a)["refs"]]  # noqa: E731
