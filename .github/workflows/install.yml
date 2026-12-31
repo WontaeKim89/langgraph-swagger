@@ -86,7 +86,7 @@ jobs:
           VER=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           PYTHONPATH=src python -m langgraph_swagger.macapp dist --native --version "$VER"
           (cd dist && ditto -c -k --keepParent "LangGraph Swagger.app" LangGraph-Swagger-macOS.zip && rm -rf "LangGraph Swagger.app")
-          python -m pip wheel -q --no-deps -w dist . && python -m pip download -q truststore sqlglot --no-deps --only-binary :all: --dest dist
+          python -m pip wheel -q --no-deps -w dist . && python -m pip download -q truststore sqlglot jedi parso --no-deps --only-binary :all: --dest dist
           ls -l dist
       - name: Playwright (Chromium)
         if: contains(matrix.do, 'firstuse')

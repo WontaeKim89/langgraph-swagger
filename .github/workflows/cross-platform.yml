@@ -38,7 +38,7 @@ jobs:
       - name: Self-checks
         run: |
           uv sync --python 3.12
-          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses ddl dbmap dbsizes api_request values toolfill terms infra runner envnames runenv runs miniyaml envfail importguard explain sse sse_fill regex_read logic; do
+          for m in changelog model chat secretstore versions changes codehost codeview collab redact trace pyver static history suggest osv inspection inspection_issue uses ddl dbmap dbsizes api_request values toolfill terms infra runner goto envnames runenv runs miniyaml envfail importguard explain sse sse_fill regex_read logic; do
             uv run python -m langgraph_swagger.$m > /dev/null || { echo "self-check failed: $m"; exit 1; }
           done
           uv run python -m langgraph_swagger.lgs --selftest
@@ -46,8 +46,8 @@ jobs:
       - name: Wheel, installed from the file with no index (--offline)
         run: |
           uv build --wheel --out-dir dist
-          # the Release's three wheels (lgs + truststore + sqlglot), as brought into a closed network
-          uvx pip download truststore sqlglot --no-deps --only-binary :all: --dest dist
+          # the Release's wheels (lgs + truststore, sqlglot, jedi, parso), as brought into a closed network
+          uvx pip download truststore sqlglot jedi parso --no-deps --only-binary :all: --dest dist
           uv tool install --offline --python 3.12 --find-links dist dist/langgraph_swagger-*.whl
           echo "$(uv tool dir --bin)" >> "$GITHUB_PATH"
       - name: The update command shown in the app replaces a wheel install

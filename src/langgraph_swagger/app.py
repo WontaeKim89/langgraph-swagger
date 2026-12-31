@@ -58,7 +58,7 @@ from langgraph_swagger import (
     update,
 )
 from langgraph_swagger import explain as explainmod
-from langgraph_swagger import explain_page, sse_fill
+from langgraph_swagger import explain_page, goto, sse_fill
 from langgraph_swagger import trace as tracemod
 from langgraph_swagger import versions as vermod
 from langgraph_swagger import runs as runsmod
@@ -1536,7 +1536,7 @@ class App:
         none = {"id": "", "question": "", "observations": [], "input": None, "timestamp": "", "release": None, "sha": None, "sha_from": None}
         data = {"replay": tracemod.build(none, model), "meta": {"id": "", "trace_id": "", "question": "", "ai": False}, "run": self.runs.token}
         html = render_html(model).replace("/*__TRACE__*/null", json.dumps(data, ensure_ascii=False, default=str).replace("</", "<\\/"))
-        return html.replace("/*__RUN_JS__*/", read("run_view.js").replace("/*__RUN_ENV_JS__*/", read("run_env.js"))).replace("</head>", "<link rel='stylesheet' href='/code_view.css'><style>" + read("run_view.css") + "</style></head>", 1).replace("</body>", "<script src='/code_view.js'></script></body>", 1).encode()
+        return html.replace("/*__RUN_JS__*/", read("run_view.js").replace("/*__RUN_ENV_JS__*/", read("run_env.js"))).replace("</head>", "<link rel='stylesheet' href='/code_view.css'><style>" + read("run_view.css") + "</style></head>", 1).replace("</body>", "<script src='/code_view.js'></script><script src='/code_goto.js'></script></body>", 1).encode()
 
     # ---- trace replay (recorded runs laid over the map; nothing is executed, see trace.py)
     def keep_days(self) -> int:
@@ -2146,6 +2146,16 @@ def code_root(e: dict) -> str:
     return co if e.get("source") == "remote" and co else e["path"]
 
 
+def goto_env(e: dict) -> dict:
+    """The folders of the project's Python packages, for Cmd+click in the Code view (nothing is started)."""
+
+    def find() -> str | None:
+        py, _ = pick_python(Path(e["path"]), e.get("python"), load_build_json(Path(e["path"])))
+        return py[0] if len(py) == 1 else None
+
+    return goto.environment(code_root(e), find)
+
+
 def _uv() -> str | None:
     return shutil.which("uv") or next(
         (
@@ -2402,6 +2412,7 @@ class _Handler(BaseHTTPRequestHandler):
                 tags += b"<script src='/explain.js'></script>"
                 tags += b"<link rel='stylesheet' href='/code_view.css'>"  # the Code view (⌘8)
                 tags += b"<script src='/code_view.js'></script>"
+                tags += b"<script src='/code_goto.js'></script>"  # Cmd+click in it
                 tags += b"<link rel='stylesheet' href='/logic_view.css'>"  # the order of decisions in a function
                 tags += b"<script src='/logic_view.js'></script>"
                 body = body.replace(b"</body>", tags + b"</body>", 1)
@@ -2411,7 +2422,8 @@ class _Handler(BaseHTTPRequestHandler):
         elif url.path in ("/api/tree", "/api/files", "/api/file", "/api/code/search") and self._known(
             q.get("path", "")
         ):
-            root = code_root(self._entry(q["path"]))
+            e = self._entry(q["path"])
+            root = code_root(e)
             if url.path == "/api/tree":
                 fn = lambda: codeview.list_dir(root, q.get("dir", "").strip("/"))  # noqa: E731
             elif url.path == "/api/files":
@@ -2419,12 +2431,26 @@ class _Handler(BaseHTTPRequestHandler):
             elif url.path == "/api/code/search":
                 on = [q.get(k) == "1" for k in ("case", "word", "regex")]
                 fn = lambda: codeview.search(root, q.get("q", ""), *on, page=q.get("page", ""))  # noqa: E731
+            elif q.get("file", "").startswith("lib:"):  # a library's source, reached by Cmd+click
+                fn = lambda: goto.read(root, goto_env(e), q["file"])  # noqa: E731
             else:
                 fn = lambda: codeview.read(root, q.get("file", ""))  # noqa: E731
             # a slow (iCloud) file must not hold the request forever
             self._json(
                 _with_timeout(fn, 20, {"error": "파일을 읽는 데 너무 오래 걸립니다 (iCloud?)."})
             )
+        elif url.path in ("/api/code/def", "/api/code/refs", "/api/code/warm") and self._known(q.get("path", "")):
+            e = self._entry(q["path"])
+            root = code_root(e)
+            num = lambda k: int(q[k]) if q.get(k, "").isdigit() and len(q[k]) < 9 else 0  # noqa: E731
+            at = (q.get("file", ""), num("line"), num("col"), q.get("word", "")[:200])
+            if url.path == "/api/code/warm":
+                fn = lambda: goto.warm(root, goto_env(e)) or {"ok": True}  # noqa: E731
+            elif url.path == "/api/code/def":
+                fn = lambda: goto.definition(root, goto_env(e), *at, same=q.get("same") == "1")  # noqa: E731
+            else:
+                fn = lambda: goto.usages(root, goto_env(e), *at)  # noqa: E731
+            self._json(_with_timeout(fn, 50, {"targets": [], "refs": [], "why": goto.NOT["slow"]}))
         elif url.path == "/api/collab/state" and self._known(q.get("path", "")):
             r = self.app.remote(self._entry(q["path"]))
             front, nav = q.get("front") != "0", q.get("nav") == "1"
@@ -2441,7 +2467,7 @@ class _Handler(BaseHTTPRequestHandler):
                           "/collab.js", "/collab.css", "/changes.js", "/changes.css",
                           "/diffview.js", "/diffview.css", "/loading.js",
                           "/home.js", "/home.css", "/notify.js", "/notify.css", "/tips.js",
-                          "/code_view.js", "/code_view.css", "/logic_view.js", "/logic_view.css",
+                          "/code_view.js", "/code_view.css", "/code_goto.js", "/logic_view.js", "/logic_view.css",
                           "/explain.js", "/explain.css", "/explain_page.css"):  # fmt: skip
             body = resources.files("langgraph_swagger").joinpath(url.path[1:]).read_bytes()
             ctype = "text/javascript" if url.path.endswith(".js") else "text/css"

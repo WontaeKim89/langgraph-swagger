@@ -1,6 +1,6 @@
 [project]
 name = "langgraph-swagger"
-version = "1.58.1"
+version = "1.59.0"
 description = "Code-level map of a LangGraph agent: nodes, state I/O, LLM calls, tool calls, hidden sub-graphs and coverage gaps, rendered as one HTML file. No LLM needed."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,7 +26,8 @@ classifiers = [
 # the OS certificate verifier, so a company TLS proxy's CA is trusted like curl / git trust it.
 # sqlglot (pure Python, no dependencies) reads the SQL written in the code for Infra > 데이터; the
 # build borrows it from beside this package (dbmap._sqlglot) and goes on without it.
-dependencies = ["truststore>=0.10", "sqlglot>=26"]
+# jedi (MIT, pure Python; brings parso) resolves names for Cmd+click in the Code view: goto.py.
+dependencies = ["truststore>=0.10", "sqlglot>=26", "jedi>=0.20"]
 
 [project.urls]
 Homepage = "https://github.com/WontaeKim89/langgraph-swagger"

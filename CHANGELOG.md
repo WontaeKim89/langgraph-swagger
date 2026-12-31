@@ -4,6 +4,21 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.59.0 · 2026-12-31
+
+**⌘+click goes to the definition in the Code view**
+
+### New
+
+- ⌘+click on a name in the Code view (Ctrl+click on Windows and Linux) goes to its definition, as in VS Code. Holding ⌘ underlines the name and previews the definition; F12 does the same. Several definitions open a list.
+- ⌘+click on the definition itself, or ⇧F12, lists the places in the project that use it. Places that could not be proven to mean the same thing are listed apart.
+- ⌃- and ⌃⇧- (Alt+← → on Windows), the arrows above the file and the mouse's back button return to the places visited, with the scroll position.
+- Libraries installed in the project's environment and the standard library open read only. When the code does not say where a name comes from, it says so and shows definitions of the same name apart.
+
+### Improved
+
+- Finding a definition does not run your project's code and uses no AI. Closed networks need two more dependency wheels (jedi, parso).
+
 ## v1.58.1 · 2026-12-31
 
 **Infra reads large projects to the end**

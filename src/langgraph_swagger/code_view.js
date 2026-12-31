@@ -5,8 +5,17 @@
   if (!window.lgsMap || !window.lgsHooks || window.lgsCode || new URLSearchParams(location.search).get("ver")) return;
   const PATH = new URLSearchParams(location.search).get("path") || "";
   const MODK = IS_MAC ? "⌘" : "Ctrl+";
-  const K = { tabs: [], active: null, line: null, cache: {}, tree: {}, open: new Set(), files: null, q: "", qi: 0, list: [], find: null, jump: false };
+  const K = { tabs: [], active: null, line: null, cache: {}, tree: {}, open: new Set(), files: null, q: "", qi: 0, list: [], find: null, jump: false, top: null, been: [], i: -1 };
   const get = (route, o) => fetch(`/api/${route}?` + new URLSearchParams({ path: PATH, ...o })).then((r) => r.json()).catch(() => ({ error: "앱 서버에 연결하지 못했습니다" }));
+  // VS Code's keys for Go Back / Go Forward on this system
+  const OS = IS_MAC ? "mac" : /Win/i.test(navigator.userAgentData?.platform || navigator.platform || "") ? "win" : "linux";
+  const BACK = { mac: ["⌃-", "⌃⇧-"], win: ["Alt+←", "Alt+→"], linux: ["Ctrl+Alt+-", "Ctrl+Shift+-"] }[OS];
+  function stepKey(e) {
+    if (OS === "win") return e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey ? { ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0 : 0;
+    if (e.code !== "Minus" || !e.ctrlKey || e.metaKey) return 0;
+    if (OS === "mac") return e.altKey ? 0 : e.shiftKey ? 1 : -1;
+    return e.altKey && !e.shiftKey ? -1 : e.shiftKey && !e.altKey ? 1 : 0;
+  }
   const PY = (f) => /\.pyi?$/.test(f);
   const fic = (f) => icon(PY(f) ? "code" : "file", "i fi");
   const proj = () => { try { return parent.lgsApp?.project?.() || null; } catch { return null; } };
@@ -34,32 +43,55 @@
     paintTree();
     $("#cdTree .on")?.scrollIntoView({ block: "nearest" });
   }
-  // the one way in: the sidebar, ⌘8, a 코드 button, the chat, a link
-  async function open(file, line) {
+  // ---------------------------------------------------------------- places visited, for back and forward (as VS Code: 50, a move of
+  // under 10 lines is the same place unless it was a jump)
+  const here = () => K.been[K.i];
+  function keep() { const p = $("#cdPane"), h = here(); if (p && h && h.file === K.rendered) h.top = p.scrollTop; }  // where the page is scrolled to when it is left
+  function visit(file, line, jump) {
+    keep();
+    const h = here();
+    if (h && h.file === file && (h.line === line || (!jump && Math.abs((h.line || 1) - (line || 1)) < 10))) { h.line = line || h.line; return; }
+    K.been = K.been.slice(Math.max(0, K.i - 48), K.i + 1).concat({ file, line, top: null }); K.i = K.been.length - 1;
+  }
+  const canStep = (d) => !!K.been[K.i + d];
+  async function step(d) {
+    if (!canStep(d)) return false;
+    keep(); K.i += d;
+    const h = here();
+    await (docked() ? window.lgsCode.dock : window.lgsCode.open)(h.file, h.line, { top: h.top });
+    return true;
+  }
+  // the one way in: the sidebar, ⌘8, a 코드 button, the chat, a link; `at.top`: a place come back to, at.jump: a jump to a definition
+  async function open(file, line, at = {}) {
+    if (file) { if (at.top === undefined) visit(file, +line || null, at.jump); K.top = at.top ?? null; }
     if (file) { if (!K.tabs.includes(file)) K.tabs.push(file); K.active = file; K.line = +line || null; K.jump = true; }
     if (S.tab !== "code") go({ tab: "code" }); else { setHash(); paintMain(); }
     if (!K.tree[""]) { await loadDir(""); paintTree(); }
     if (!file) return;
     if (!K.cache[file] || K.cache[file].error) { K.cache[file] = { loading: true }; paintMain(); K.cache[file] = await get("file", { file }); }
-    if (K.active === file) { paintMain(); reveal(file); }
+    if (K.active === file) { paintMain(); if (!file.startsWith("lib:")) reveal(file); }
   }
   // the same file pane over the Flow, beside the node panel: a panel row shows its line without leaving the map.
   // It lives inside #v-map, so any full redraw of the map takes it away; the big Code view stays one button off
   const docked = () => !!$("#cdDock");
   async function dock(file, line, keep) {
+    const at = typeof keep === "object" ? keep : {}; if (keep === at) keep = docked();
     const lp = $("#v-map .lp"), stacked = lp && getComputedStyle($("#work")).display !== "grid";
-    if (!lp || (stacked && !keep)) return open(file, line);  // stacked (narrow) layout: no room beside the panel
+    if (!lp || (stacked && !keep)) return open(file, line, at);  // stacked (narrow) layout: no room beside the panel
     if (stacked) lp.scrollIntoView({ block: "start" });  // a search result: the code above, its list below
     if (!docked()) {
-      lp.insertAdjacentHTML("beforeend", `<section class="cd-main cd-dock" id="cdDock" aria-label="코드"><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane"></div><div id="cdFindBox"></div></section>`);
+      lp.insertAdjacentHTML("beforeend", `<section class="cd-main cd-dock" id="cdDock" aria-label="코드"><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane" tabindex="-1"></div><div id="cdFindBox"></div></section>`);
       K.rendered = null;
     }
+    if (at.top === undefined) visit(file, +line || null, at.jump);
+    K.top = at.top ?? null;
     const same = K.rendered === file && $("#cdRows");
     K.active = file; K.line = +line || null;
     if (same) {
       $$("#cdRows .hl").forEach((r) => r.classList.remove("hl", "flash"));
       const r = $("#cdL" + K.line), p = $("#cdPane");
       paintCrumbs();
+      if (K.top !== null) { r?.classList.add("hl"); p.scrollTop = K.top; K.top = null; return; }
       if (!r) return;
       r.classList.add("hl", "flash");
       const a = r.getBoundingClientRect(), b = p.getBoundingClientRect();
@@ -107,7 +139,7 @@
         <div class="cd-root" title="${esc(p?.code_root || "")}">${icon(remote ? "merge" : "file")}<b>${esc(p?.name || PROJECT)}</b>${remote ? `<span class="cd-where" title="지도용 체크아웃">origin/${esc(p.branch)} · <span class="mono">${esc(p.remote.short)}</span></span>` : `<span class="cd-where">내 작업 폴더</span>`}</div>
         <div class="cd-tree" id="cdTree"></div>
       </aside>
-      <section class="cd-main panel"><div class="cd-tabs" id="cdTabs"></div><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane"></div><div id="cdFindBox"></div></section>
+      <section class="cd-main panel"><div class="cd-tabs" id="cdTabs"></div><div class="cd-crumbs" id="cdCrumbs"></div><div class="cd-pane" id="cdPane" tabindex="-1"></div><div id="cdFindBox"></div></section>
     </div>`;
     if (K.active && !K.tabs.includes(K.active)) K.tabs.push(K.active);  // last seen beside the panel
     wireQ();
@@ -168,7 +200,7 @@
   function paneHTML(d) {
     const f = K.active;
     if (!f) return `<div class="empty cd-empty">${icon("code")}<b>파일을 선택하세요</b><p>왼쪽 트리에서 고르거나 이름으로 찾습니다. 지도 곳곳의 <span class="cd-pill">${icon("code")}코드</span> 버튼을 누르면 그 줄로 바로 옵니다.</p>
-      <div class="keys"><span><span class="kbd">${MODK}P</span>파일 찾기</span><span><span class="kbd">${IS_MAC ? "⌘⇧" : "Ctrl+Shift+"}F</span>전체 코드에서 찾기</span><span><span class="kbd">${MODK}F</span>파일 안에서 찾기</span><span><span class="kbd">Esc</span>이전 화면</span></div></div>`;
+      <div class="keys"><span><span class="kbd">${MODK}P</span>파일 찾기</span><span><span class="kbd">${IS_MAC ? "⌘⇧" : "Ctrl+Shift+"}F</span>전체 코드에서 찾기</span><span><span class="kbd">${MODK}F</span>파일 안에서 찾기</span><span><span class="kbd">${IS_MAC ? "⌘" : "Ctrl+"}클릭</span>정의로 이동</span><span><span class="kbd">${BACK[0]}</span>이전 위치</span><span><span class="kbd">Esc</span>이전 화면</span></div></div>`;
     if (!d || d.loading) return `<div class="empty cd-empty">${window.lgsLoading ? lgsLoading("여는 중") : "여는 중"}</div>`;
     if (d.error) return `<div class="empty cd-empty">${icon("lock")}<b>열 수 없습니다</b><p>${esc(d.error)}</p></div>`;
     if (d.too_big || d.binary) return `<div class="empty cd-empty">${icon("warn")}<b>${d.binary ? "바이너리 파일이라 표시하지 않습니다" : `파일이 너무 커서 표시하지 않습니다 (${(d.size / 1048576).toFixed(1)} MB, 1.5 MB 까지)`}</b><p><a class="btn" href="vscode://file${encodeURI(d.abs)}">${icon("ext")}VS Code에서 열기</a></p></div>`;
@@ -181,15 +213,16 @@
   function paintMain() {
     const tabs = $("#cdTabs"), pane = $("#cdPane"); if (!pane) return;
     const f = K.active, d = f && K.cache[f];
-    if (tabs) tabs.innerHTML = K.tabs.map((t) => `<button class="cd-tab${PY(t) ? " py" : ""}${t === f ? " on" : ""}" data-ctab="${esc(t)}" title="${esc(t)}">${fic(t)}<span>${esc(t.split("/").pop())}</span><span class="tx" data-cclose="${esc(t)}" title="닫기" role="button" aria-label="${esc(t)} 닫기">${icon("x")}</span></button>`).join("");
+    if (tabs) tabs.innerHTML = K.tabs.map((t) => `<button class="cd-tab${PY(t) ? " py" : ""}${t === f ? " on" : ""}" data-ctab="${esc(t)}" title="${esc(t)}">${fic(t)}<span${t.startsWith("lib:") ? ' class="lib"' : ""}>${esc(t.split("/").pop())}</span><span class="tx" data-cclose="${esc(t)}" title="닫기" role="button" aria-label="${esc(t)} 닫기">${icon("x")}</span></button>`).join("");
     paintCrumbs();
     const same = K.rendered === f, top = pane.scrollTop;
     pane.innerHTML = paneHTML(d);
     $("#cdFindBox").innerHTML = K.find && d && d.lines ? findHTML() : "";
     if (K.jump && $("#cdRows")) {
       const r = K.line && $("#cdL" + K.line);
-      if (r) { r.classList.add("flash"); center(r); } else pane.scrollTop = 0;
-      K.jump = false;
+      if (K.top !== null) pane.scrollTop = K.top;
+      else if (r) { r.classList.add("flash"); center(r); } else pane.scrollTop = 0;
+      K.jump = false; K.top = null;
     } else if (same) pane.scrollTop = top;
     K.rendered = d && !d.loading ? f : null;
     $$("#cdTree [data-cfile]").forEach((b) => b.classList.toggle("on", b.dataset.cfile === f && !b.classList.contains("hit")));
@@ -198,10 +231,11 @@
   }
   function paintCrumbs() {
     const f = K.active, d = f && K.cache[f];
-    const parts = f ? f.split("/") : [];
+    const parts = f ? f.split("/") : [], lib = f && f.startsWith("lib:") && parts.shift() && (d?.lib || "라이브러리");
     const nodes = (f && NODES[f]) || [];
-    $("#cdCrumbs").innerHTML = f ? `<span class="path">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `${esc(x)}<i>/</i>`)).join("")}${K.line ? `<span class="ln">:${K.line}</span>` : ""}</span>
-      ${nodes.length ? `<span class="cd-nodes" title="이 파일에 함수가 있는 노드">${nodes.slice(0, 6).map((x) => nodeBtn(x)).join("")}${nodes.length > 6 ? `<span class="cmore">+${nodes.length - 6}</span>` : ""}</span>` : ""}
+    const goBtn = (n, t, k) => `<button class="icon-btn cd-go${n < 0 ? " bk" : ""}" data-cstep="${n}" ${canStep(n) ? "" : "disabled"} title="${t} (${k})" aria-label="${t}">${icon("arrow")}</button>`;
+    $("#cdCrumbs").innerHTML = f ? `<span class="cd-goes">${goBtn(-1, "이전 위치", BACK[0])}${goBtn(1, "다음 위치", BACK[1])}</span>${lib ? `<span class="cd-lib" title="프로젝트 밖의 파일입니다. 읽기만 할 수 있습니다">${esc(lib)} · 읽기 전용</span>` : ""}<span class="path">${parts.map((x, i) => (i === parts.length - 1 ? `<b>${esc(x)}</b>` : `${esc(x)}<i>/</i>`)).join("")}${K.line ? `<span class="ln">:${K.line}</span>` : ""}</span>
+      ${nodes.length ? `<span class="cd-nodes" title="이 파일에 함수가 있는 노드">${nodes.slice(0, 5).map((x) => nodeBtn(x)).join("")}${nodes.length > 5 ? `<span class="cmore">+${nodes.length - 5}</span>` : ""}</span>` : ""}
       ${d && d.abs ? `<a class="btn sm" href="vscode://file${encodeURI(d.abs)}${K.line ? ":" + K.line : ""}" title="${esc(d.abs)}">${icon("ext")}VS Code</a><button class="btn sm" data-creveal title="Finder에서 보기">${icon("ext")}Finder</button>` : ""}${docked() ? `<button class="btn sm" data-cbig title="Code 화면에서 열기 (파일 트리와 함께)">${icon("code")}Code 화면</button><button class="icon-btn" data-cundock title="코드 닫고 그래프 보기 (Esc)" aria-label="코드 닫기">${icon("x")}</button>` : ""}` : "";
     $("#cdCrumbs").hidden = !f;
     window.lgsLogic?.crumbs(f);
@@ -241,28 +275,38 @@
   // ---------------------------------------------------------------- clicks and keys
   document.addEventListener("click", async (e) => {
     if (S.tab !== "code" && !docked()) return;
-    const t = e.target.closest?.("[data-cbig],[data-cundock],[data-cdir],[data-cfile],[data-ctab],[data-cnode],[data-creveal],[data-cfd],#cdRows .n");
+    const t = e.target.closest?.("[data-cbig],[data-cundock],[data-cdir],[data-cfile],[data-ctab],[data-cnode],[data-creveal],[data-cfd],[data-cstep],#cdRows .n");
     if (!t) return;
     if (t.dataset.cbig !== undefined) return open(K.active, K.line);
     if (t.dataset.cundock !== undefined) return undock();
+    if (t.dataset.cstep !== undefined) return step(+t.dataset.cstep);
     if (t.dataset.cdir !== undefined) { const d = t.dataset.cdir; if (K.open.has(d)) K.open.delete(d); else { K.open.add(d); if (!K.tree[d]) { paintTree(); await loadDir(d); } } return paintTree(); }
     if (t.dataset.cfile !== undefined) { if (t.classList.contains("hit")) { K.q = ""; $("#cdQ").value = ""; } return open(t.dataset.cfile); }
     if (t.dataset.ctab !== undefined) {
       const c = e.target.closest("[data-cclose]");
-      if (c) { const x = c.dataset.cclose, i = K.tabs.indexOf(x); K.tabs.splice(i, 1); if (K.active === x) { K.active = K.tabs[Math.max(0, i - 1)] || null; K.line = null; } setHash(); return paintMain(); }
-      K.active = t.dataset.ctab; K.line = null; setHash(); paintMain(); return reveal(K.active);
+      if (c) { const x = c.dataset.cclose, i = K.tabs.indexOf(x); K.tabs.splice(i, 1); if (K.active === x) { keep(); K.active = K.tabs[Math.max(0, i - 1)] || null; K.line = null; if (K.active) visit(K.active, null); } setHash(); return paintMain(); }
+      visit(t.dataset.ctab, null); K.active = t.dataset.ctab; K.line = null; setHash(); paintMain(); return K.active.startsWith("lib:") ? null : reveal(K.active);
     }
     if (t.dataset.cnode !== undefined) { const [gid, name] = t.dataset.cnode.split("\u0001"); return go({ tab: "map", graph: gid, node: name }); }
     if (t.dataset.creveal !== undefined) return fetch("/api/reveal-file", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: PATH, file: K.active }) });
     if (t.dataset.cfd !== undefined) return t.dataset.cfd === "x" ? closeFind() : stepFind(+t.dataset.cfd);
-    if (t.matches(".n")) { K.line = +t.textContent; $$("#cdRows .r.hl").forEach((r) => r.classList.remove("hl")); t.parentElement.classList.add("hl"); setHash(); paintCrumbLine(); }
+    if (t.matches(".n")) { visit(K.active, +t.textContent); K.line = +t.textContent; $$("#cdRows .r.hl").forEach((r) => r.classList.remove("hl")); t.parentElement.classList.add("hl"); setHash(); paintCrumbLine(); paintSteps(); }
   });
+  function paintSteps() { $$("#cdCrumbs [data-cstep]").forEach((b) => (b.disabled = !canStep(+b.dataset.cstep))); }
+  // a mouse's back / forward buttons: these places first, then the previous screen as everywhere (template.html)
+  addEventListener("mouseup", (e) => {
+    const d = { 3: -1, 4: 1 }[e.button];
+    if (!d || (S.tab !== "code" && !docked()) || !canStep(d)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); step(d);
+  }, true);
   function paintCrumbLine() { const p = $("#cdCrumbs .path"); if (!p) return; p.querySelector(".ln")?.remove(); if (K.line) p.insertAdjacentHTML("beforeend", `<span class="ln">:${K.line}</span>`); window.lgsLogic?.crumbs(K.active); }
   // capture: runs before the map's own Esc (previous screen) and digit keys
   document.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.code === "Digit8" && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); open(); return; }
     if (S.tab !== "code" && !docked()) return;
+    const d = stepKey(e);
+    if (d && !e.target.closest?.("input, textarea, [contenteditable]")) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) step(d); return; }
     if (mod && e.code === "KeyF" && !e.altKey && !e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); openFind(); return; }
     if (mod && e.code === "KeyG" && K.find) { e.preventDefault(); e.stopImmediatePropagation(); stepFind(e.shiftKey ? -1 : 1); return; }
     if (e.key === "Escape" && K.find && !document.activeElement?.closest?.("#cdQ")) { e.stopImmediatePropagation(); closeFind(); }
@@ -276,7 +320,7 @@
   const H = window.lgsHooks, nav0 = H.nav;
   H.views.code = view;
   H.nav = (row) => (nav0?.(row) || "") + row("code", "Code", "code", "", `${MODK}8`);
-  window.lgsCode = { open, quick: (area) => openSearch(area || "file"), search, findFiles, nodesIn, dock, undock, lines, docked, state: () => ({ file: K.active, line: K.line }) };
+  window.lgsCode = { open, quick: (area) => openSearch(area || "file"), search, findFiles, nodesIn, dock, undock, lines, docked, state: () => ({ file: K.active, line: K.line }), visit: (line) => { visit(K.active, line); paintSteps(); }, step };
   $("#q").placeholder = "필드, 노드, 파일, 코드 찾기  ( / )";
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get("tab") === "code") open(h.get("file") || null, h.get("line")); else renderNavList();
