@@ -766,10 +766,10 @@
   // ---------------------------------------------------------------- voice input
   // Spoken words go into the text box at the caret; nothing is sent by itself. The audio stays on this computer: the macOS app
   // recognises it there (Shell.swift, class Voice), and a browser is used only when it confirms that it works on the device.
-  // Both answer with prep / ready / level / text (all words so far) / end / error, for the press of the button with that id.
+  // Both answer with prep / ready / mic / level / text (all words so far) / end / error, for the press of the button with that id.
   // It works like Claude's own dictation (code.claude.com/docs/en/voice-dictation): click, or hold Space, to talk; Esc cancels and puts
   // back what the box held; it stops by itself after 60 seconds without a word or after 10 minutes.
-  const V = { s: null, id: 0, err: null, off: "" }, VLANG = document.documentElement.lang === "en" ? "en-US" : "ko-KR";
+  const V = { s: null, id: 0, err: null, off: "", mic: "" }, VLANG = document.documentElement.lang === "en" ? "en-US" : "ko-KR";
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const VMSG = {
     "mic-denied": window.lgsNative ? ["마이크 권한이 꺼져 있습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 LangGraph Swagger 를 켜고 다시 누르세요.", "Privacy_Microphone"]
@@ -780,7 +780,7 @@
     dictation: ["이 Mac 에서 한국어 음성 인식을 쓸 수 없습니다. 시스템 설정 › 키보드 › 받아쓰기를 켜고 언어에 한국어를 추가한 뒤 다시 누르세요."],
     idle: ["1분 동안 들린 말이 없어 멈췄습니다. 더 말하려면 다시 누르세요."],
     limit: ["10분이 지나 멈췄습니다. 더 말하려면 다시 누르세요."],
-    nothing: ["들린 말이 없습니다. 마이크 입력을 확인하고 다시 누르세요."],
+    get nothing() { return [V.mic ? `들린 말이 없습니다. 지금 마이크는 "${V.mic}" 입니다. 다른 마이크를 쓰려면 시스템 설정 › 사운드 › 입력에서 고르고 다시 누르세요.` : "들린 말이 없습니다. 마이크 입력을 확인하고 다시 누르세요."]; },
     failed: ["음성 인식이 중단됐습니다. 다시 누르세요."],
   };
   const VSAY = { start: "마이크 준비 중", prep: "한국어 인식 모델을 내려받는 중 · 처음 한 번만", listen: "듣는 중 · 다시 누르면 마침 · Esc 취소", hold: "듣는 중 · Space 를 떼면 마침 · Esc 취소", finish: "마무리하는 중" };
@@ -834,7 +834,7 @@
     if (s.place.endsWith("|")) s.place = at;
     if (!C.open || el.comp.hidden || document.hidden || modalKind || (at !== s.place && !at.endsWith("|"))) return s.phase === "finish" ? 0 : stopVoice(true);
     if (s.hold && !document.hasFocus()) return stopVoice(true);  // the key's release went to another window
-    if (s.phase === "finish" && idle > 3000) endVoice(verdict(s));
+    if (s.phase === "finish" && idle > 8000) endVoice(verdict(s));
     else if (s.phase === "listen" && idle > 60000) stopVoice("idle");
     else if (s.phase === "listen" && Date.now() - s.t0 > 600000) stopVoice("limit");
   }
@@ -843,7 +843,8 @@
     const s = V.s; if (!s || e.id !== s.id) return;
     if (e.type === "level") return el.mic.style.setProperty("--lv", e.v);
     if (e.type === "prep") s.phase = "prep";
-    else if (e.type === "ready") { s.phase = "listen"; s.seen = Date.now(); }
+    else if (e.type === "ready") { s.phase = "listen"; s.seen = Date.now(); V.mic = e.mic || ""; }
+    else if (e.type === "mic") V.mic = e.mic || "";
     else if (e.type === "text") { if (e.text.trim() !== s.said) { s.said = e.text.trim(); s.seen = Date.now(); putVoice(s); } return; }
     else if (e.type === "error") return endVoice(VMSG[e.code] ? e.code : "failed");
     else if (e.type === "end") return endVoice(verdict(s));
@@ -865,12 +866,26 @@
     el.mic.setAttribute("aria-disabled", String(!!V.off));
     el.mic.setAttribute("aria-pressed", String(!!s));
     el.mic.setAttribute("aria-label", s ? "듣기 멈추기" : "말로 입력");
-    el.mic.title = V.off || (s ? "듣기 마치기" : "말로 입력 (Space 길게)\n소리는 이 컴퓨터 안에서만 처리합니다");
+    el.mic.title = V.off || (s ? `듣기 마치기 (${MOD}E)` : `말로 입력 (${MOD}E 또는 Space 길게)\n소리는 이 컴퓨터 안에서만 처리합니다`);
     el.vox.hidden = !s && !m;
     el.vox.classList.toggle("err", !!m);
     const upd = V.err === "off" && window.lgsNative && S?.update?.latest;
     morph(el.vox, s ? `<i class="vd ${s.phase}"></i><span>${VSAY[s.hold && s.phase === "listen" ? "hold" : s.phase]}</span>` : m ? `${ic("alert")}<span>${esc(m[0])}${m[1] && window.lgsNative ? ` <a href="x-apple.systempreferences:com.apple.preference.security?${m[1]}">설정 열기</a>` : ""}${upd ? ` <button type="button" data-c="voice-upd">업데이트 보기</button>` : ""}</span>` : "");
     if (h !== el.vox.hidden && C.mode === "mini") place();
+  }
+  // ⌘E / Ctrl+E, also from the map's frame: start (opening the chat), again: stop. The key by its place, for a Korean layout.
+  // Ctrl+E stays the end of the line on a Mac
+  function voiceKey(e) {
+    if (e.code !== "KeyE" || !(isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey) || e.shiftKey || e.altKey || !frame() || modalKind) return false;
+    e.preventDefault(); e.stopPropagation();
+    if (!e.repeat) pressVoice();
+    return true;
+  }
+  async function pressVoice() {
+    if (V.s) return stopVoice();
+    if (!C.open) { toggle(true); if (!C.st) await load(); }
+    if (!C.st || !C.open || gate()) return;  // no AI chosen yet: the chat shows that first
+    if (V.off) { V.err = "off"; renderVoice(); } else if (!V.s) startVoice();
   }
   addEventListener("lgs:voice", (e) => heard(e.detail));  // the macOS app
   addEventListener("pagehide", dropVoice);
@@ -994,6 +1009,7 @@
     const mod = e.metaKey || e.ctrlKey;
     if (!frame() || modalKind) return;
     if (mod && e.code === "KeyK") { e.preventDefault(); toggle(); return; }
+    if (voiceKey(e)) return;
     if (C.pop === "acct" && !mod && /^[1-9]$/.test(e.key) && ACCTS()[+e.key - 1]) { e.preventDefault(); useAcct(ACCTS()[+e.key - 1].id); return; }  // account menu: 1, 2, …
     if (mod && e.shiftKey && e.code === "KeyA" && nextAcct()) { e.preventDefault(); return; }
     if (mod && e.code === "KeyN" && C.open && el.chat.contains(document.activeElement)) { e.preventDefault(); newConv(); return; }
@@ -1004,6 +1020,7 @@
   // the map (iframe) calls these
   window.lgsChat = {
     toggle: () => toggle(),
+    voiceKey,
     nextAccount: () => nextAcct(),
     busy: () => busy() || !!C.sending,  // an answer is streaming: the app does not swap the map under it
     esc: () => (C.open || map()?.hasAI() ? esc_() : false),

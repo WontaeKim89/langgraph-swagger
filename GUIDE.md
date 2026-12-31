@@ -329,8 +329,9 @@ The source is read as text (Python `ast`), nothing of the project runs and no AI
 - **Cost**: with a plan login, Claude questions (`claude -p`) draw from that account's subscription usage limits, shared with claude.ai and Claude Code ([details](https://support.claude.com/en/articles/15036540)). ChatGPT questions count against your ChatGPT plan's Codex usage. The model is remembered per repo and provider.
 - **What it can do**: Claude runs one `claude` process per open repo with every built-in tool off. ChatGPT runs `codex exec --json` per question (resumed by thread id) with the shell, image and web tools off, a read-only sandbox and your own `~/.codex/config.toml` ignored. Either way the model may only call `lgs mcp`, a local server with map queries (`get_node`, `find_path`, `who_uses_tool`, `state_field_usage`, `search`), `read_source` and the screen tools (`highlight`, `focus`, `open_view`, `show_code`).
 - **소스 읽기 허용**: asked once per repo on the first chat (suggested on for public GitHub repos, off for anything else). On: the AI reads only the lines it asks for, at most 200 at a time, inside the repo, never a secret file (see [Secrets](#secrets-never-leave)). Off: it answers from the map structure alone and no code is sent. Change it in the chat's `⋯` menu.
-- **Voice input (since v1.56.0)**: the microphone button beside send. Click it and speak, click again to finish; or hold `Space` in the text box and let go. The words appear at the caret while you speak, typed text stays, and nothing is sent until you press Enter. `Esc` cancels and puts back what the box held. It also stops when you type, send, close the chat, open another screen, after 60 seconds without a word, or after 10 minutes.
+- **Voice input (since v1.56.0)**: press `⌘E` (`Ctrl+E` on Windows and Linux) and speak, press it again to finish. It works anywhere in the app and opens the chat when it is closed. The microphone button beside send does the same; or hold `Space` in the text box and let go. The words appear at the caret while you speak, typed text stays, and nothing is sent until you press Enter. `Esc` cancels and puts back what the box held. It also stops when you type, send, close the chat, open another screen, after 60 seconds without a word, or after 10 minutes.
   - **Audio stays on the computer**: it is not sent, stored or logged. The macOS app uses Apple's on-device recognition (macOS 26: `DictationTranscriber`; macOS 12 to 15: `SFSpeechRecognizer` with on-device recognition required, which needs Korean under System Settings ▸ Keyboard ▸ Dictation). If the Mac has no Korean model yet, macOS 26 downloads Apple's once. In a browser it works only where the browser confirms on-device recognition (`processLocally`, for example a recent Chrome); otherwise the button is off and says why.
+  - **Microphone**: the app records from the system's default input (System Settings ▸ Sound ▸ Input) and goes on with the new one when that changes while it listens. With several channels it takes the one that carries the sound. When nothing was heard, the message names the microphone it used.
   - **English names**: the map's node, tool and field names are given to the recogniser, so `finalize` or `refund topic` said in a Korean sentence is written that way more often. Check the text before you send it.
   - **Permission**: macOS asks for the microphone the first time. The app has no Apple Developer ID, so macOS sees each version as a new app and may ask again after an update. If you refused: System Settings ▸ Privacy & Security ▸ Microphone.
 - **History**: conversations are kept per repo and provider (clock icon; `⌘N` starts a new one). Removing a repo from the recent list also deletes its chats and their Claude Code / Codex sessions.
@@ -350,6 +351,7 @@ The source is read as text (Python `ast`), nothing of the project runs and no AI
 |---|---|
 | `⌘K` | Open or close |
 | `Enter` / `⇧Enter` | Send / new line |
+| `⌘E` | Start voice input, again: stop (`Ctrl+E` on Windows and Linux) |
 | Hold `Space` | Speak instead of typing (in the text box) |
 | `Esc` | Cancel voice input, stop the answer, then clear the AI's marks on the map, then close. With the chat closed, `Esc` works as before |
 | `⌘N` | New conversation |
@@ -774,6 +776,7 @@ How it is read: your source text, plus FastAPI's own route list and `app.openapi
 | Fold the sidebar to icons, or unfold it | `⌘\` (or `⌘B`) | `Ctrl+\` (or `Ctrl+B`) |
 | Toggle the right panel | `⌥⌘B` | `Ctrl+Alt+B` |
 | Ask about the screen (app only) | `⌘K` | `Ctrl+K` |
+| Voice input: start, stop (app only) | `⌘E` | `Ctrl+E` |
 | Search map items, files and code (`↑` `↓` `Enter`; `Tab` changes the area) | `/` | `/` |
 | Flip the flow between top-down and left-right | `L` | `L` |
 | Open or close 크게 보기 (the flow over the window); `/` inside it finds a node | `F` | `F` |

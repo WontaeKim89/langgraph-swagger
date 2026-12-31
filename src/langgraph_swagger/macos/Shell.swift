@@ -10,6 +10,7 @@
 // installs uv + the package on first launch and starts the server (`bootstrap.sh serve`).
 @preconcurrency import AVFoundation
 import Cocoa
+import CoreAudio
 import Speech
 import WebKit
 
@@ -44,7 +45,7 @@ func isDir(_ path: String) -> Bool {
 
 let bridgeJS = """
 window.lgsNative = {
-  version: 2,  // update.py SHELL: raise both when the page needs something new from this file
+  version: 3,  // update.py SHELL: raise both when the page needs something new from this file
   pickFolder: (prompt) => window.webkit.messageHandlers.lgs.postMessage({cmd: "pick", prompt: prompt || ""}),
   setRecents: (items) => window.webkit.messageHandlers.lgs.postMessage({cmd: "recents", items: items || []}),
   voice: (act, id, lang, names) => window.webkit.messageHandlers.lgs.postMessage({cmd: "voice", act, id: id || 0, lang: lang || "ko-KR", names: names || []}),
@@ -93,11 +94,15 @@ final class DropWebView: WKWebView {
 /// requiresOnDeviceRecognition, and it does not start where that is not supported. Both take `names` (the map's nodes, tools
 /// and fields), so an English name said in a Korean sentence is written as it is in the code (SpeechTranscriber cannot).
 /// Events (`id` is the page's number for one press of the button): prep (Apple's language model is being downloaded),
-/// ready (the microphone is on), level (how loud, 0-1), text (everything heard so far), end, error + code.
+/// ready (the microphone is on), mic (it is another one now), level (how loud, 0-1), text (everything heard so far), end, error + code.
 class Voice {
     private let emit: ([String: Any]) -> Void  // on the main thread
     private var engine: AVAudioEngine?
     private var changed: NSObjectProtocol?
+    private var follow: AudioObjectPropertyListenerBlock?  // told when the default microphone changes
+    private var opening = false
+    private var loud: [Float] = []  // per channel, on the audio thread
+    private var channel = 0
     private var finish: (() -> Void)?  // no more audio: the last words follow, then `end`
     private(set) var feed: ((AVAudioPCMBuffer) -> Void)?
     private(set) var run = 0  // the session that may use the microphone, 0: none
@@ -107,7 +112,7 @@ class Voice {
     func start(_ id: Int, _ lang: String, _ names: [String]) {
         stop()
         run = id
-        guard AVCaptureDevice.default(for: .audio) != nil else { return fail(id, "no-mic") }
+        guard Voice.microphone() != nil else { return fail(id, "no-mic") }
         AVCaptureDevice.requestAccess(for: .audio) { ok in  // asks once, then answers by itself
             DispatchQueue.main.async {
                 guard self.run == id else { return }
@@ -119,11 +124,9 @@ class Voice {
     /// The microphone goes off at once.
     func stop() {
         run = 0
-        if let c = changed { NotificationCenter.default.removeObserver(c) }
-        changed = nil
-        engine?.inputNode.removeTap(onBus: 0)
-        engine?.stop()
-        engine = nil
+        if let f = follow { AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Voice.input, .main, f) }
+        follow = nil
+        close()
         feed = nil
         finish?()
         finish = nil
@@ -145,28 +148,101 @@ class Voice {
         recognizer(id, locale, names)
     }
 
+    /// The system's default microphone now: its number, nil when there is none.
+    private static var input = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultInputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+    static func microphone() -> AudioDeviceID? {
+        var id = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let r = AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &input, 0, nil, &size, &id)
+        return r == noErr && id != 0 ? id : nil
+    }
+
+    static func name(_ device: AudioDeviceID?) -> String {
+        var at = AudioObjectPropertyAddress(
+            mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0)
+        var name: Unmanaged<CFString>?, size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard let device = device, AudioObjectGetPropertyData(device, &at, 0, nil, &size, &name) == noErr else { return "" }
+        return name?.takeRetainedValue() as String? ?? ""
+    }
+
     func listen(_ id: Int) {
+        guard open(id) else { return }
+        // the default microphone is another one now (chosen, plugged in, pulled out): go on with that one
+        let moved: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.reopen(id) }
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Voice.input, .main, moved)
+        follow = moved
+        send(id, "ready", ["mic": Voice.name(Voice.microphone())])
+    }
+
+    /// A new engine records from the microphone that is the default at this moment.
+    private func open(_ id: Int) -> Bool {
+        close()
         let e = AVAudioEngine()
         let format = e.inputNode.outputFormat(forBus: 0)
-        guard let feed = feed, format.sampleRate > 0, format.channelCount > 0 else { return fail(id, "no-mic") }
-        e.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            feed(buffer)
-            guard let x = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-            var sum: Float = 0
-            for i in 0..<Int(buffer.frameLength) { sum += x[i] * x[i] }
-            let level = min(1, (sum / Float(buffer.frameLength)).squareRoot() * 8)
-            DispatchQueue.main.async { if self?.run == id { self?.send(id, "level", ["v": level]) } }
+        guard let feed = feed, Voice.microphone() != nil, format.sampleRate > 0, format.channelCount > 0 else {
+            fail(id, "no-mic")
+            return false
         }
+        e.inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in self?.hear(id, buffer, feed) }
         do { try e.start() } catch {
+            log("voice: \(error)")
             e.inputNode.removeTap(onBus: 0)
-            return fail(id, "no-mic")
+            fail(id, "no-mic")
+            return false
         }
+        log("voice: microphone on, \(format.channelCount) ch, \(Int(format.sampleRate)) Hz")
         engine = e
-        // another microphone was plugged in or this one is gone: the engine has stopped
+        // its sample rate or channels changed: the engine has stopped by itself
         changed = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: e, queue: .main
-        ) { [weak self] _ in if self?.run == id { self?.stop() } }
-        send(id, "ready")
+        ) { [weak self] _ in if self?.engine?.isRunning == false { self?.reopen(id) } }
+        return true
+    }
+
+    /// Both notices can come for one change, and a device needs a moment to be ready.
+    private func reopen(_ id: Int) {
+        guard run == id, !opening else { return }
+        opening = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            self.opening = false
+            guard self.run == id, self.open(id) else { return }
+            self.send(id, "mic", ["mic": Voice.name(Voice.microphone())])
+        }
+    }
+
+    private func close() {
+        if let c = changed { NotificationCenter.default.removeObserver(c) }
+        changed = nil
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+    }
+
+    /// On the audio thread: the channel that carries the sound goes to the recogniser. A receiver for two transmitters has two
+    /// channels and often sound on only one; converted as it is, only the first would be heard.
+    func hear(_ id: Int, _ b: AVAudioPCMBuffer, _ feed: (AVAudioPCMBuffer) -> Void) {
+        let n = Int(b.frameLength), step = b.stride
+        guard n > 0, let x = b.floatChannelData,
+            let mono = AVAudioFormat(standardFormatWithSampleRate: b.format.sampleRate, channels: 1),
+            let out = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: b.frameLength), let to = out.floatChannelData?[0]
+        else { return }
+        if loud.count != Int(b.format.channelCount) { (loud, channel) = (Array(repeating: 0, count: Int(b.format.channelCount)), 0) }
+        var now: Float = 0
+        for c in loud.indices {
+            var sum: Float = 0
+            for i in 0..<n { sum += x[c][i * step] * x[c][i * step] }
+            loud[c] = loud[c] * 0.9 + sum / Float(n)
+        }
+        // not back and forth between two that are about as loud
+        for c in loud.indices where loud[c] > loud[channel] * 2 { channel = c }
+        for i in 0..<n {
+            to[i] = x[channel][i * step]
+            now += to[i] * to[i]
+        }
+        out.frameLength = b.frameLength
+        feed(out)
+        let level = min(1, (now / Float(n)).squareRoot() * 8)
+        DispatchQueue.main.async { if self.run == id { self.send(id, "level", ["v": level]) } }
     }
 
     #if compiler(>=6.2)
@@ -178,43 +254,45 @@ class Voice {
                 let words = DictationTranscriber(
                     locale: known, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults],
                     attributeOptions: [])
-                do {
-                    let installed = await AssetInventory.status(forModules: [words]) == .installed
-                    if let model = try await AssetInventory.assetInstallationRequest(supporting: [words]) {
-                        guard run == id else { return }
-                        if !installed { send(id, "prep") }
-                        try await model.downloadAndInstall()
-                    }
-                } catch { return fail(id, "no-lang") }
-                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [words]) else { return fail(id, "no-lang") }
+                // the microphone comes first: getting the recogniser up takes from a quarter of a second to several on a busy Mac,
+                // and this stream keeps what is said meanwhile
+                let (heard, sound) = AsyncStream.makeStream(of: AVAudioPCMBuffer.self)
+                feed = { sound.yield($0) }
+                finish = { sound.finish() }
+                let installed = await AssetInventory.status(forModules: [words]) == .installed
                 guard run == id else { return }
+                if installed { listen(id) } else { send(id, "prep") }
+                do {
+                    try await AssetInventory.assetInstallationRequest(supporting: [words])?.downloadAndInstall()
+                } catch { return fail(id, "no-lang") }
+                if !installed {
+                    guard run == id else { return }
+                    listen(id)
+                }
+                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [words]) else { return fail(id, "no-lang") }
                 let analyzer = SpeechAnalyzer(modules: [words])
-                let (input, audio) = AsyncStream.makeStream(of: AnalyzerInput.self)
-                var converter: AVAudioConverter?
-                feed = { buffer in
-                    if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
-                    let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
-                    guard let c = converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
-                    var given = false
-                    c.convert(to: out, error: nil) { _, status in
-                        status.pointee = given ? .noDataNow : .haveData
-                        given = true
-                        return buffer
-                    }
-                    if out.frameLength > 0 { audio.yield(AnalyzerInput(buffer: out)) }
-                }
-                var started = false
-                finish = {
-                    audio.finish()
-                    if started { Task { try? await analyzer.finalizeAndFinishThroughEndOfInput() } }
-                }
-                listen(id)  // before the recogniser is up (about a second): the stream keeps the first words for it
                 let context = AnalysisContext()
                 context.contextualStrings[.general] = names
                 try await analyzer.setContext(context)
+                let (input, audio) = AsyncStream.makeStream(of: AnalyzerInput.self)
                 try await analyzer.start(inputSequence: input)
-                started = true
-                if run != id { try await analyzer.finalizeAndFinishThroughEndOfInput() }  // stopped meanwhile
+                Task.detached {
+                    var converter: AVAudioConverter?
+                    for await buffer in heard {
+                        if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+                        let room = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 64
+                        guard let c = converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { continue }
+                        var given = false
+                        c.convert(to: out, error: nil) { _, status in
+                            status.pointee = given ? .noDataNow : .haveData
+                            given = true
+                            return buffer
+                        }
+                        if out.frameLength > 0 { audio.yield(AnalyzerInput(buffer: out)) }
+                    }
+                    audio.finish()
+                    try? await analyzer.finalizeAndFinishThroughEndOfInput()
+                }
                 var done = ""
                 for try await r in words.results {
                     let text = done + String(r.text.characters)

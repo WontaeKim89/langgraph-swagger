@@ -1,6 +1,40 @@
 {
  "versions": [
   {
+   "version": "1.58.0",
+   "date": "2026-12-31",
+   "title": {
+    "ko": "⌘E 로 음성 입력, 마이크 인식 문제 수정",
+    "en": "Voice input with ⌘E, and microphones that were not heard"
+   },
+   "ko": {
+    "new": [
+     "⌘E(Windows, Linux 는 Ctrl+E)를 누르면 음성 입력을 시작하고, 한 번 더 누르면 마칩니다. 앱 어디에서나 되고, 채팅이 닫혀 있으면 열고 시작합니다. 글은 입력칸에 남고 보내지는 않습니다."
+    ],
+    "improved": [
+     "듣는 도중 기본 마이크를 바꾸거나 USB 마이크를 꽂고 빼도, 새 기본 마이크로 이어서 듣습니다.",
+     "들린 말이 없을 때 어떤 마이크로 들었는지 이름을 알려줍니다.",
+     "누른 직후에 한 말도 빠지지 않게 마이크를 먼저 켭니다."
+    ],
+    "fixed": [
+     "무선 마이크 수신기처럼 채널이 여러 개인 마이크에서 첫 번째 채널에 소리가 없으면 들린 말이 없다고 나오던 문제를 고쳤습니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "⌘E (Ctrl+E on Windows and Linux) starts voice input and stops it when pressed again. It works anywhere in the app and opens the chat when it is closed. The words stay in the text box and are not sent."
+    ],
+    "improved": [
+     "When the default microphone changes while listening, or a USB microphone is plugged in or pulled out, it goes on with the new default.",
+     "When nothing was heard, the message names the microphone that was used.",
+     "The microphone is switched on first, so words said right after the key press are kept."
+    ],
+    "fixed": [
+     "A microphone with several channels, such as a wireless receiver, was not heard when its first channel was silent."
+    ]
+   }
+  },
+  {
    "version": "1.57.0",
    "date": "2026-12-31",
    "title": {
