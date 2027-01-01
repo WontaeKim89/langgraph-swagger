@@ -4,6 +4,23 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.61.0 · 2027-01-01
+
+**Connecting to a database reads and keeps its whole schema**
+
+### New
+
+- Connecting to a database reads its whole table structure and keeps it on this computer. Tables the code does not mention are listed under DB only, and everything stays visible after you disconnect.
+- The Schema tab of a table shows the code and the database together. Columns only one side has are marked DB에만 있음 (only in the database) or 코드에만 있음 (only in the code), and both types are shown when they differ. Where the code has no description, the database's own comment is used.
+- MongoDB works the same way with collections and fields. Only names and types are read, from the newest 20 documents of each collection, never a value.
+- A list of more than 20 tables has a name filter.
+
+### Improved
+
+- The structure is read again on every connection and with 다시 가져오기 (read again). While disconnected, 저장한 스키마 삭제 (delete the saved structure) removes it. If one variable was used for several databases, you choose which one to look at.
+- What is kept: names, types, keys and comments of tables and columns. Not kept: passwords, accounts, rows and column defaults. It is never part of a map file or the AI chat.
+- Relations draws foreign keys that only the database has as dashed lines.
+
 ## v1.60.1 · 2027-01-01
 
 **Infra: the table list shows its groups**

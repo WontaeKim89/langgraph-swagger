@@ -227,11 +227,13 @@ A purpose is shown only when the code states it (a docstring or an SQL comment),
 
 **Connect to a database.** The app can also open the project's own PostgreSQL and MongoDB databases, only when you press **연결**. It uses the address in your project's settings or one you type in, and Azure Database for PostgreSQL also works with `az login`. Once connected, a table shows its rows (**Data**), and **Query** runs SQL or a MongoDB call: at most 500 rows, 10 seconds, and it can be stopped.
 
+Connecting also reads the structure of the whole database. Tables the code does not mention are listed under **DB only**, and a table's columns show what only the code or only the database has. The structure (names, types, keys, comments) is kept on your computer, so it stays after you disconnect.
+
 ![Query on a connected database: a SQL query and its result](https://raw.githubusercontent.com/WontaeKim89/langgraph-swagger/main/assets/readme-query.webp)
 
 - A connection starts read-only. Every query is checked before it is sent, and the database's own read-only mode is on as well.
 - To change data, switch on **데이터 수정 허용** for that connection. An INSERT, UPDATE, DELETE or MERGE then shows how many rows it changes and is saved only when you press **적용** (after 60 seconds it is rolled back). MongoDB cannot roll back, so the app counts the documents first and runs the change on **적용**. Statements that change tables or rights stay blocked.
-- Passwords and rows are kept in memory only. They are not written to files or logs and are not given to the AI chat or the MCP server. An account that may only read is still the safest choice.
+- Passwords, accounts and rows are never saved, they are kept in memory only. They are not written to files or logs and are not given to the AI chat or the MCP server. An account that may only read is still the safest choice.
 
 ### Trace replay
 

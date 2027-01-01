@@ -71,6 +71,7 @@
 .ix-wires path.hot { stroke: var(--accent); stroke-width: 2.2; opacity: 1; }
 .ix-wires path.unknown { stroke: var(--line-2); stroke-dasharray: 2 4; opacity: .9; }
 .ix-wires path.flow { stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: 3 9; stroke-linecap: round; opacity: .9; animation: ixflow 1.1s linear infinite; }
+.ix-wires path.own { stroke: var(--muted); stroke-dasharray: 5 4; opacity: .9; }
 .ix-wires path.off { display: none; }
 @keyframes ixflow { to { stroke-dashoffset: -24; } }
 @media (prefers-reduced-motion: reduce) { .ix-wires path.flow { animation: none; } .rc2 { transition: none; } }
