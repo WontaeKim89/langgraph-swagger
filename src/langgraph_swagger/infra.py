@@ -110,6 +110,7 @@ class _Scan:
         self.variants: set[str] = set()
         self.tf: dict[str, dict] = {}  # dir -> {"blocks": [...], "vars": {}, "locals": {}, "tfvars": {variant: {var: value}}}
         self.secret_like: set[str] = set()  # SecretStr fields
+        self.confs: set[str] = set()  # files with a settings class
         self.envy: set[str] = set()  # those that speak of the environment
         self.py: dict[str, str | ast.Module] = {}  # every Python file: its text, or its tree when it was read already
 
@@ -652,6 +653,8 @@ class _Scan:
         self.py[rel] = text
         if re.search(r"getenv|environ", text):
             self.envy.add(rel)
+        if "BaseSettings" in text:
+            self.confs.add(rel)
 
     def f_python(self, rel: str, text: str):
         self.keep_py(rel, text)
@@ -893,42 +896,8 @@ class _Scan:
                 for t in n.targets if isinstance(n, ast.Assign) else [n.target]:
                     if isinstance(t, ast.Name):
                         consts[t.id] = n.value.value
-        # BaseSettings fields
-        for cls in [n for n in ast.walk(tree) if isinstance(n, ast.ClassDef) and any(re.search(r"BaseSettings", ast.unparse(b)) for b in n.bases)]:
-            prefix = ""
-            for s in cls.body:
-                if isinstance(s, (ast.Assign, ast.AnnAssign)) and any(getattr(t, "id", "") == "model_config" for t in (s.targets if isinstance(s, ast.Assign) else [s.target])):
-                    v = s.value
-                    if isinstance(v, ast.Call):
-                        prefix = next((k.value.value for k in v.keywords if k.arg == "env_prefix" and isinstance(k.value, ast.Constant)), prefix)
-                    elif isinstance(v, ast.Dict):
-                        prefix = next((vv.value for kk, vv in zip(v.keys, v.values) if isinstance(kk, ast.Constant) and kk.value == "env_prefix" and isinstance(vv, ast.Constant)), prefix)
-                if isinstance(s, ast.ClassDef) and s.name == "Config":
-                    for x in s.body:
-                        if isinstance(x, ast.Assign) and any(getattr(t, "id", "") == "env_prefix" for t in x.targets) and isinstance(x.value, ast.Constant):
-                            prefix = x.value.value
-            for s in cls.body:
-                if not (isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)) or s.target.id in ("model_config",) or s.target.id.startswith("_"):
-                    continue
-                names = [(prefix + s.target.id).upper()]
-                default, val, made = s.value is not None, s.value, None
-                if isinstance(s.value, ast.Call) and _callee(s.value) == "Field":
-                    kw = {k.arg: k.value for k in s.value.keywords}
-                    val, made = kw.get("default", s.value.args[0] if s.value.args else None), kw.get("default_factory")
-                    default = bool(s.value.args and not (isinstance(s.value.args[0], ast.Constant) and s.value.args[0].value is Ellipsis)) or any(k.arg in ("default", "default_factory") for k in s.value.keywords)
-                    for k in s.value.keywords:
-                        if k.arg in ("alias", "validation_alias", "env"):
-                            if isinstance(k.value, ast.Constant) and isinstance(k.value.value, str):
-                                names = [k.value.value]
-                            elif isinstance(k.value, ast.Call):
-                                names = [a.value for a in k.value.args if isinstance(a, ast.Constant) and isinstance(a.value, str)] or names
-                secret = "SecretStr" in ast.unparse(s.annotation)
-                for nm in names:
-                    # several names for one setting: any of them will do, so none of them is needed by itself
-                    self.env_read.append({"name": nm, "file": rel, "line": s.lineno, "default": default, "via": f"{cls.name}.{s.target.id}", "secret": secret,
-                                          "required": False if default else True if len(names) == 1 else None, **(_env_default(nm, val, made) if default else {})})  # fmt: skip
-        # SQL strings (call args, module constants)
-        seen: set[int] = set()
+        # SQL strings (call args, module constants); a string that stands alone, a docstring, is text
+        seen = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, (ast.Constant, ast.JoinedStr))}
         for n in ast.walk(tree):
             if isinstance(n, (ast.Constant, ast.JoinedStr, ast.BinOp)) and id(n) not in seen:
                 s = _str_value(n, consts)
@@ -939,12 +908,58 @@ class _Scan:
                 for t in _sql_tables(s):
                     self.table(t)["sources"].append({"kind": "sql", "file": rel, "line": n.lineno, "verb": _sql_verb(s)})
 
+    # ------------------------------------------------------------------ settings classes
+    def settings(self, N: envnames.Names, rel: str, cls: ast.ClassDef, depth: int = 0) -> tuple[str, list] | None:
+        """(prefix, [(file, class, field)]) of a settings class: its own fields and those of the project's classes it is made from."""
+        prefix, fields, found = "", [], False
+        for b in cls.bases if depth < 6 else ():
+            up = N._class(rel, b)
+            got = self.settings(N, *up, depth + 1) if up and up[1] is not cls else None
+            if got:
+                prefix, fields, found = got[0] or prefix, [*fields, *got[1]], True
+            elif not up:
+                was = N.imports(rel).get(ast.unparse(b), ("", ""))[1] or ""  # from pydantic_settings import BaseSettings as Base
+                found = found or "BaseSettings" in ast.unparse(b) + was
+        if not found:
+            return None
+        text = lambda e: next((str(x) for x in N.ev(rel, e, {}) if isinstance(x, str)), None)  # noqa: E731
+        for s in cls.body:
+            if isinstance(s, (ast.Assign, ast.AnnAssign)) and any(getattr(t, "id", "") == "model_config" for t in (s.targets if isinstance(s, ast.Assign) else [s.target])):
+                v = s.value
+                kv = [(k.arg, k.value) for k in v.keywords] if isinstance(v, ast.Call) else [(getattr(k, "value", None), x) for k, x in zip(v.keys, v.values)] if isinstance(v, ast.Dict) else []
+                prefix = next((p for k, x in kv if k == "env_prefix" and (p := text(x)) is not None), prefix)
+            if isinstance(s, ast.ClassDef) and s.name == "Config":
+                for x in s.body:
+                    if isinstance(x, ast.Assign) and any(getattr(t, "id", "") == "env_prefix" for t in x.targets):
+                        prefix = text(x.value) if text(x.value) is not None else prefix
+        mine = [s for s in cls.body if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name) and s.target.id != "model_config" and not s.target.id.startswith("_") and "ClassVar" not in ast.unparse(s.annotation)]
+        over = {s.target.id for s in mine}
+        return prefix, [*(x for x in fields if x[2].target.id not in over), *((rel, cls, s) for s in mine)]
+
+    def setting(self, N: envnames.Names, rel: str, cls: ast.ClassDef, s: ast.AnnAssign, prefix: str) -> list[dict]:
+        names = [(prefix + s.target.id).upper()]
+        default, val, made = s.value is not None, s.value, None
+        kws = [k for c in ast.walk(s.annotation) if isinstance(c, ast.Call) and _callee(c) == "Field" for k in c.keywords]  # Annotated[int, Field(alias="X")]
+        if isinstance(s.value, ast.Call) and _callee(s.value) == "Field":
+            kws += s.value.keywords
+            kw = {k.arg: k.value for k in s.value.keywords}
+            val, made = kw.get("default", s.value.args[0] if s.value.args else None), kw.get("default_factory")
+            default = bool(s.value.args and not (isinstance(s.value.args[0], ast.Constant) and s.value.args[0].value is Ellipsis)) or any(k.arg in ("default", "default_factory") for k in s.value.keywords)
+        for k in kws:
+            if k.arg in ("alias", "validation_alias", "env"):
+                vals = k.value.args if isinstance(k.value, ast.Call) else k.value.elts if isinstance(k.value, (ast.List, ast.Tuple)) else [k.value]
+                names = [str(x) for v in vals for x in N.ev(rel, v, {}) if isinstance(x, str)] or names
+        secret = "SecretStr" in ast.unparse(s.annotation)
+        # several names for one setting: any of them will do, so none of them is needed by itself
+        return [{"name": nm, "file": rel, "line": s.lineno, "default": default, "via": f"{cls.name}.{s.target.id}", "secret": secret,
+                 "required": False if default else True if len(names) == 1 else None, **(_env_default(nm, val, made) if default else {})} for nm in names]  # fmt: skip
+
     # ------------------------------------------------------------------ os.getenv / os.environ
     def environ(self, model: dict, exclude: tuple = (), imports: tuple = ()) -> None:
         """Every read of the environment: which names it can be, whether it stops without them, and whether a run gets there."""
         spent, whole = 0, True
         trees: dict[str, ast.Module] = {}
-        for rel in sorted(self.py, key=lambda f: f not in self.envy):
+        for rel in sorted(self.py, key=lambda f: f not in self.envy and f not in self.confs):
             x = self.py[rel]
             spent += len(x) if isinstance(x, str) else 0
             if spent > LIMIT:
@@ -968,11 +983,15 @@ class _Scan:
                 return {"side": True} if N.side(rel) else {"off": True}
             return {} if n is None or N.reached(rel, n) else {"idle": True}
 
-        for r in self.env_read:  # the fields of settings classes
-            r |= where(r["file"])
-        for rel, tree in N.T.items():
-            if rel not in self.envy:
-                continue
+        rows: dict[tuple, dict] = {}
+        for rel in N.T:
+            for cls in N.nodes(rel, ast.ClassDef):
+                got = self.settings(N, rel, cls) if cls.bases else None
+                for at, owner, s in got[1] if got else ():
+                    for r in self.setting(N, at, owner, s, got[0]):
+                        rows.setdefault((r["name"], at, r["line"]), r | where(at))
+        self.env_read += rows.values()
+        for rel in N.T:
             for n in sorted(N.nodes(rel, ast.Subscript, ast.Call, ast.Compare), key=lambda n: (n.lineno, n.col_offset)):
                 try:
                     self._env_at(N, rel, n, where)
@@ -981,7 +1000,7 @@ class _Scan:
 
     def _env_at(self, N: envnames.Names, rel: str, n: ast.expr, where) -> None:
         node = val = None
-        has = False
+        has = named = False  # named: os.environ or os.getenv under another name
         if isinstance(n, ast.Subscript) and re.fullmatch(r"(os\.)?environ", ast.unparse(n.value)):
             if isinstance(n.ctx, ast.Store):
                 at = where(rel, n)
@@ -995,6 +1014,17 @@ class _Scan:
         elif isinstance(n, ast.Call) and n.args and re.fullmatch(r"(os\.)?getenv|(os\.)?environ\.(get|setdefault)", ast.unparse(n.func)):
             node = n.args[0]
             val = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
+        elif isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Load) and _maybe_name(n.slice) and N.is_os(rel, n.value):
+            node, named = n.slice, True
+        elif isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.In, ast.NotIn)) and _maybe_name(n.left) and N.is_os(rel, n.comparators[0]):
+            node, has, named = n.left, True, True
+        elif isinstance(n, ast.Call) and (n.args or n.keywords):
+            key = n.args[0] if n.args else next((k.value for k in n.keywords if k.arg == "key"), None)
+            f = n.func
+            if _maybe_name(key) and (isinstance(f, ast.Attribute) and (f.attr in ("get", "setdefault") or f.attr == "pop" and not isinstance(getattr(n, "up", None), ast.Expr)) and N.is_os(rel, f.value)
+                                     or isinstance(f, (ast.Name, ast.Attribute)) and N.is_os(rel, f, "getenv")):  # fmt: skip
+                node, named = key, True
+                val = n.args[1] if len(n.args) > 1 else next((k.value for k in n.keywords if k.arg == "default"), None)
         if node is None:
             return
         at = {"file": rel, "line": n.lineno, **where(rel, n)}
@@ -1031,7 +1061,7 @@ class _Scan:
                 old = rows.get(k)
                 rows[k] = new if old is None or (old["required"] is not True and new["required"] is not False) else old
         self.env_read += rows.values()
-        if not whole and not has:
+        if not whole and not has and not named:
             pat = _fstring_pattern(node, {}) if not rows else None
             self.env_read.append({"name": pat or "{" + ast.unparse(node)[:40] + "}", **at, "default": val is not None, "dynamic": True})
 
@@ -1245,6 +1275,11 @@ def _env_default(name: str, val: ast.AST | None, made: ast.AST | None = None) ->
         return {"empty": True}
     text = json.dumps(val.value, ensure_ascii=False) if isinstance(val, ast.Constant) and isinstance(val.value, str) else ast.unparse(val)[:80]
     return {"value": _shown(name, text), **({"runtime": True} if any(isinstance(x, ast.Call) for x in ast.walk(val)) else {})}
+
+
+def _maybe_name(e: ast.AST | None) -> bool:
+    """Can it be the name of a variable: everything but other constants (``row[0]``, ``d.get("a b")``)."""
+    return e is not None and not isinstance(e, ast.Slice) and (not isinstance(e, ast.Constant) or isinstance(e.value, str) and bool(envnames.NAME.fullmatch(e.value)))
 
 
 def _env_must(n: ast.expr) -> bool | None:
@@ -1467,8 +1502,9 @@ def _column(c: ast.Call) -> dict:
             "null": not (isinstance(kw.get("nullable"), ast.Constant) and kw["nullable"].value is False) and not flag("primary_key"), **({"doc": d} if (d := _doc(c)) else {})}  # fmt: skip
 
 
-SQL_START = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|MERGE)\b", re.I)
-SQL_T = re.compile(r"\b(?:FROM|INTO|UPDATE|JOIN)\s+([A-Za-z_\"][\w.\"]*)", re.I)
+SQL_START = re.compile(r"^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|MERGE)\b(?!:)", re.I)
+SQL_PART = r"""(?:"(?:[^"]|"")+"|`[^`]+`|\[[A-Za-z_][\w ]*\]|(?:\{\?\}|[A-Za-z_]|(?<=\})\w)(?:\{\?\}|[\w$])*)"""
+SQL_TOK = re.compile(rf"""(?P<skip>'(?:[^']|'')*'|--[^\n]*|/\*.*?\*/|\$(\w*)\$.*?\$\2\$)|(?P<name>{SQL_PART}(?:\s*\.\s*{SQL_PART})*)|\S""", re.S)
 SQL_WORDS = {"select", "where", "set", "values", "lateral", "unnest", "only", "the", "a", "an", "your", "this", "that", "our"}
 
 
@@ -1499,21 +1535,54 @@ def _fstring_pattern(n, consts) -> str | None:
 
 
 def _sql_tables(text: str) -> set[str]:
-    if not SQL_START.search(text):
+    """The tables a statement names, where SQL puts a table: after FROM and JOIN of a query, INSERT / MERGE INTO, UPDATE … SET."""
+    first = SQL_START.search(text)
+    if not first:
         return set()
     # prose guard: real SQL has an upper-case verb or SQL punctuation
     if not (re.search(r"\b(SELECT|INSERT|UPDATE|DELETE|MERGE)\b", text) or re.search(r"[*=(;]|%s|:\w+|\?", text)):
         return set()
-    ctes = {m.lower() for m in re.findall(r"\b(\w+)\s+AS\s*(?:NOT\s+)?(?:MATERIALIZED\s+)?\(", text, re.I)}
-    out = set()
-    text = re.sub(r"\bFOR\s+(NO\s+KEY\s+)?UPDATE\b(\s+OF\s+\w+(\s*,\s*\w+)*)?|\bDISTINCT\s+FROM\b|\bEXTRACT\s*\(\s*\w+\s+FROM\b", " ", text, flags=re.I)  # neither names a table
-    for m in SQL_T.findall(text):
-        if m.lower().replace('"', "").startswith(("information_schema.", "pg_catalog.")):
-            continue  # the database's own
-        name = m.replace('"', "")
-        if name.lower() in ctes or name.lower() in SQL_WORDS or "{?}" in name or name.startswith("{"):
+    ctes = {m.lower() for m in re.findall(r"""\b(\w+)["`]?\s*(?:\([\w\s,"`]*\)\s*)?\bAS\s*(?:NOT\s+)?(?:MATERIALIZED\s+)?\(""", text, re.I)}
+    toks = [(m.group("name") or m.group(), bool(m.group("name"))) for m in SQL_TOK.finditer(text) if not m.group("skip")]
+    word = lambda i: toks[i][0].upper() if 0 <= i < len(toks) and toks[i][1] else toks[i][0] if 0 <= i < len(toks) else ""  # noqa: E731
+    out: set[str] = set()
+    query = [False]  # per open bracket: a SELECT or DELETE whose FROM names tables (EXTRACT(x FROM y), TRIM(… FROM y) have none)
+    title = first.group(1).istitle()  # "Select the best one from both" is a sentence: who writes Select writes From
+    for i, (tok, name) in enumerate(toks):
+        w, prev = word(i), word(i - 1)
+        if tok == "(":
+            query.append(False)
+        elif tok == ")":
+            query = query[:-1] or [False]
+        elif tok == ";":
+            query = [False]
+        if not name:
             continue
-        out.add(name)
+        at = 0
+        if w == "SELECT" or w == "DELETE" and "FROM" in (word(i + 1), word(i + 2)):
+            query[-1] = True
+        elif w == "FROM" and query[-1] and prev != "DISTINCT" or w == "JOIN":
+            at = i + 1
+        elif w == "INTO" and (query[-1] or prev in ("INSERT", "MERGE", "IGNORE") or word(i - 2) == "OR"):
+            at = i + 1
+        elif w == "UPDATE" and prev not in ("FOR", "KEY", "DO", "ON"):
+            at = i + 3 if word(i + 1) == "OR" else i + 1  # SQLite: UPDATE OR IGNORE t SET
+            at += word(at) == "ONLY"
+            if "SET" not in (word(at + 1), word(at + 2), word(at + 3)):
+                at = 0
+            else:
+                query[-1] = True  # UPDATE a SET … FROM b
+        if not at or title and tok.islower():
+            continue
+        at += word(at) in ("ONLY", "LATERAL")
+        if at >= len(toks) or not toks[at][1] or w in ("FROM", "JOIN") and word(at + 1) == "(":  # a query in brackets, a parameter, a function
+            continue
+        parts = [p.strip("\"`[]").replace('""', '"') for p in re.findall(SQL_PART, toks[at][0])]
+        if "{?}" in parts[-1] or parts[0].lower() in ("information_schema", "pg_catalog") and len(parts) > 1:  # named at run time; the database's own
+            continue
+        full = ".".join(p for p in parts if "{?}" not in p)
+        if full.lower() not in ctes and full.lower() not in SQL_WORDS:
+            out.add(full)
     return out
 
 
@@ -1703,7 +1772,44 @@ class Settings(BaseSettings):
         "E_SIGNING_KEY": (False, "«redacted»"), "F_TWO": (True, None), "G_PART": (True, None), "H_TRY": (None, None),
         "NEED_URL": (True, None), "PORT": (False, "80"),
     }, env  # fmt: skip
+    _demo_names()
+    _demo_sql()
     print("infra ok")
+
+
+def _demo_names() -> None:
+    """The environment under another name, settings classes made from the project's own, one file each."""
+    import tempfile
+
+    base = "from pydantic_settings import BaseSettings, SettingsConfigDict\nclass Base(BaseSettings):\n    model_config = SettingsConfigDict(env_prefix='TRIP_')\n    region: str = 'kr'\n"
+    for want, files in [
+        ("A B C", {"a.py": "import os as o\nfrom os import getenv as ge, environ as E\nx = o.getenv('A'), ge('B'), E['C']\n"}),
+        ("A B", {"a.py": "import os\nenv = dict(os.environ)\nx = env['A'], os.environ.copy().get('B')\nrow = {'N': 1}\nrow.get('N')\n"}),
+        ("A B C", {"a.py": "import os\nclass S:\n    def __init__(self, env=os.environ):\n        self.env = env\n        self.a = env.get('A')\n    def b(self):\n        return 'B' in self.env and self.env['C']\n"}),
+        ("A", {"a.py": "import os\nfrom b import load\nload(os.environ)\n", "b.py": "def load(src):\n    return src.get('A')\ndef other(src):\n    return src.get('Z')\n"}),
+        ("", {"a.py": "def load(environ=None):\n    env = dict(environ or {})\n    return env.get('A')\nload({'A': '1'})\n"}),  # not the process's
+        ("TRIP_REGION TRIP_KEY SHOP_URL SHOP_REGION", {"base.py": base, "a.py": "from base import Base\nclass S(Base):\n    key: str\nclass T(Base):\n    model_config = {'env_prefix': 'SHOP_'}\n    url: str\n"}),
+    ]:
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in files.items():
+                with open(os.path.join(d, name), "w") as fh:
+                    fh.write(text)
+            got = {e["name"] for e in scan(d)["env"] if e["read_by"]}
+        assert got == set(want.split()), (files, got)
+
+
+def _demo_sql() -> None:
+    for q, want in [
+        ("SELECT * FROM users u JOIN shop.orders o ON o.uid = u.id", "users shop.orders"), ('INSERT INTO "{?}"."graphs" (id) VALUES ($1)', "graphs"), ("SELECT * FROM {?}", ""),
+        ("WITH RECURSIVE up(id, p) AS (SELECT id, p FROM folders UNION ALL SELECT f.id, f.p FROM folders f JOIN up ON f.id = up.p) SELECT max(p) FROM up", "folders"),
+        ("SELECT value FROM json_each(:ids)", ""), ("SELECT EXTRACT(epoch FROM made), TRIM(BOTH ' ' FROM name) FROM trips", "trips"), ("SELECT a IS DISTINCT FROM b FROM fares", "fares"),
+        ("UPDATE fares AS f SET price = r.p FROM rates r WHERE r.id = f.id", "fares rates"), ("UPDATE OR IGNORE seats SET n = 1", "seats"), ("INSERT OR REPLACE INTO cache (k) VALUES (?)", "cache"),
+        ("INSERT INTO log(a) SELECT b FROM src ON CONFLICT (a) DO UPDATE SET b = 1", "log src"), ("SELECT * FROM jobs WHERE s = 'taken from it' FOR UPDATE", "jobs"), ("MERGE INTO stock t USING new n ON (t.id = n.id) WHEN MATCHED THEN UPDATE SET n = 1", "stock"),
+        ("DELETE FROM sessions -- from nothing", "sessions"), ("select id from users where id = ?", "users"), ("Select * From users Where id = 1", "users"), ("SELECT * FROM `shop.sales` x, [Old_Items] y", "shop.sales"),
+        ("Update one fact by id (or more), then read it from memory", ""), ("Select the best of both from the list (max 3)", ""), ("Merge keys from body (x) into both parts", ""), ("update to v{?} was a loop", ""), ("Delete a file (x) from local disks", ""),
+    ]:  # fmt: skip
+        assert _sql_tables(q) == set(want.split()), (q, _sql_tables(q))
+    assert _sql_tables('SELECT * FROM "sales-2026" a JOIN "a ""b"" c" d ON 1 = 1') == {"sales-2026", 'a "b" c'}
 
 
 if __name__ == "__main__":

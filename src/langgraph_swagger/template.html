@@ -78,6 +78,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .top-title .sep { color: var(--line-2); }
 .in-app .top-title .pj, .in-app .top-title .pj + .sep { display: none; }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+@media (max-width: 520px) { .top { gap: 10px; padding: 0 10px; } .top-actions { flex: 1 1 auto; min-width: 0; justify-content: flex-end; } .searchbox { flex: 0 1 420px; min-width: 0; } .top .search { width: auto; } .top .top-title { overflow: hidden; } .top .meta-pill { display: none; } }
+/* Mermaid appends this box to the end of the page; left where it falls it makes the page 6px taller, and picking a node scrolls by them */
+.mermaidTooltip { top: 0; left: 0; }
 @media (max-width: 1500px) { .meta-pill .num { display: none; } .brand small { display: none; } }
 @media (max-width: 1800px) { .brand small { display: none; } .meta-pill .num { display: none; } #rebuildBtn .lbl { display: none; } #rebuildBtn { padding: 0 9px; } }
 .clamp-hint { white-space: nowrap; }

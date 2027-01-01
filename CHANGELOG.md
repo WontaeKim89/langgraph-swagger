@@ -4,6 +4,20 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.62.1 · 2027-01-02
+
+**Small fixes**
+
+### Fixed
+
+- Selecting a node on the Map no longer moves the page up by 6px.
+- Table cards no longer cover the legend at the bottom of Infra Relations.
+- The top bar stays inside a narrow window. At 760px and below it takes two rows.
+- Environment finds variables it used to miss: fields of classes made from a project's own settings class, and code that reads os.environ through an argument or another name.
+- The tooltip that appeared over the map while the mouse rested on it is gone.
+- Sentences, CTEs and SQL functions are no longer listed as tables, and no table has an empty name. A table whose schema is decided at run time is listed by its name.
+- A quality finding in Inspection appears once per place when several graphs use the same node. Saved false alarms and linked issues are kept.
+
 ## v1.62.0 · 2027-01-02
 
 **Inspection, redesigned**
