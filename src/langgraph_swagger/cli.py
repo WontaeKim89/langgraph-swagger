@@ -49,7 +49,8 @@ STATE_DIR = ".langgraph-swagger"
 # 19 = ⌘E in the map frame starts the voice input (chat.js): a map saved before keeps the old page.
 # 20 = 18 with every connection, model and API named after the setting it is read from, or where its value comes from.
 # 21 = what a column is (COMMENT ON COLUMN, a comment beside it, comment= / doc=), and the new storage screens in the page.
-SCHEMA = 21
+# 22 = the tables of one database in groups, with where their structure comes from (data_view.js).
+SCHEMA = 22
 
 
 # --------------------------------------------------------------------------- helpers

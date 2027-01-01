@@ -185,7 +185,16 @@ const DV = (() => {
     return storePage(s, p[2] && s.t.find(x => key(x) === p[2]), p[2] === "~query" && DBV.on(s));
   }
   /* one storage: the bar, its tables, and the chosen table or the query beside them */
-  const part = (t) => !t.lib ? "" : /^store|^vector/.test(t.lib) ? "Store" : "Checkpoint";
+  const part = (t) => !t.lib ? "Project" : /^store|^vector/.test(t.lib) ? "Store" : "Checkpoint";
+  const PARTS = ["Project", "Checkpoint", "Store"];
+  const thing = (s) => ({ Document: "컬렉션", "Key-value": "키", Vector: "컬렉션", Object: "컨테이너" })[s.type] || "테이블";
+  const aboutPart = (s, g, l) => g === "Checkpoint" ? "대화를 이어가도록 실행 상태를 단계마다 저장" : g === "Store" ? "대화가 끝나도 남길 기억을 저장" : `프로젝트가 ${l.every(t => t.def) ? "직접 만든" : "만들거나 쓰는"} ${thing(s)}`;
+  // where the columns on the screen were read: the code names them, LangGraph's are fixed in this app, the connected database fills what is missing
+  const shape = (s, l) => {
+    const src = (t) => t.cols.length ? [t.lib ? "LangGraph 기본값" : "프로젝트 코드", ...(t.cols.some(c => !c.type && DBV.colType(s, t, c.name)) ? ["연결한 DB"] : [])] : DBV.cols(s, t).length ? ["연결한 DB"] : [""];
+    const all = l.flatMap(src), have = ["LangGraph 기본값", "프로젝트 코드", "연결한 DB"].filter(x => all.includes(x));
+    return `구조: ${have.length ? have.join(", ") + (all.includes("") ? ", 일부는 찾지 못함" : "") : "찾지 못함"}`;
+  };
   const pill2 = (k, n, z = "") => n ? `<span class="rs-pl ${k}">${ic(I[k], 12)}${k === "w" ? "Write" : "Read"} ${n}</span>` : z;
   const cnt = (l, k) => l.filter(c => c.rw === k).length;
   const word = (s, t) => t.lib || s.type === "Relational" || t.cols.some(c => !c.seen) ? "column" : "field";
@@ -198,11 +207,11 @@ const DV = (() => {
     return `<button class="rs-t" ${query ? `data-db-ins="${esc(t.n)}" data-sid="${esc(s.id)}"` : `data-rs="${esc(pos("db", s.id, key(t)))}"`} aria-current="${t === cur}"><span class="ti">${ic(I.tb, 18)}</span><span class="rs-n"><b class="${t.unk ? "" : "mono"}">${t.unk ? "이름 확인 못함" : esc(t.n)}</b>${flags(t)}<span class="td${y ? "" : " no"}">${t.unk ? "실행할 때 정해지는 이름" : y ? esc(y) : "코드에 적힌 설명 없음"}</span></span><span class="ct"><span>${[n ? `${n} ${w}${n === 1 ? "" : "s"}` : "", live].filter(Boolean).join(", ")}</span>${c.length ? pill2("w", cnt(c, "write"), "<i></i>") + pill2("r", cnt(c, "read"), "<i></i>") : `<span class="rs-pl un">사용 코드 못 찾음</span>`}</span>${go1}</button>`;
   }
   function storePage(s, t, query) {
-    const mix = s.t.some(t => t.lib) && s.t.some(t => !t.lib), e = envs(s), ck = s.t.some(isCk) && saySaver(), l = query ? s.t.filter(x => !x.unk) : s.t, un = unit(s, 2);
-    const names = uniq(l.map(part)).sort().map(g => { const x = l.filter(t => part(t) === g); return `<h3 class="rs-lh">${g || un}<small>${g ? "LangGraph가 만드는 테이블" : mix || !query ? x.length : ""}</small></h3>${x.map(x => tableRow(s, x, t, query)).join("")}`; }).join("");
+    const e = envs(s), ck = s.t.some(isCk) && saySaver(), l = query ? s.t.filter(x => !x.unk) : s.t, known = (x) => x.filter(t => !t.unk).length, gs = PARTS.filter(g => l.some(t => part(t) === g)), bands = gs.some(g => g !== "Project");
+    const names = `<h3 class="rs-lh">${unit(s, 2)}${known(l) ? `<small class="num">${known(l)}</small>` : ""}</h3>` + gs.map(g => { const x = l.filter(t => part(t) === g), n = known(x); return `${bands ? `<h4 class="rs-gh"><b>${g}${n ? `<small>${n} ${unit(s, n).toLowerCase()}</small>` : ""}</b><span>${aboutPart(s, g, x)}</span><em>${shape(s, x)}</em></h4>` : ""}${x.map(x => tableRow(s, x, t, query)).join("")}`; }).join("");
     return `${crumb(["Storage", "db"], ...(t || query ? [[esc(s.label), pos("db", s.id)], [query ? "Query" : t.unk ? "이름 확인 못함" : `<span class="mono">${esc(t.n)}</span>`]] : [[esc(s.label)]]))}${bar(s, query)}${DBV.strip(s)}
       ${e.length > 1 && !t ? `<div class="rs-note">${icon("info")}<span>접속 변수가 ${e.length}개입니다. 어느 테이블이 어느 쪽에 있는지는 코드만으로 확인하지 못했습니다.</span></div>` : ""}${ck && !t && !query ? `<div class="rs-note">${icon("info")}<span>${esc(ck)} ${D.ck.exit.length ? lk(D.ck.exit[0]) : ""}</span></div>` : ""}
-      ${s.t.length ? `<div class="db-body${t || query ? " open" : ""}"><div class="rs-tl" id="rsl">${query ? `<p class="rs-hint">누르면 조회 쿼리가 채워집니다</p>` : ""}${names}</div>${query ? `<section class="rs-dt" id="rsd" aria-label="Query">${DBV.query(s)}</section>` : t ? `<section class="rs-dt" id="rsd" aria-label="${esc(t.unk ? "이름 확인 못함" : t.n)}">${detail(s, t)}</section>` : ""}</div>` : query ? `<div class="db-body"><section class="rs-dt" id="rsd">${DBV.query(s)}</section></div>` : empty("읽고 쓰는 코드를 찾지 못했습니다", "연결하는 코드는 있지만, 어떤 테이블을 쓰는지는 찾지 못했습니다.")}`;
+      ${s.t.length ? `<div class="db-body${t || query ? " open" : ""}"><div class="rs-tl${bands ? " by" : ""}" id="rsl">${query ? `<p class="rs-hint">누르면 조회 쿼리가 채워집니다</p>` : ""}${names}</div>${query ? `<section class="rs-dt" id="rsd" aria-label="Query">${DBV.query(s)}</section>` : t ? `<section class="rs-dt" id="rsd" aria-label="${esc(t.unk ? "이름 확인 못함" : t.n)}">${detail(s, t)}</section>` : ""}</div>` : query ? `<div class="db-body"><section class="rs-dt" id="rsd">${DBV.query(s)}</section></div>` : empty("읽고 쓰는 코드를 찾지 못했습니다", "연결하는 코드는 있지만, 어떤 테이블을 쓰는지는 찾지 못했습니다.")}`;
   }
   const flags = (t) => `${t.guess ? chip("u", "추정", "코드에 저장 방식의 이름만 글자로 적혀 있습니다") : ""}${t.soft ? chip("u", "이름이 바뀔 수 있음", "환경 변수의 기본값이거나, 코드가 여러 이름 중에서 고릅니다") : ""}${!t.lib && t.infra && !t.acc.length && !t.cols.length ? chip("u", "추정", "SQL 문자열에서만 봤습니다") : ""}`;
 
@@ -232,7 +241,7 @@ const DV = (() => {
     if (!tabs.some(x => x[0] === X.b)) X.b = tabs[0][0];
     if (!(X.f.startsWith("state:") ? ck && CK.some(c => X.f === "state:" + c.n) : t.cols.some(c => c.name === X.f))) X.f = "";
     const w = purposeT(t), db = DBV.about(s, t)?.doc, pk = t.cols.filter(c => c.pk).map(c => c.name);
-    const facts = [pk.length ? `Primary key <span class="mono">${pk.map(esc).join(", ")}</span>` : "", t.lib ? "LangGraph가 만드는 테이블" : "", t.def ? `정의 ${LONG([t.def.file, t.def.line])}` : "", envs(s).length > 1 ? `접속 변수 ${envs(s).length}개 중 확인 못함` : "", w?.at ? `설명 출처 ${LONG(w.at)}` : !w?.t && db ? "설명 출처 연결한 DB" : ""].filter(Boolean);
+    const facts = [pk.length ? `Primary key <span class="mono">${pk.map(esc).join(", ")}</span>` : "", t.lib ? `LangGraph가 만드는 ${thing(s)}` : "", t.lib ? shape(s, [t]) : "", t.def ? `정의 ${LONG([t.def.file, t.def.line])}` : "", envs(s).length > 1 ? `접속 변수 ${envs(s).length}개 중 확인 못함` : "", w?.at ? `설명 출처 ${LONG(w.at)}` : !w?.t && db ? "설명 출처 연결한 DB" : ""].filter(Boolean);
     return `<header class="rs-dh"><h2>${ic(I.tb, 19)}${t.unk ? "이름 확인 못함" : `<span class="mono">${esc(t.n)}</span>`}${flags(t)}</h2><p class="${w?.t || db ? "" : "rs-mu"}">${t.unk ? "실행할 때 정해지는 이름입니다." : w?.t ? esc(w.t) : db ? esc(db) : "코드에 적힌 설명이 없습니다."}</p>${facts.length ? `<div class="rs-fx">${facts.map(f => `<span>${f}</span>`).join("")}</div>` : ""}</header>
       <div class="rs-tabs" role="tablist" aria-label="테이블 정보">${tabs.map(([k, n, c]) => `<button role="tab" data-rs-b="${k}" aria-selected="${X.b === k}">${n}${c === "" ? "" : `<small class="num">${c}</small>`}</button>`).join("")}</div>
       <div class="rs-pane ${X.b}" role="tabpanel">${X.b === "schema" ? schema(s, t, all) : X.b === "state" ? stateTab(s, t) : X.b === "used" ? usedIn(t, all) + (tcols.length ? "" : `<p class="rs-none">코드에서 구조를 찾지 못했습니다.</p>`) + (ck ? deletes() : "") : DBV.data(s, t)}</div>`;
