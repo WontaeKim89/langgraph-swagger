@@ -540,6 +540,16 @@ body.dragging.in-project .dropmask { display: grid; }
 }
 @media (max-width: 760px) {
   body { overflow: auto; }
+  /* two rows: project and buttons, then the source and its state */
+  .bar { flex-wrap: wrap; height: auto; min-height: 52px; gap: 3px 6px; padding: 6px 10px; }
+  .bar::before { content: ""; order: 1; flex: 0 0 100%; }
+  .bar .vsep, .bar > .grow { display: none; }
+  .bar .switcher { flex: 1 1 0; min-width: 0; max-width: none; }
+  .bar .actions > .btn { padding: 0 9px; }
+  .bar .cme-off { width: 32px; padding: 0 8px; gap: 16px; overflow: hidden; justify-content: flex-start; }  /* the mark only */
+  .bar .src { order: 2; flex: 1 1 0; min-width: 0; }
+  .bar .chip-br { flex: 0 1 auto; }
+  .bar #status { order: 2; flex: none; }
   .home, .screen { grid-template-columns: 1fr; overflow: auto; padding-left: 16px; }
   .hero { min-height: 340px; }
 }
@@ -1633,7 +1643,7 @@ function renderProject() {
   // the map
   if (shownPath !== p.path || !$("#map")) {
     const cached = openedCached === p.path;
-    $("#main").innerHTML = `<div class="stage"><div id="lock-slot"></div><iframe id="map" title="에이전트 지도"></iframe>
+    $("#main").innerHTML = `<div class="stage"><div id="lock-slot"></div><iframe id="map" aria-label="에이전트 지도"></iframe>
       <div class="opening" id="opening" role="status" aria-live="polite"><div class="oc"><span class="spin" aria-hidden="true"></span><span class="ot"><b>지도 여는 중</b>${cached ? `<span>지난 빌드 이후 코드 변경이 없어 저장된 지도를 엽니다</span>` : ""}</span></div></div></div>`;
     openedCached = null;
     whenDrawn($("#map"), () => { const o = $("#opening"); if (o) { o.classList.add("out"); setTimeout(() => o.remove(), 220); } });
