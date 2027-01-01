@@ -8,6 +8,7 @@ import shutil
 from importlib import resources
 from pathlib import Path
 
+from langgraph_swagger import inspection
 from langgraph_swagger.terms import TERMS
 
 # mermaid and the two web fonts ship in the package (vendor/) and load from next to the page:
@@ -66,14 +67,15 @@ def render_html(
     for name, sql in (("SIZE", "data_size.sql"), ("BIG", "data_big.sql")):  # the queries the size dialog offers
         infra_js = infra_js.replace(f'/*__DV_{name}__*/""', json.dumps(pkg.joinpath(sql).read_text("utf-8"), ensure_ascii=False))
 
-    def both(*names: str) -> str:  # the shared diff view rides with the Refactoring / Inspection view
+    def both(*names: str) -> str:  # the shared diff view rides with the Inspection view
         return "\n".join(pkg.joinpath(n).read_text("utf-8") for n in names)
 
     return (
         template.replace("/*__INFRA_CSS__*/", both("infra_view.css", "data_view.css", "db_view.css"))
         .replace("/*__INFRA_JS__*/", infra_js)
-        .replace("/*__REFACTOR_CSS__*/", both("diffview.css", "refactor_view.css", "inspection_view.css"))
-        .replace("/*__REFACTOR_JS__*/", both("diffview.js", "refactor_view.js", "inspection_view.js"))
+        .replace("/*__INSPECTION_CSS__*/", both("diffview.css", "inspection_view.css"))
+        .replace("/*__INSPECTION_JS__*/", both("diffview.js", "inspection_view.js"))
+        .replace("/*__INSPECTION_TEXT__*/{}", json.dumps(inspection.page(), ensure_ascii=False).replace("</", "<\\/"))
         .replace("/*__TIPS_JS__*/", both("tips.js"))
         .replace("/*__SSE_CSS__*/", both("entry_view.css", "sse_view.css"))
         .replace("/*__SSE_JS__*/", both("entry_view.js", "sse_view.js"))

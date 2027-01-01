@@ -264,6 +264,37 @@ def ruleset() -> dict:
             "test": selftest_counts(), "cmd": "langgraph-swagger inspect --selftest"}  # fmt: skip
 
 
+# What the screen and the issues say about each of the 42 rules (the 29 above and the 13 Refactoring rules): a plain
+# title, what is wrong, what a person should check before calling it real (None: the code alone settles it), how to
+# fix it, and for the quality rules when they stay quiet. Written by hand against each rule's guards; fixed text, no AI.
+with open(os.path.join(os.path.dirname(__file__), "rule_text.json"), encoding="utf-8") as _fh:
+    TEXT: dict[str, dict] = json.load(_fh)
+
+
+def std_rows(rule: str) -> list[list[str]]:
+    """적용된 규칙: [standard, item, title, link] of the standards a rule maps to (none for a quality rule)."""
+    out = []
+    for t in tags(rule)[1:] if rule in RULES else []:
+        if t["std"] == "mois":  # the same items as KISA; the reports list both
+            continue
+        url = f"https://cwe.mitre.org/data/definitions/{t['id'][4:]}.html" if t["std"] == "cwe" else STDS[t["std"]]["url"]
+        out.append([STDS[t["std"]]["name"], re.sub(r"^(KISA|OWASP) ", "", t["label"]), t["title"], url])
+    return out
+
+
+def page() -> dict:
+    """The fixed rule texts the map's Inspection view reads (put in by render, so an old map has them too)."""
+    from langgraph_swagger import refactor
+
+    rules = {}
+    for r, x in TEXT.items():
+        name = RULES[r]["title"] if r in RULES else refactor.RULES[r][1]
+        find = " ".join([f"LGS-{r}", name, *(f"{t['label']} {t['id']} {t['title']}" for t in (tags(r) if r in RULES else []))])
+        rules[r] = {**x, "skip": x.get("skip") or RULES[r]["text"][2], "name": name, "cat": RULES[r]["cat"] if r in RULES else "quality",
+                    "std": std_rows(r), "find": find}  # fmt: skip
+    return {"rules": rules, "not_checked": NOT_CHECKED}
+
+
 def coverage() -> list[dict]:
     """Per standard: every item with the rules linked to it, and linked / no rule / out counts.
     "linked" means at least one rule exists for the item, not that every case is found."""
@@ -299,12 +330,12 @@ def stamp_line(data: dict | None = None) -> str:
             + " · ".join(f"{e['name']} {e['edition']}" for e in s["eds"]))
 
 
-NOT_CHECKED = [  # shown under the list and in the report: 0 건 ≠ 안전
-    "b 분류(정적·잡음) 22개 항목: 경로 조작·XSS·SSRF·CSRF·약한 해시·예외 처리 등은 이번 버전에서 검사하지 않습니다.",
-    "c 분류(실행·인프라·조직 절차가 필요한) 8개 항목: 부적절한 인가, 인증 시도 제한 등.",
-    "값의 흐름은 한 함수 안에서만 봅니다. 여러 함수를 거친 값은 따라가지 않습니다.",
-    "Terraform·docker-compose·Kubernetes 설정 점검은 다음 버전에서 합니다(Dockerfile 만 봅니다).",
-    "그래프에서 END 로 가는 경로가 없는 사이클 검사는 하지 않습니다(recursion_limit 만 봅니다).",
+NOT_CHECKED = [  # shown in 검사 범위 and in the report: 0 건 ≠ 안전
+    "경로 조작, XSS, SSRF, CSRF, 약한 해시, 예외 처리처럼 코드만 보면 잘못 짚기 쉬운 항목",
+    "로그인과 권한, 인증 시도 제한처럼 실행해 보거나 운영 설정을 봐야 하는 항목",
+    "여러 함수를 거쳐 전달되는 값 (한 함수 안에서만 봅니다)",
+    "Terraform, docker-compose, Kubernetes 설정 (Dockerfile만 봅니다)",
+    "그래프가 끝나지 않고 도는 경로 (recursion_limit 값만 봅니다)",
 ]
 
 SQL = re.compile(r"^\s*\(?\s*(select|insert|update|delete|create|drop|alter|merge|with|replace|truncate)\b", re.I)
@@ -903,21 +934,57 @@ def load_ignore(root: str) -> dict[str, dict]:
     return out
 
 
-def save_ignore(root: str, key: str, on: bool, reason: str = "", by: str = "") -> dict[str, dict]:
-    """Add (on, a reason is required) or drop one key."""
+def check_readable(root: str, name: str) -> None:
+    """Refuse to write over an ignore file that cannot be read (a merge conflict, a typo): what the team saved would be lost."""
+    path = os.path.join(root, name)
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                json.load(fh)
+        except (OSError, ValueError) as e:
+            raise ValueError(f"{name.replace(os.sep, '/')} 파일을 읽을 수 없어 저장하지 않았습니다. JSON 형식을 확인하세요. ({e})") from e
+
+
+def save_ignore(root: str, keys: list[str], on: bool, reason: str = "", by: str = "") -> dict[str, dict]:
+    """Add (on, a reason is required) or drop keys."""
     if on and not reason.strip():
-        raise ValueError("제외 사유를 입력하세요.")
+        raise ValueError("이유를 입력하세요.")
+    check_readable(root, IGNORE_FILE)
     rows = load_ignore(root)
-    if on:
-        rows[key] = {"reason": reason.strip()[:500], "by": by[:80], "at": _dt.date.today().isoformat()}
-    else:
-        rows.pop(key, None)
+    for key in keys:
+        if on:
+            rows[key] = {"reason": reason.strip()[:500], "by": by[:80], "at": _dt.date.today().isoformat()}
+        else:
+            rows.pop(key, None)
     path = os.path.join(root, IGNORE_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         json.dump({"ignore": [{"key": k, **v} for k, v in sorted(rows.items())]}, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
     return rows
+
+
+def marked(root: str) -> dict[str, dict]:
+    """Everything marked 오탐 in the repo: inspection-ignore.json and the quality rules' refactor-ignore.json."""
+    from langgraph_swagger import refactor
+
+    return {**load_ignore(root), **refactor.load_ignore(root)}
+
+
+def mark(root: str, keys: list[str], on: bool, reason: str = "", by: str = "") -> dict[str, dict]:
+    """오탐으로 표시 / 되돌리기. Each kind of rule keeps its own file, as before v1.62.0, so what was excluded or hidden
+    stays marked and older app versions read the same files."""
+    from langgraph_swagger import refactor
+
+    quality = [k for k in keys if k.split(":", 1)[0] in refactor.RULES]
+    other = [k for k in keys if k not in quality]
+    for name in ([refactor.IGNORE_FILE] if quality else []) + ([IGNORE_FILE] if other else []):  # before writing either
+        check_readable(root, name)
+    if other:
+        save_ignore(root, other, on, reason, by)
+    if quality:
+        refactor.save_ignore(root, quality, on, reason, by)
+    return marked(root)
 
 
 def git_user(root: str) -> str:
@@ -960,7 +1027,7 @@ def scan(root: str, exclude: tuple = (), db_file: str | None = None, env: bool =
         "rules": RULES,
         "cats": CATS,
         "sca": info,
-        "not_checked": NOT_CHECKED + ([] if info.get("db") else ["오픈소스 취약점: 취약점 DB 를 가져오지 않아 검사하지 않았습니다(설정 › 취약점 DB)."]),
+        "not_checked": NOT_CHECKED + ([] if info.get("db") else ["오픈소스 취약점: 취약점 DB 를 가져오지 않아 검사하지 않았습니다(Inspection › 검사 범위)."]),
         "ignore_file": IGNORE_FILE,
         "standards": {"table": STD["table"], "review": STD["review"], "ruleset": ruleset(), "tags": {r: tags(r) for r in RULES},
                       "eds": stamp()["eds"], "coverage": coverage(), "refs": STD["refs"], "notes": STD["notes"], "rel": STD["rel"]},
@@ -1056,6 +1123,11 @@ def _tags(data: dict, rule: str) -> list[dict]:
     return ((data.get("standards") or {}).get("tags") or {}).get(rule) or (tags(rule) if rule in RULES else [])
 
 
+def _ig(it: dict) -> dict:
+    """A quality item's mark (``True`` in maps drawn before v1.62.0: no reason was asked)."""
+    return it["ignored"] if isinstance(it.get("ignored"), dict) else {}
+
+
 def rows(data: dict, refactor: dict | None = None, side: bool = False) -> list[dict]:
     """Flat rows for CSV / HTML / Markdown (ignored rows keep their reason)."""
     out = []
@@ -1067,17 +1139,17 @@ def rows(data: dict, refactor: dict | None = None, side: bool = False) -> list[d
         out.append({"category": CATS[it["cat"]], "severity": SEV.get(it["severity"], it["severity"]), "rule": m["title"], "rule_id": it["rule"],
                     "file": it["file"], "line": it["line"] or "", "message": it["why"], "kisa": m["kisa"], "mois": m["mois"],
                     "cwe": ", ".join(m["cwe"]), "owasp": ", ".join(m["owasp"]), "tags": " · ".join(t["label"] for t in _tags(data, it["rule"])),
-                    "status": "제외" if ig else "확인 필요", "reason": ig.get("reason", ""), "key": it["key"], "side": "예" if it["side"] else ""})  # fmt: skip
+                    "status": "오탐" if ig else "확인 필요", "reason": ig.get("reason", ""), "key": it["key"], "side": "예" if it["side"] else ""})  # fmt: skip
     for it in (refactor or {}).get("items", []):
         out.append({"category": CATS["quality"], "severity": SEV[quality_sev(it)], "rule": it.get("title", ""), "rule_id": it["rule"], "file": it.get("file") or "",
                     "line": it.get("line") or "", "message": it.get("why", ""), "kisa": "", "mois": "", "cwe": "", "owasp": "", "tags": f"LGS-{it['rule']}",
-                    "status": "제외" if it.get("ignored") else "확인 필요", "reason": "", "key": it["key"], "side": ""})  # fmt: skip
+                    "status": "오탐" if it.get("ignored") else "확인 필요", "reason": _ig(it).get("reason", ""), "key": it["key"], "side": ""})  # fmt: skip
     return out
 
 
 COLS = [("category", "카테고리"), ("severity", "심각도"), ("rule", "규칙"), ("file", "파일"), ("line", "줄"), ("message", "내용"),
         ("tags", "기준 항목"), ("kisa", "KISA 항목"), ("mois", "행안부 항목"), ("cwe", "CWE"), ("owasp", "OWASP"), ("status", "상태"),
-        ("reason", "제외 사유"), ("key", "항목 키")]  # fmt: skip
+        ("reason", "오탐 사유"), ("key", "항목 키")]  # fmt: skip
 
 
 def to_csv(data: dict, refactor: dict | None = None, side: bool = False) -> str:
@@ -1091,7 +1163,7 @@ def to_csv(data: dict, refactor: dict | None = None, side: bool = False) -> str:
 
 
 def to_md(data: dict, refactor: dict | None = None, side: bool = False, title: str = "") -> str:
-    rs = [r for r in rows(data, refactor, side) if r["status"] != "제외"]
+    rs = [r for r in rows(data, refactor, side) if r["status"] != "오탐"]
     out = [f"## {title or '자체 점검 결과'} ({data.get('scanned_at', '')[:10]})", "", f"> {note(data)}", ">", f"> 적용 기준: {stamp_line(data)}", ""]
     out += [f"- [ ] **{r['severity']}** · {r['rule']} · `{r['file']}:{r['line']}` · {r['tags'] or r['category']}" for r in rs]
     return redact.text("\n".join(out)) + "\n"
@@ -1154,7 +1226,8 @@ def to_sarif(data: dict, side: bool = False, project: str = "", git: str = "", v
                "locations": [{"physicalLocation": loc}], "partialFingerprints": {"lgsKey/v1": it["key"]},
                "properties": {"severity": sev, "category": CATS["quality"], "side": False}}  # fmt: skip
         if it.get("ignored"):
-            res["suppressions"] = [{"kind": "external", "status": "accepted", "justification": "숨김", "properties": {"file": rfm.IGNORE_FILE}}]
+            res["suppressions"] = [{"kind": "external", "status": "accepted", "justification": redact.text(_ig(it).get("reason") or "오탐으로 표시"),
+                                    "properties": {"by": _ig(it).get("by") or "", "at": _ig(it).get("at") or "", "file": rfm.IGNORE_FILE}}]  # fmt: skip
         results.append(res)
     rs = st["ruleset"]
     run = {"tool": {"driver": {"name": "LangGraph Swagger Inspection", "version": version or rs["version"], "semanticVersion": rs["version"] if re.match(r"^\d+\.\d+\.\d+", rs["version"]) else None,
@@ -1178,7 +1251,7 @@ def _cov_line(c: dict) -> str:
 def to_html(data: dict, refactor: dict | None = None, side: bool = False, project: str = "", git: str = "", version: str = "") -> str:
     """One self-contained report file (submission copy for a security review)."""
     rs = rows(data, refactor, side)
-    live = [r for r in rs if r["status"] != "제외"]
+    live = [r for r in rs if r["status"] != "오탐"]
     by_sev = {s: sum(1 for r in live if r["severity"] == SEV[s]) for s in SEV}
     by_cat: dict = {}
     for r in live:
@@ -1190,7 +1263,7 @@ def to_html(data: dict, refactor: dict | None = None, side: bool = False, projec
     test = rset.get("test") or {}
     trs = "".join(f"<tr class='s-{r['severity']}'><td>{e(r['severity'])}</td><td>{e(r['category'])}</td><td>{e(r['rule'])}</td><td class='m'>{e(r['file'])}:{e(r['line'])}</td>"
                   f"<td>{e(r['message'])}</td><td class='tg'>{''.join(f'<span>{e(t)}</span>' for t in r['tags'].split(' · ') if t)}</td></tr>" for r in live)  # fmt: skip
-    ign = [r for r in rs if r["status"] == "제외"]
+    ign = [r for r in rs if r["status"] == "오탐"]
     itr = "".join(f"<tr><td>{e(r['rule'])}</td><td class='m'>{e(r['file'])}:{e(r['line'])}</td><td>{e(r['reason'])}</td></tr>" for r in ign)
     spans = lambda tg: "".join('<span title="' + e(t["title"]) + '">' + e(t["label"]) + "</span>" for t in tg)  # noqa: E731
     rules = "".join(f"<tr><td>{e(m['title'])}<br><span class='d m'>LGS-{e(r)}</span></td><td>{e(CATS[m['cat']])}</td><td class='tg'>{spans(_tags(data, r)[1:])}</td></tr>"
@@ -1232,13 +1305,13 @@ ul{{padding-left:20px}}.wrap{{overflow-x:auto}}
 <tr><td>기준 매핑(참조)</td><td>{e(' · '.join(f"{x['name']} {x['edition']}" for x in st['eds']))}</td></tr>
 <tr><td>대응 범위</td><td>{e(_cov_line(kisa)) if kisa else '-'} <span class="d">(항목별 표는 부록 A)</span></td></tr>
 <tr><td>취약점 DB</td><td>{e(f"OSV PyPI {db.get('date')}" if db else '가져오지 않음')}</td></tr>
-<tr><td>결과</td><td>높음 {by_sev['high']} · 중간 {by_sev['medium']} · 낮음 {by_sev['low']} · 제외 {len(ign)} (사유는 아래)</td></tr></tbody></table></section>
+<tr><td>결과</td><td>높음 {by_sev['high']} · 중간 {by_sev['medium']} · 낮음 {by_sev['low']} · 오탐 {len(ign)} (사유는 아래)</td></tr></tbody></table></section>
 <p class="note"><b>자체 점검 결과입니다.</b> 행정안전부 소프트웨어 개발보안 진단, 금융권 보안성 검토, 인증 심사를 대신하지 않습니다. 코드·설정·잠금 파일만 읽고 규칙으로 판단했습니다(실행·AI 없음). 0건은 “안전”을 뜻하지 않습니다.</p>
-<div class="kpi"><div><b>{len(live)}</b><span>확인 필요</span></div><div><b>{by_sev['high']}</b><span>높음</span></div><div><b>{by_sev['medium']}</b><span>중간</span></div><div><b>{by_sev['low']}</b><span>낮음</span></div><div><b>{len(ign)}</b><span>제외(사유 기록)</span></div>
+<div class="kpi"><div><b>{len(live)}</b><span>확인 필요</span></div><div><b>{by_sev['high']}</b><span>높음</span></div><div><b>{by_sev['medium']}</b><span>중간</span></div><div><b>{by_sev['low']}</b><span>낮음</span></div><div><b>{len(ign)}</b><span>오탐(사유 기록)</span></div>
 <div><b>{data.get('stats', {}).get('files', 0)}</b><span>Python 파일</span></div></div>
 <div class="sub">카테고리: {e(' · '.join(f'{k} {v}' for k, v in by_cat.items()) or '없음')}</div>
 <h2>지적 사항 ({len(live)})</h2><div class="wrap"><table><thead><tr><th>심각도</th><th>카테고리</th><th>규칙</th><th>위치</th><th>내용</th><th>기준 항목</th></tr></thead><tbody>{trs or "<tr><td colspan=6>없음</td></tr>"}</tbody></table></div>
-<h2>제외한 항목과 사유 ({len(ign)})</h2><div class="wrap"><table><thead><tr><th>규칙</th><th>위치</th><th>사유</th></tr></thead><tbody>{itr or "<tr><td colspan=3>없음</td></tr>"}</tbody></table></div>
+<h2>오탐으로 표시한 항목과 사유 ({len(ign)})</h2><div class="wrap"><table><thead><tr><th>규칙</th><th>위치</th><th>사유</th></tr></thead><tbody>{itr or "<tr><td colspan=3>없음</td></tr>"}</tbody></table></div>
 <h2>검사하지 않은 것</h2><p class="sub">0건이 “안전”을 뜻하지 않습니다.</p><ul>{''.join(f'<li>{e(x)}</li>' for x in data.get('not_checked', []))}</ul>
 <h2>이 도구 밖의 점검 (부록 체크리스트)</h2><ul>
 <li>DAST·IAST·모의해킹 — 실행 중인 서비스가 필요합니다. Entry points 목록을 점검 범위표로 쓸 수 있습니다.</li>
@@ -1292,7 +1365,24 @@ if __name__ == "__main__":  # self-check: a few must-hit / must-not-hit lines, n
         want = [("hardcoded_creds", 11), ("os_command", 5), ("requests_no_timeout", 10), ("sql_injection", 3), ("tls_off", 9), ("unsafe_deser", 7)]
         assert [g for g in got if g[0] != "rrn_in_code"] == want, got
         k = out["items"][0]["key"]
-        save_ignore(d, k, True, "테스트용", "me")
+        save_ignore(d, [k], True, "테스트용", "me")
+        q = ["unused_tool:t", "duplicate:a=b"]
+        os.makedirs(os.path.join(d, ".langgraph-swagger"), exist_ok=True)
+        old = os.path.join(d, ".langgraph-swagger", "refactor-ignore.json")
+        with open(old, "w") as fh:  # hidden before v1.62.0: keys only
+            json.dump({"ignore": q[:1]}, fh)
+        m = mark(d, q[1:], True, "일부러 둠", "me")
+        assert set(m) == {k, *q} and m[q[1]]["reason"] == "일부러 둠" and m[q[0]] == {"reason": "", "by": "", "at": ""}, m
+        with open(old) as fh:
+            assert json.load(fh)["ignore"] == sorted(q)  # what an older app reads
+        assert set(mark(d, [q[0]], False)) == {k, q[1]}
+        with open(old, "w") as fh:
+            fh.write("<<<<<<< HEAD")
+        try:
+            mark(d, [q[0], k], True, "x")
+            raise AssertionError("wrote over an unreadable file")
+        except ValueError:
+            assert load_ignore(d)[k]["reason"] == "테스트용"
         assert [i["key"] for i in scan(d, db_file="")["items"] if i.get("ignored")] == [k]
         assert "자체 점검" in to_html(out) and to_csv(out).startswith("﻿")
         assert "LGS 자체 규칙" in to_html(out) and "부록 A" in to_html(out) and "기준표" in to_csv(out).splitlines()[0]
@@ -1309,6 +1399,12 @@ if __name__ == "__main__":  # self-check: a few must-hit / must-not-hit lines, n
         q0 = json.loads(to_sarif(out, refactor=rq))["runs"][0]
         qr = [x for x in q0["results"] if x["properties"]["category"] == "품질/리팩토링"]
         assert [x["level"] for x in qr] == ["note", "warning"] and qr[1]["suppressions"] and all(q0["tool"]["driver"]["rules"][x["ruleIndex"]]["id"] == x["ruleId"] for x in qr)
+    # every rule has its texts, and the page's rows link somewhere
+    from langgraph_swagger import refactor
+
+    assert set(TEXT) == set(RULES) | set(refactor.RULES) and len(TEXT) == 42, set(TEXT) ^ (set(RULES) | set(refactor.RULES))
+    assert all(x["title"] and x["bad"] and x["fix"] and "check" in x and (r in RULES or x.get("skip")) for r, x in TEXT.items())
+    assert all(u.startswith("https://") for r in RULES for *_, u in std_rows(r)) and "CWE-89" in page()["rules"]["sql_injection"]["find"]
     # every rule has its own LGS tag first; the standard items it names exist in standards.json
     assert all(tags(r)[0]["label"] == f"LGS-{r}" for r in RULES)
     assert all((m["std"], m["id"]) in _ITEM or m["std"] == "cwe" for ms in STD["map"].values() for m in ms), "map points at a missing item"

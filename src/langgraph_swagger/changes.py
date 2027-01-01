@@ -1180,7 +1180,7 @@ def listing(app, path: str, n: int = LIST_N, f: dict | None = None, commits: boo
 
 
 def origin(app, path: str, file: str, line: int) -> dict:
-    """The listed merge that brought ``file:line`` in (git blame), for Refactoring's "이 상태를 만든 머지"."""
+    """The listed merge that brought ``file:line`` in (git blame), for Inspection's "이 줄을 만든 머지"."""
     from langgraph_swagger.app import _ver_ctx
 
     if line < 1 or not file or file.startswith(("/", "-")) or ".." in file.split("/"):

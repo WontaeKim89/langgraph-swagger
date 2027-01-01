@@ -220,7 +220,7 @@ Nothing about the project's state is shown as a banner over the screens any more
 | 분석 상태 | 정적 분석 모드 and its cause (import error, or why the environment install failed), config keys filled with fake values, graphs that could not be read fully, unresolved points | 전체 오류 보기 / uv 로그 보기, 원인 보기, 환경 설치, 다시 분석, 첫 지점 보기 |
 | 업데이트 | a new version, an update that failed (with its log), 업데이트 확인 불가 | 변경 사항, 업데이트, 자세히, 다시 시도, 다시 확인 |
 | 동기화·Git | fetch or origin check failed, new commits on the remote, my folder behind origin, auto-apply failed or applied, GitHub unreachable, shallow history (and when older history was fetched) | 원격·브랜치 설정, 최신으로 다시 그리기, 최신 받기, 새 PR 보기 |
-| 점검 | the Inspection summary (count by severity), no vulnerability DB or one older than 30 days, a map made by an older app | Inspection 보기, 취약점 DB 가져오기 |
+| 점검 | the Inspection summary (고칠 곳 N건, by severity; findings marked as 오탐 or already filed are not counted), no vulnerability DB or one older than 30 days, a map made by an older app | Inspection 보기, 취약점 DB 가져오기 |
 | 기타 | anything else | |
 
 - Only sections with entries are shown, newest first inside each. The number on the bell is the unread count: orange when one of them is a warning, blue when all are information.
@@ -668,7 +668,7 @@ The left sidebar is the same in every repo: **Map, State, Components, Entry poin
   ![Components, Tool tab: one row per tool with kind, signature, endpoint and agents; a row opened to its arguments and nodes](assets/tools.png)
   - HTTP and HITL: every backend endpoint and every `interrupt()` site, grouped by graph and node. Sub-agent: each invoked graph with its calls, who invokes it and where it is built.
 - **Entry points**: HTTP routes, one line each: the graph they run, how many values the caller must send, and whether they stream. A click on a row (or `Enter`) opens its details in place: for FastAPI the token, headers and request values, grouped by [tag](#value-tags) (Required, Optional, Unused), and the state fields it sets. **지도에서 보기** (show on the map) opens [the request panel](#api-request). A route that streams also has [its SSE events per situation](#sse-response). Model calls the API code makes itself (a startup check, not a node) are listed under it.
-- **Inspection**: a self-check for secure-coding, LLM-agent, open-source, config and personal-data issues, with the Refactoring candidates as the 품질/리팩토링 tab (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
+- **Inspection**: what to fix in the code (secure coding, LLM agent, packages, config, personal data and the Refactoring candidates) in one list: why each was flagged, how to tell a false alarm, and filing it as a GitHub issue (see [Inspection](#inspection-자체-점검) and [Refactoring](#trace-gaps-and-refactoring)).
 
 Long lists end in a `+N` chip that expands in place (State's Read by / Output of past 8, a node's sub-agents past 8, Infra's environment variables past 8).
 
@@ -1005,30 +1005,55 @@ Every `--interval` seconds (default 300) it fetches `origin/dev`. When the commi
 
 ## Inspection (자체 점검)
 
-Inspection (`⌘5`, the old Refactoring slot; `#tab=refactor` links still work) is a pre-check for what a customer's source-code security review, SCA and config review usually flag, run while the code is still being written. It reads code, config and lock files only, like Refactoring: no import of your code for these rules, no run, no LLM, no network. Every finding has `file:line`, the rule that fired and criterion tags for the rule and the standard items it maps to.
+Inspection (`⌘5`; old `#tab=refactor` links still work) finds what to fix in your code, shows why, and files it as a GitHub issue. It is a pre-check for what a customer's source-code security review, SCA and config review usually flag, plus the [Refactoring](#refactoring) candidates, run while the code is still being written. It reads code, config and lock files only: no run, no LLM, no network.
 
 **This is a self-check (자체 점검 결과), not an official diagnosis.** It does not replace the 행안부 소프트웨어 보안약점 진단 or a financial-sector security review. The mapping to standard items is ours.
 
-### Applied standards (적용 기준)
+### The list
 
-A strip at the top of Inspection, and the cover of the HTML report, names every criterion with its edition:
+One line of controls, then the list:
 
-| Criterion | Edition | How it is used |
+- **고칠 곳 · Issue 등록됨 · 오탐**: where each finding stands.
+- **전체 · 높음 · 중간 · 낮음**, with counts. Refactoring candidates: 수정 후보 = 중간 (a defect that shows at run time), 삭제 후보 = 낮음 (code that never runs); 높음 stays for exploitable security findings.
+- **모든 종류**: 보안, 에이전트, 패키지, 설정, 개인정보, 품질.
+- Search by file, problem, or a standard's number: `CWE-89`, `KISA 1-1`, `A05`.
+
+The list is grouped by severity, then by problem, then by place. Tick one place, one problem or a whole severity to file or mark them together. A problem with many places shows 10 and **N곳 더 보기**. Findings under `tests/`, `scripts/`, `examples/`, `docs/` and `bench/` stay out until you tick the box at the end of the list. On a window 900 px wide or less, picking a place opens its details in place of the list, and **목록으로** goes back.
+
+### One finding
+
+The details always come in the same order:
+
+1. What goes wrong if it stays, in one or two sentences.
+2. **걸린 코드**: the flagged line and the code around it. For a path, **코드 열기** opens the file, and **지도에서 보기**, **State에서 보기** or **Components에서 보기** jumps to the node, field or tool.
+3. **왜 걸렸나**: what the rule found or counted.
+4. **오탐인지 확인**: what to look at yourself before fixing. Only rules the code alone settles say there is nothing to check.
+5. **고치는 법**, with a patch where one can be written.
+6. **적용된 규칙**: our rule's name and the standard items it maps to (KISA, CWE, OWASP), each linked to its original.
+7. **이 규칙이 제외하는 경우**: what the rule leaves out on purpose.
+
+These texts are fixed per rule and ship with the package (`rule_text.json`); no AI writes them.
+
+### What was checked (검사 범위)
+
+**검사 범위** at the top right lists the files read, the rules by kind, the vulnerability DB and how to bring one in, the rules this repo keeps from judging, and what is not checked. The button itself says so when there is no vulnerability DB or it is older than 30 days.
+
+### Standards behind the rules
+
+The HTML report's cover names every standard with its edition, and its appendix lists each standard's items against our rules. The app screen shows only the items that apply to the finding you are looking at.
+
+| Standard | Edition | How it is used |
 |---|---|---|
-| **LGS 자체 규칙** (our own rules) | the app version, e.g. v1.30.0 · 29 rules (+ 13 Refactoring rules) | What no standard covers: LangGraph / LLM-agent checks (graph structure, State, tool / LLM call patterns, checkpointer `thread_id`, refactoring). Every finding carries `LGS-<rule id>`, so each one has at least one criterion tag. Evidence: the published rule test below |
+| **LangGraph Swagger rules** | the app version · 29 rules (+ 13 Refactoring rules) | What no standard covers: LangGraph / LLM-agent checks (graph structure, State, tool / LLM call patterns, checkpointer `thread_id`, refactoring). Evidence: the published rule test below |
 | KISA Python 시큐어코딩 가이드 | 2023 개정 | item mapping (46 implementation-phase items) |
 | 행안부 SW 보안약점 진단가이드 | 2021 | item mapping (49 = the KISA 46 + 3 C memory items) |
 | CWE | 5.1 (coverage against the CWE Top 25 2025) | item mapping, the shared key for other tools and SARIF |
 | OWASP Top 10 | 2025 | category mapping (a linked category is not a fully checked category) |
 | OWASP Top 10 for LLM Applications | 2025 | item mapping (the 2026 list renumbers items, so the edition is always written: `LLM05:2025`) |
 
-Referenced only (no item links): OWASP ASVS 5.0.0, CIS Docker Benchmark 1.8.0, 개인정보의 안전성 확보조치 기준, ISMS-P 인증기준, NIST SSDF (SP 800-218). The table ships inside the package (`standards.json`, table version `2026.12`) and changes only with a release; nothing is fetched while checking. Only item numbers and short titles are bundled, never guide text (the KISA guide is 공공누리 출처표시·상업적 이용금지·변경금지); each standard links to its original.
+Referenced only (no item links): OWASP ASVS 5.0.0, CIS Docker Benchmark 1.8.0, 개인정보의 안전성 확보조치 기준, ISMS-P 인증기준, NIST SSDF (SP 800-218). The table ships inside the package (`standards.json`, table version `2026.12`) and changes only with a release. Only item numbers and short titles are bundled, never guide text (the KISA guide is 공공누리 출처표시·상업적 이용금지·변경금지).
 
-**기준 대응표** (button in the strip; each edition chip opens its row) shows, per standard, the items with at least one rule (규칙 연결), items a static rule could check but none exists yet (규칙 없음), and items code alone cannot decide (판정 불가), with every item listed and its rules. "Linked" means a rule exists for the item, not that every case is found; the three numbers are always shown together (KISA 46 → 17 · 21 · 8). The mapping of `shared_thread_id` is CWE-488 only: the KISA item also cites CWE-543 (singleton without synchronization), which is a different problem.
-
-Tabs: **전체 · 보안약점 · LLM·에이전트 · 오픈소스 · 설정/IaC · 개인정보 · 품질/리팩토링** (empty categories are hidden). 품질/리팩토링 is the Refactoring view below, unchanged. **전체** lists every category, the 품질/리팩토링 candidates included (each with its 삭제 후보 / 수정 후보 mark; picking one opens the Refactoring detail with its patch). Their severity: 수정 후보 = 중간 (a defect that shows at run time: an always-empty field, a HITL that cannot resume, an HTTP error that fails the graph, duplicated code), 삭제 후보 = 낮음 (code that never runs); 높음 stays for exploitable security findings. The severity filter, search, 기준 항목 (`LGS-<rule>`), selection, GitHub issues and every export (CSV, HTML, Markdown, SARIF) use the same mapping, and **판단 기준** shows it as a table. Filters: severity (높음 · 중간 · 낮음), search (file, rule or any tag: `CWE-89`, `KISA 1-1`, `A05`, `LGS-sql_injection`), **기준 항목** (one tag, grouped by standard, with counts), **테스트·스크립트 N건** (findings under `tests/`, `scripts/`, `examples/`, `docs/`, `bench/`, off by default), **제외 N건 보기**.
-
-Each row and the detail show the criterion tags: `LGS-<rule>` first, then e.g. `KISA 1-1` (절-항 of the KISA guide), `CWE-89`, `OWASP A05:2025`, `LLM01:2025`. A tag opens **판단 기준** at that rule with the standard's row marked. The detail adds the sentence the rule proves, the evidence, the code around it and **고치는 법**. **판단 기준** (and the **?** next to a finding) opens one page for every rule, Inspection and Refactoring together: it starts with the applied standards and our rules' test result, and each rule shows its criterion table (standard · edition, item, official title, relation 같음 / 일부 / 관련).
+The report's table splits each standard into items with at least one rule, items a static rule could check but none exists yet, and items code alone cannot decide (KISA 46 → 17 · 21 · 8). A linked item means a rule exists for it, not that every case is found. The mapping of `shared_thread_id` is CWE-488 only: the KISA item also cites CWE-543 (singleton without synchronization), which is a different problem.
 
 ### Rules (29)
 
@@ -1066,9 +1091,9 @@ Only class-a rules are in this version: the code's shape alone settles them. Whe
 | 개인정보 | 주민등록번호: a resident registration number whose check digit is right | 보안기능 5 | 359 | LLM02 |
 | 개인정보 | 카드번호: 13–19 digits passing Luhn (public test numbers left out) | 보안기능 5 | 359 | LLM02 |
 
-Not checked in this version, listed under the list and in the report so zero never reads as safe: the 22 class-b items of the KISA list (path traversal, XSS, SSRF, CSRF, weak hashes, exception handling, ...), the 8 class-c items (authorization, login throttling, ...), values that flow through more than one function, Terraform / compose / Kubernetes, and graph cycles with no path to END.
+Not checked in this version, listed in **검사 범위** and in the report so zero never reads as safe: the 22 class-b items of the KISA list (path traversal, XSS, SSRF, CSRF, weak hashes, exception handling, ...), the 8 class-c items (authorization, login throttling, ...), values that flow through more than one function, Terraform / compose / Kubernetes, and graph cycles with no path to END.
 
-Rule test (published, reproducible): the package ships a corpus with 59 planted lines and 38 look-alike safe lines; `langgraph-swagger inspect --selftest` scans it in a temp folder and prints `rules fired 27/29 · expected 59 · hit 59 · must-not 38 · false 0 · unexpected 0` (osv_vuln and gpl_license need the DB / installed packages). CI runs it on every PR, and the numbers appear in the strip, the criteria page and every report. These are our own examples, a self-test, not a detection rate. Four public LangGraph repos (open_deep_research, executive-ai-assistant, local-deep-researcher, langgraph itself): 7 findings outside tests, all correct (one, `pickle.loads` in langgraph's serializer, is there by design behind an opt-in). langgraph's 490 files take about 2–3 seconds.
+Rule test (published, reproducible): the package ships a corpus with 59 planted lines and 38 look-alike safe lines; `langgraph-swagger inspect --selftest` scans it in a temp folder and prints `rules fired 27/29 · expected 59 · hit 59 · must-not 38 · false 0 · unexpected 0` (osv_vuln and gpl_license need the DB / installed packages). CI runs it on every PR, and the numbers appear in every report. These are our own examples, a self-test, not a detection rate. Four public LangGraph repos (open_deep_research, executive-ai-assistant, local-deep-researcher, langgraph itself): 7 findings outside tests, all correct (one, `pickle.loads` in langgraph's serializer, is there by design behind an opt-in). langgraph's 490 files take about 2–3 seconds.
 
 ### Open-source check without internet (OSV DB)
 
@@ -1076,13 +1101,15 @@ The open-source rules use the OSV PyPI dump, brought in as a file:
 
 1. On any machine with internet, download `https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip` (about 40 MB, updated daily).
 2. Move it by USB or an internal share.
-3. In the app: **취약점 DB** (top right of Inspection) → pick the file (macOS) or paste its path → **가져오기**, then **다시 분석**. On the command line: `langgraph-swagger osv-import all.zip`.
+3. In the app: **검사 범위** (top right of Inspection) → **가져오기** next to 패키지 취약점 DB → pick the file (macOS) or paste its path → **가져오기**, then **다시 분석**. On the command line: `langgraph-swagger osv-import all.zip`.
 
-The app keeps a 2 MB index in its folder (`osv/osv-pypi.json.gz`). The DB date is shown in the header and in every report; after 30 days the button turns into a warning. Without a DB only the open-source category is skipped and says so. Lock files read: `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt` (`==` pins). `--sbom out.json` writes a CycloneDX 1.5 SBOM of the pinned packages.
+The app keeps a 2 MB index in its folder (`osv/osv-pypi.json.gz`). The DB date is shown in **검사 범위** and in every report; after 30 days the button says how old it is. Without a DB only the open-source category is skipped and says so. Lock files read: `uv.lock`, `poetry.lock`, `Pipfile.lock`, `requirements*.txt` (`==` pins). `--sbom out.json` writes a CycloneDX 1.5 SBOM of the pinned packages.
 
-### Excluding a finding
+### Marking a false alarm (오탐으로 표시)
 
-**제외** asks for a reason (required; a reviewer will read it) and writes the key, reason, author (`git config user.name`) and date to `.langgraph-swagger/inspection-ignore.json` in the repo. Commit it to share it (the build's `.langgraph-swagger/.gitignore` lets it through; if your repo ignores `.langgraph-swagger/`, use `git add -f`). Keys look like `sql_injection:app/db.py@1a2b3c4d`: the rule, the file and a hash of the flagged line, so they survive lines moving above it.
+**오탐으로 표시** works on one finding or on everything you ticked. Pick a reason or write one (required; a reviewer will read it). The finding moves to the **오탐** list with its reason, and **고칠 곳으로 되돌리기** brings it back. It no longer counts in the map's node panel or the bell.
+
+The mark is written to the repo: security findings to `.langgraph-swagger/inspection-ignore.json`, Refactoring candidates to `.langgraph-swagger/refactor-ignore.json`, each with the key, reason, author (`git config user.name`) and date. What v1.61.0 and older saved as 제외 or 숨기기 shows up here as 오탐. Commit the files to share them (the build's `.langgraph-swagger/.gitignore` lets them through; if your repo ignores `.langgraph-swagger/`, use `git add -f`). A file that is not valid JSON is never overwritten; the app says so instead. Keys look like `sql_injection:app/db.py@1a2b3c4d`: the rule, the file and a hash of the flagged line, so they survive lines moving above it. Places that share a key are handled together.
 
 ```json
 {"ignore": [{"key": "docker_root:Dockerfile@58ab8610", "reason": "로컬 개발용 이미지, 운영 배포는 별도 Dockerfile 사용", "by": "Minji Park", "at": "2026-12-18"}]}
@@ -1090,21 +1117,23 @@ The app keeps a 2 MB index in its folder (`osv/osv-pypi.json.gz`). The DB date i
 
 ### GitHub issues: pick, preview, then register
 
-Nothing is filed until you pick findings, see the drafts and press the final button.
+Nothing is filed until you see the draft and press the final button.
 
-- **Pick**: tick findings (the checkboxes are on every row), or **전체 선택** on a severity header or in the selection bar above the list (it shows **N건 선택됨**, **선택 해제** and a partly-ticked state). The bar's button reads **선택한 N건 Issue 등록…** and is disabled at 0. On one finding, **이 항목 Issue 등록…** in the detail.
-- **One finding**: the editable preview, as in Refactoring: title and Markdown body, **Issue 등록** to file it. If GitHub already has an open issue for it (found by the hidden marker), the dialog shows it first with **기존 Issue 열기** / **그래도 새로 만들기**.
-- **Several**: **GitHub Issue 등록 미리보기 · N건** with two ways:
-  - **항목마다 1개**: one row per draft (title, location, state); open a row (or **모두 펼치기**) to read and edit its title and body. **N건 등록** files them about one second apart, each row showing 등록 전 → 만드는 중 → 만듦 #N. Findings already filed show **이미 있음 · 건너뜀**. A 403 / 429 (GitHub's secondary rate limit) waits for `Retry-After` (else 2, 4, 8 s) and retries three times; what still fails stays **실패** with the reason, and **실패한 N건 다시** sends only those. Issues already made are kept even if you close the dialog. Past 30 findings the dialog suggests the summary.
-  - **요약 1개 (체크리스트)**: one issue with a `- [ ]` line per finding, editable, filed with **요약 1건 등록 (N건 체크리스트)**.
+- **One finding**: **Issue 등록** in its details opens an editable title and Markdown body. If GitHub already has an open issue for it (found by the hidden marker), the dialog shows that first.
+- **Several**: tick them and press **N건 Issue 등록**. Two ways:
+  - **한 건씩**: one draft per finding; open a row to edit it. They are filed about one second apart. Findings already filed are skipped. A 403 / 429 (GitHub's secondary rate limit) waits for `Retry-After` (else 2, 4, 8 s) and retries three times; what still fails stays with its reason, and only those are sent again. Issues already made are kept even if you close the dialog.
+  - **하나로 묶기**: one issue with a `- [ ]` line per place, grouped by problem. Chosen for you past 30 findings.
+- At most 200 findings go in one round; the dialog says how many are left.
 
-Titles look like `[Inspection][높음] SQL 삽입: app/db.py:14`; the body has the location linked at the analysed commit, the criterion table (LGS rule, KISA, 행안부, CWE, OWASP with editions), the evidence, the code and the fix. Every body passes the secret filter, gets one hidden marker per finding (`<!-- lgs:inspection <key> -->`) so the next run skips them, and the labels `lgs:inspection` and `severity:high|medium|low` (created when missing, skipped without permission). Not connected to GitHub: **브라우저에서 열기** opens GitHub's new-issue page with the draft (one finding) or the summary. GitLab or no remote: **Markdown 복사** or **CSV 저장**.
+Titles look like `[Inspection][높음] SQL 문에 변수를 직접 끼워 넣음: app/db.py:14`. The body follows the details on screen: the problem, the flagged code linked at the analysed commit, why, what to check, the fix (with the patch when there is one) and the rules. Every body passes the secret filter and gets one hidden marker per finding (`<!-- lgs:inspection <key> -->`) so the next run finds it again; issues filed by older versions (`<!-- lgs:refactor <key> -->`) are found too. Labels: `lgs:inspection` and `severity:high|medium|low` (created when missing, skipped without permission).
+
+A filed finding moves to **Issue 등록됨** with a link to the issue. If you closed or deleted the issue, **고칠 곳으로 되돌리기** puts the finding back; GitHub is not changed. Not connected to GitHub: **브라우저에서 열기** opens GitHub's new-issue page with the draft. GitLab or no remote: copy the Markdown, or save a CSV.
 
 ### Reports
 
-**내보내기** writes to the Downloads folder and shows the file: **HTML 보고서** (one self-contained file for a security review: a cover with the applied standards and editions, our rules' version and test result, KISA coverage and the OSV DB date; then counts, findings with criterion tags, excluded items with reasons, what was not checked, the out-of-scope checklist, the rule table and **부록 A** the per-standard coverage table), **CSV** (first line = the same stamp, then a 기준 항목 column), **Markdown 체크리스트** (an 적용 기준 line) or **SARIF 2.1.0**. Secrets are masked in all of them. Without the app: `langgraph-swagger inspect . --html report.html --sarif report.sarif --csv report.csv --md report.md`; add `--fail-on high` in CI to fail the job while a high finding remains.
+**내보내기** writes to the Downloads folder and shows the file: **HTML 보고서** (one self-contained file for a security review: a cover with the applied standards and editions, our rules' version and test result, KISA coverage and the OSV DB date; then counts, findings with criterion tags, false alarms with reasons, what was not checked, the out-of-scope checklist, the rule table and **부록 A** the per-standard coverage table), **CSV** (first line = the same stamp, then a 기준 항목 column), **Markdown 체크리스트** (an 적용 기준 line) or **SARIF 2.1.0**. Secrets are masked in all of them. Without the app: `langgraph-swagger inspect . --html report.html --sarif report.sarif --csv report.csv --md report.md`; add `--fail-on high` in CI to fail the job while a high finding remains.
 
-SARIF: `ruleId` is our rule id; each rule's `properties.tags` carry `external/cwe/cwe-89`, `owasp/A05:2025`, `owasp-llm/LLM01:2025`, `kisa/…`, `mois/…`, `lgs/<rule>`, plus `security-severity` (높음 8.0, 중간 5.0, 낮음 2.0); levels are error / warning / note; the item key is `partialFingerprints["lgsKey/v1"]` so a re-upload does not duplicate; excluded findings are kept as `suppressions` with their reason; the run's properties hold the rules version, table version, editions and review status. The app only writes the file. Upload it from your own CI: GitHub code scanning (`github/codeql-action/upload-sarif`; private repos need GitHub Code Security) or SonarQube (`sonar.sarifReportPaths`; SonarQube cannot mark imported findings as false positives, so keep exclusions in `inspection-ignore.json`).
+SARIF: `ruleId` is our rule id; each rule's `properties.tags` carry `external/cwe/cwe-89`, `owasp/A05:2025`, `owasp-llm/LLM01:2025`, `kisa/…`, `mois/…`, `lgs/<rule>`, plus `security-severity` (높음 8.0, 중간 5.0, 낮음 2.0); levels are error / warning / note; the item key is `partialFingerprints["lgsKey/v1"]` so a re-upload does not duplicate; findings marked as 오탐 are kept as `suppressions` with their reason; the run's properties hold the rules version, table version, editions and review status. The app only writes the file. Upload it from your own CI: GitHub code scanning (`github/codeql-action/upload-sarif`; private repos need GitHub Code Security) or SonarQube (`sonar.sarifReportPaths`; SonarQube cannot mark imported findings as false positives, so mark them in the app, which keeps them in `inspection-ignore.json`).
 
 ## Trace gaps and Refactoring
 
@@ -1121,7 +1150,7 @@ Calls made by API code itself (not by a node) move to Entry points. Each remaini
 
 ### Refactoring
 
-Every candidate comes from one rule, and a rule only shows an item when every guard passes: a wrong item is worse than a missed one. The list groups **삭제 후보** (remove) and **수정 후보** (fix); HTTP without error handling carries a red **위험** chip. Each item shows the sentence the rule proves, what was searched and found zero, the code around it, **지도에서 보기** and a hide button.
+The candidates are the **품질** kind in [Inspection](#inspection-자체-점검): the same list, details, 오탐 marks and GitHub issues. Every candidate comes from one rule, and a rule only shows an item when every guard passes: a wrong item is worse than a missed one. Each is a **삭제 후보** (remove) or a **수정 후보** (fix).
 
 | Rule | What it proves | Guards (the item is not shown when) |
 |---|---|---|
@@ -1139,7 +1168,7 @@ Every candidate comes from one rule, and a rule only shows an item when every gu
 | 항상 거짓인 조건 | `if False`, or an upper-case constant set to a false value once and never changed | assigned elsewhere (`global`, attribute), read from the environment, `TYPE_CHECKING`, named in config |
 | 호출되지 않는 함수 | No call, reference or string anywhere in the project | decorated, in `__all__`, used by tests or scripts, a getattr name prefix matches |
 
-When a repo's shape keeps a rule from judging (the API streams the whole state out, a getattr with a variable name, a static-mode map without the runtime picture), the view says so in one line per rule, so zero does not read as "nothing to do". Static-mode maps skip the rules that need tool bindings and edges (unreachable node, unused tool, dead route key, pass-through node, HTTP).
+When a repo's shape keeps a rule from judging (the API streams the whole state out, a getattr with a variable name, a static-mode map without the runtime picture), **검사 범위** says so in one line per rule, so zero does not read as "nothing to do". Static-mode maps skip the rules that need tool bindings and edges (unreachable node, unused tool, dead route key, pass-through node, HTTP).
 
 Each item also shows the change it suggests, drawn like a PR's Files changed (the same diff view as Versions, with **통합** / **나란히** for unified or side-by-side). It is computed from the AST with exact line spans; nothing is written to your files.
 
@@ -1149,19 +1178,9 @@ Each item also shows the change it suggests, drawn like a PR's Files changed (th
 | 제안 패치 | 예외 처리 없는 HTTP | the statement wrapped in `try:` / `except Exception: raise` with a placeholder comment: behaviour stays the same until you fill it in |
 | 확인할 위치 | 중복, 읽기 없는 / 쓰기 없는 state 필드, 재개 불가 HITL | the current code with the lines to look at highlighted, and why no patch is offered |
 
-A patch is offered only if every edited file still parses; a node or key whose name also appears as a string elsewhere, a chained builder call or a join edge falls back to 확인할 위치 with the reason. **패치 복사** copies a `git apply`-able patch (apply it at the map's root), **코드 보기** opens the plain code view, and, in the app, **이 상태를 만든 머지 #N** (git blame on the item's line, matched to Versions' merge list) opens that merge in Versions at the hunk. The 코드 button next to 위치 scrolls to the diff.
+A patch is offered only if every edited file still parses; a node or key whose name also appears as a string elsewhere, a chained builder call or a join edge falls back to 확인할 위치 with the reason. **패치 복사** copies a `git apply`-able patch (apply it at the map's root), **코드 열기** opens the plain code view, and, in the app, **이 줄을 만든 머지 #N** (on every finding, not only these) (git blame on the item's line, matched to Versions' merge list) opens that merge in Versions at the hunk.
 
 Each patch was checked by applying it to a copy of the project and rebuilding (the build imports the agent) on the demo agent, the Infra example, a synthetic graph and fixtures with planted items: every generated patch applied, compiled, rebuilt, and its item was gone after the rebuild.
-
-**판단 기준** (next to the 전체 / 삭제 후보 / 수정 후보 tabs) opens one page for all 13 rules: what each finds, why it is certain, what it deliberately leaves out, what to do, with a small drawing of the pattern. The **?** next to an item's rule name opens the same page at that rule. `Esc` closes it.
-
-**GitHub Issue 등록** (in the app, next to 지도에서 보기) turns an item into an issue in the analysed repo. A preview shows the title (`[Refactoring] <rule>: <symbol>`) and the markdown body: the rule, the location linked at the analysed commit (the default branch when that commit is not on the remote), the evidence table, the suggested patch as a `diff` block, the 삭제 전에 확인 note and the app version. Edit both, then confirm; nothing is filed without it. The body passes the secret filter twice (draft and file), gets a hidden marker `<!-- lgs:refactor <item key> -->` and the label `lgs:refactor` (created when missing; skipped when you may not create labels). Before filing, the app looks for an open issue with the same marker and offers to open it instead. The button then reads **Issue #N 보기** (kept in the app folder, per repo). It uses the GitHub connection from Settings › GitHub (github.com, GitHub Enterprise Server, ssh host aliases). Not connected: **브라우저에서 열기** opens GitHub's prefilled new-issue page and copies the full text. GitLab or no remote: **Issue 내용 복사** copies the markdown.
-
-Hide an item you keep on purpose: in the app, **이 항목 숨기기** writes its key to `.langgraph-swagger/refactor-ignore.json` in the repo; elsewhere the view shows the key to add by hand. Commit the file and the whole team shares the list (the build's own `.langgraph-swagger/.gitignore` lets this one file through; if your repo's `.gitignore` lists `.langgraph-swagger/`, add it with `git add -f`):
-
-```json
-{"ignore": ["unused_tool:legacy_lookup", "function_nothing_calls:search_index"]}
-```
 
 Measured on fixtures with planted answers and traps (rules and traps written separately), the rules showed 25 of 27 planted items with no wrong item; the two misses are guarded on purpose. Recall on real repos is not measured.
 
@@ -1320,9 +1339,9 @@ src/langgraph_swagger/
   fixtures/selftest.json  rule test corpus for `inspect --selftest`
   osv.py           lock files, OSV all.zip import and exact-version match, SBOM
   inspection_issue.py  findings as GitHub issues (one per finding or one summary, duplicates, retry)
-  inspection_view.js   Inspection view: tabs, selection, exclude, bulk issues, export (+ inspection_view.css)
+  inspection_view.js   Inspection view: list, details, 오탐 marks, issues, 검사 범위, export (+ inspection_view.css)
+  rule_text.json   per rule: plain title, what goes wrong, what to check yourself, fix
   suggest.py       the suggested change per Refactoring item (AST line spans -> unified diff)
-  refactor_view.js Refactoring view and the Map's gap line (+ refactor_view.css)
   sse.py           what a route streams over SSE, per situation (source AST)
   entry_view.js    the Entry points list, details in place (+ entry_view.css)
   logic.py         the order of decisions in a function, two versions compared (regex_read.py: a pattern in words)
