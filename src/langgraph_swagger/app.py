@@ -1228,9 +1228,10 @@ class App:
             self.db.drop(path)
             for x in self.makers:  # its 상세설명 documents and AI 예시, and one being made
                 x.forget(path)
-            from langgraph_swagger import dbsizes
+            from langgraph_swagger import dbschema, dbsizes
 
             dbsizes.forget(self.home, path)  # table sizes kept on this computer
+            dbschema.forget(self.home, path)  # and what its databases look like
             self.chat.forget(path)  # its chat history and Claude Code sessions go with it
             # renamed away at once (same volume): a reopen right after must not find them
             own_clone = Path(path).parent == self.home / "repos"  # opened by URL

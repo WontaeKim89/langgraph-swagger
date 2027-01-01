@@ -6,6 +6,7 @@
 * The address comes from the variables the code reads, by the order a run uses (``runenv``), or is typed in. The page
   gets the address, database and account; the password goes from here to the worker over stdin and nowhere else.
 * Passwords, queries and rows stay in memory: no file, no log line, no error text, no command line.
+* The structure of the database (tables, columns, never a value) is read after connecting and kept (``dbschema``).
 * A change that waits for "적용" belongs to the page that ran it, and is undone when that page is gone.
 """
 
@@ -27,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from langgraph_swagger import importguard, runenv
+from langgraph_swagger import dbschema, importguard, runenv
 
 KINDS = {"postgres": "PostgreSQL", "mongo": "MongoDB"}
 QUIET = 15.0  # a page that has not been heard from for this long is gone
@@ -253,6 +254,9 @@ class Conn:
         self.write = False
         self.wait: dict | None = None  # a change that waits: {..., "until"}, without its token
         self.page, self.seen = "", 0.0
+        self.reading = threading.Lock()  # the structure is being read, beside everything else
+        self.read = 0.0  # when that was last done
+        self.rows: dict[str, int] = {}  # how many rows each table has, as of that reading: in memory only
         keep = ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "APPDATA", "LOCALAPPDATA", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR")
         self.proc = subprocess.Popen(  # none of PGPASSWORD, PGSERVICE, ...: libpq would use them without a word
             [sys.executable, "-I", str(Path(__file__).with_name("db_worker.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
@@ -289,6 +293,8 @@ class Conn:
         came = w["ev"].wait(seconds)  # type: ignore[attr-defined]
         self.waits.pop(i, None)
         got: dict | None = w["got"]  # type: ignore[assignment]
+        if op == "schema":  # beside the other requests: what these say about the connection is not its business
+            return {k: v for k, v in got.items() if k not in ("wait", "write")} if got else {"error": "DB와 연결이 끊겼습니다." if came else "제한 시간 안에 끝나지 않았습니다.", "code": "lost" if came else "time"}
         if got is None:  # it hangs, or it ended: the process goes, and the server drops what was not committed
             self.close()
             if op == "apply":
@@ -307,7 +313,11 @@ class Conn:
     def view(self) -> dict:
         w = self.wait
         left = w and w["until"] - time.monotonic()
-        return {"kind": self.kind, "name": self.name, **self.info, "write": self.write, "wait": {**{k: v for k, v in w.items() if k != "until"}, "left": round(left, 1), "page": self.page} if w and left and left > 0 else None}
+        return {"kind": self.kind, "name": self.name, **self.info, "key": self.key, "reading": self.reading.locked(), "write": self.write, "wait": {**{k: v for k, v in w.items() if k != "until"}, "left": round(left, 1), "page": self.page} if w and left and left > 0 else None}
+
+    @property
+    def key(self) -> str:
+        return dbschema.key(self.kind, self.info.get("host", ""), self.info.get("port"), self.info.get("db", ""))
 
     def close(self) -> None:
         self.dead = True
@@ -518,6 +528,40 @@ class DB:
                     finally:
                         c.busy.release()
 
+    # ---- the structure of a database: read after connecting, kept until the next reading
+    def saved(self, path: str) -> dict:
+        """{storage: [its databases, the newest first]}"""
+        out: dict[str, list] = {}
+        for r in dbschema.load(self.app.home, path):
+            for sid in r.pop("sids"):
+                out.setdefault(sid, []).append(r)
+        return out
+
+    def fetch(self, path: str, sid: str, c: Conn) -> dict:
+        from langgraph_swagger.app import applog
+
+        t0 = time.monotonic()
+        with c.reading:
+            if c.read > t0:  # another page asked at the same time, or this one before it was loaded again
+                r = next((r for r in self.saved(path).get(sid, []) if r["key"] == c.key), None)
+                if r:
+                    return {"rec": r, "rows": c.rows}
+            got = c.ask("schema", 45)
+            applog(f"db: schema {c.kind}: {got.get('code') or 'ok'}")
+            if got.get("error"):
+                return {"error": "10초 안에 끝나지 않아 중지했습니다." if got["code"] == "time" else got["error"], "code": got["code"]}
+            c.rows = {f"{t['schema']}.{t['name']}": t["rows"] for t in got["tables"] if t["rows"] is not None}
+            with self.app.lock:
+                if c.dead or not any(e["path"] == path for e in self.app.recent):  # removed from the app meanwhile: nothing of it is written
+                    return {"error": "연결이 끊겨 저장하지 않았습니다.", "code": "lost"}
+                try:
+                    r = dbschema.save(self.app.home, path, sid, {**c.info, "kind": c.kind}, got)
+                except OSError:
+                    return {"error": "이 컴퓨터에 저장하지 못했습니다. 디스크 공간과 폴더 권한을 확인하세요.", "code": "disk"}
+            r.pop("sids")
+            c.read = time.monotonic()
+            return {"rec": r, "rows": c.rows}
+
     # ---- HTTP: every /api/db/* request is a POST (app.py checked Host and Origin)
     def route(self, name: str, path: str, token: str, b: dict) -> tuple[dict, int]:
         if not secrets.compare_digest(token.encode("utf-8", "replace"), self.token.encode()):
@@ -547,6 +591,11 @@ class DB:
             return {"ok": True}
         if name == "look":
             return self.look(path, sid)
+        if name == "saved":
+            return {"saved": self.saved(path), "rows": {k[1]: c.rows for k, c in list(self.conns.items()) if k[0] == path and c.rows}}
+        if name == "unsave":
+            dbschema.drop(self.app.home, path, str(b.get("key") or ""))
+            return {"ok": True}
         if name == "driver":
             with self.fitting:
                 kind = self.store(path, sid)["kind"]
@@ -567,6 +616,8 @@ class DB:
         if name == "stop":
             c._say({"op": "stop"})
             return {"ok": True}
+        if name == "schema":
+            return self.fetch(path, sid, c)
         if name not in ("meta", "data", "query", "write", "apply", "undo"):
             return {"error": "no such route", "code": "other"}
         if not c.busy.acquire(timeout=20 if name in ("meta", "undo", "write") else 0.05):
