@@ -1,6 +1,26 @@
 {
  "versions": [
   {
+   "version": "1.60.1",
+   "date": "2027-01-01",
+   "title": {
+    "ko": "Infra 테이블 목록을 종류별로 묶어 표시",
+    "en": "Infra: the table list shows its groups"
+   },
+   "ko": {
+    "improved": [
+     "Infra › Storage 의 테이블 목록 맨 위에 전체 테이블 수가 나옵니다. LangGraph 가 만드는 테이블이 있으면 Project, Checkpoint, Store 로 묶어 보여줍니다. 묶음마다 테이블 수가 나옵니다.",
+     "묶음마다 구조(컬럼)를 어디서 읽었는지를 프로젝트 코드, LangGraph 기본값, 연결한 DB 로 표시합니다. LangGraph 테이블을 열어도 같은 문구가 나옵니다."
+    ]
+   },
+   "en": {
+    "improved": [
+     "The table list in Infra › Storage starts with the number of all tables. When LangGraph's own tables are there, they are grouped into Project, Checkpoint and Store. Each group shows how many tables it has.",
+     "Each group says where the structure (columns) was read: the project's code, LangGraph's defaults or the connected database. The page of a LangGraph table says the same."
+    ]
+   }
+  },
+  {
    "version": "1.60.0",
    "date": "2027-01-01",
    "title": {
