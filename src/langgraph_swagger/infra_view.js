@@ -366,7 +366,7 @@ function dbView() {
   const revs = new Set(IXD.tables.flatMap(t => t.sources.filter(s => s.kind === "alembic").map(s => s.rev))).size;
   const orms = IXD.tables.filter(t => t.sources.some(s => s.kind === "orm")).length;
   return `<div class="ix-canvas flexcol"><div class="er" id="er">${IXD.tables.map(tcard).join("")}<svg class="ix-wires" id="erw" aria-hidden="true"></svg></div>
-    <div class="cvleg filt"><span><span style="width:10px;height:10px;box-shadow:inset 3px 0 0 var(--ok)"></span>마지막 마이그레이션에서 추가</span><span>마이그레이션 ${revs} · ORM 모델 ${orms}</span></div></div>`;
+    <div class="cvleg filt"><span><span style="width:10px;height:10px;box-shadow:inset 3px 0 0 var(--ok)"></span>마지막 마이그레이션에서 추가</span><span id="erOwn" data-private style="display:none"><span style="width:22px;border-top:2px dashed var(--muted)"></span>DB에만 있는 FK</span><span>마이그레이션 ${revs} · ORM 모델 ${orms}</span></div></div>`;
 }
 function erWire() {
   const g = $("#er"), svg = $("#erw"); if (!g || !svg) return;
@@ -382,6 +382,14 @@ function erWire() {
     const d = left ? `M${A.l} ${A.y} C${A.l - 46} ${A.y},${B.l - 46} ${B.y},${B.l} ${B.y}` : A.l > B.l ? `M${A.l} ${A.y} C${A.l - 40} ${A.y},${B.r + 40} ${B.y},${B.r} ${B.y}` : `M${A.r} ${A.y} C${A.r + 40} ${A.y},${B.l - 40} ${B.y},${B.l} ${B.y}`;
     h += `<path class="${hot ? "hot" : ""}" d="${d}"/><circle cx="${left || A.l <= B.l ? B.l : B.r}" cy="${B.y}" r="3.5" fill="var(--${hot ? "accent" : "edge"})"/>`;
   }
+  let own = 0;  // foreign keys only a connected database has, between columns that are drawn here
+  const box = (x, y) => [...g.querySelectorAll("[data-col]")].find(e => e.dataset.col.toLowerCase() === `${x}.${y}`.toLowerCase());
+  for (const [t, c, tt, tc] of DBV.pairs()) {
+    const a = box(t, c), b = box(tt, tc), at = a && IXD.tables.find(x => x.name.toLowerCase() === t.toLowerCase()); if (!a || !b || a === b || at?.columns.find(x => x.name.toLowerCase() === c.toLowerCase())?.fk) continue;
+    const A = R(a), B = R(b), left = Math.abs(A.l - B.l) < 40, x1 = left || A.l > B.l ? A.l : A.r, x2 = left || A.l <= B.l ? B.l : B.r, k = left || A.l > B.l ? -42 : 42;
+    own++; h += `<path class="own" d="M${x1} ${A.y} C${x1 + k} ${A.y},${x2 + (left ? k : -k)} ${B.y},${x2} ${B.y}"/><circle cx="${x2}" cy="${B.y}" r="3.5" fill="var(--edge)"/>`;
+  }
+  const lg = $("#erOwn"); if (lg) lg.style.display = own ? "" : "none";
   svg.setAttribute("width", g.scrollWidth); svg.setAttribute("height", g.scrollHeight); svg.innerHTML = h;
 }
 function tableDrawer(name) {

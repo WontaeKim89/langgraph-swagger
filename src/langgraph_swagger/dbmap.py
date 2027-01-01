@@ -237,6 +237,8 @@ class Reader:
         self.acc: list[dict] = []
         self.unknown: list[dict] = []
         self.conn: list[dict] = []
+        self.sch = ""  # the schema the query that is being read names its table with
+        self.within: dict[str, set[str]] = {}  # table -> the schemas a query names it with
         self.savers: list[dict] = []
         self.notes: list[str] = []
         self.sinks: dict[str, tuple[str, str]] = {}  # function id -> (parameter that is SQL, db kind)
@@ -1283,7 +1285,7 @@ class Reader:
             self.unknown.append({"why": "name", "kind": kind, "file": self.p.rel(sc.fn.mod), "line": n.lineno})
             return
         for one in ("read", "write") if rw == "both" else (rw,):
-            self.acc.append({"kind": kind, "table": table, "rw": one, "cols": sorted({c for c in cols if c and HOLE not in c}), "some": some, "drop": drop, "op": _attr(n) if isinstance(n, ast.Call) else "",
+            self.acc.append({"kind": kind, "table": table, "sch": self.sch, "rw": one, "cols": sorted({c for c in cols if c and HOLE not in c}), "some": some, "drop": drop, "op": _attr(n) if isinstance(n, ast.Call) else "",
                              "cond": sorted({c for c in cond if c and HOLE not in c and c != "*"}),
                              "fn": sc.fn.id, "file": self.p.rel(sc.fn.mod), "line": n.lineno})  # fmt: skip
 
@@ -1539,7 +1541,11 @@ class Reader:
                 return
             if nm.lower().startswith(("pg_", "sqlite_")) or (table.db or "").lower() in ("information_schema", "pg_catalog"):
                 return
+            if HOLE not in nm + (table.db or ""):
+                self.within.setdefault(nm.lower(), set()).add(table.db or "")
+            self.sch = table.db or ""
             self.add(sc, kind, None if HOLE in nm else nm, rw, n, cols, some, drop, cond)
+            self.sch = ""
 
         if isinstance(x, exp.Alter) and x.this is not None and (t := x.this.find(exp.Table)) is not None:
             self.adds = getattr(self, "adds", [])  # ALTER TABLE … ADD COLUMN in the code
@@ -2248,6 +2254,8 @@ def result(model: dict, r: Reader) -> dict:
         for k in ("some", "drop"):
             if a[k]:
                 x[k] = True
+        if a["sch"] and HOLE not in a["sch"]:
+            x["sch"] = a["sch"]
         if a["cond"]:
             x["cond"] = a["cond"]
         t["acc"].append(x)
@@ -2369,6 +2377,11 @@ def result(model: dict, r: Reader) -> dict:
                 a["cols"] = []
                 if a not in t["acc"]:
                     t["acc"].append(a)
+    for (kind, low), t in out.items():  # the schemas the code names it with ("" = none): a database can have one name in several
+        if kind in SQL_KINDS and not t.get("lib"):
+            sch = r.within.get(low, set()) | {d.get("schema") or "" for d in (known.get(low), defs.get((kind, low)), sqlf.get(low)) if d}
+            if sch - {""}:
+                t["sch"] = sorted(sch)
     stores = _stores(r, inf, out, home)
     seen = set()
     unknown = [u for u in r.unknown if (k := (u["why"], u.get("kind"), u["file"], u["line"])) not in seen and not seen.add(k)]

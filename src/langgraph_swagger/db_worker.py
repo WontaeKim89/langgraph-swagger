@@ -24,6 +24,7 @@ import time
 ROWS, PAGE, SECONDS, HOLD = 500, 100, 10.0, 60.0
 CELL, TOTAL = 10_000, 4_000_000  # characters: one value, one answer
 MAX_COLS = 400
+TABLES, FIELDS, SAMPLE = 2000, 60_000, 20  # one reading of the structure: tables, columns of all of them; documents of one collection
 
 if __name__ == "__main__":  # -I: this folder's parent has the package and its dependencies
     sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -111,6 +112,22 @@ class Base:
         self.pending = None
         return p
 
+    def schema(self, here: bool = False) -> dict | None:
+        """Every table this account may read, with its columns: no value of any row. Over a connection of its own, so that this one
+        can be used meanwhile; None when a second one is refused, then over this one (``here``)."""
+        if here:
+            self.free()
+            return self.every()
+        two = type(self)(self.spec)
+        try:
+            two.connect()
+        except Trouble:  # the account may have one connection only, or its token is over
+            return None
+        try:
+            return two.every()
+        finally:
+            two.close()
+
     def free(self) -> None:
         if self.pending:
             raise Trouble("pending", "적용을 기다리는 변경이 있습니다. 먼저 적용하거나 되돌리세요.")
@@ -142,6 +159,38 @@ WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND n.nspname NOT IN ('pg_catalog',
 COLS = """SELECT a.attrelid, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, col_description(a.attrelid, a.attnum),
   coalesce(array_position(i.indkey::int2[], a.attnum), -1) FROM pg_attribute a LEFT JOIN pg_index i ON i.indrelid = a.attrelid AND i.indisprimary
 WHERE a.attrelid = ANY($1::oid[]) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attrelid, a.attnum"""
+
+# the whole structure: what this account may read. One row more than is kept, to know that something was cut
+EVERY = f"""SELECT c.oid, n.nspname, c.relname, c.relkind::text, CASE WHEN c.relkind = 'p' THEN (SELECT sum(greatest(l.reltuples, 0))::float8 FROM pg_partition_tree(c.oid) t JOIN pg_class l ON l.oid = t.relid WHERE t.isleaf)
+  ELSE c.reltuples::float8 END, left(obj_description(c.oid, 'pg_class'), 500)
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition AND n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_'
+  AND has_schema_privilege(n.oid, 'USAGE') AND (has_table_privilege(c.oid, 'SELECT') OR has_any_column_privilege(c.oid, 'SELECT'))
+ORDER BY array_position($1::text[], n.nspname::text) NULLS LAST, n.nspname, c.relname LIMIT {TABLES + 1}"""
+NUMBER = """SELECT count(*), count(*) FILTER (WHERE has_schema_privilege(n.oid, 'USAGE') AND (has_table_privilege(c.oid, 'SELECT') OR has_any_column_privilege(c.oid, 'SELECT')))
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f') AND NOT c.relispartition AND n.nspname <> 'information_schema' AND left(n.nspname, 3) <> 'pg_'"""
+EACH = f"""SELECT a.attrelid, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, left(col_description(a.attrelid, a.attnum), 500),
+  coalesce(array_position(i.indkey::int2[], a.attnum), -1) FROM pg_attribute a LEFT JOIN pg_index i ON i.indrelid = a.attrelid AND i.indisprimary
+WHERE a.attrelid = ANY($1::oid[]) AND a.attnum > 0 AND NOT a.attisdropped ORDER BY array_position($1::oid[], a.attrelid), a.attnum LIMIT {FIELDS + 1}"""
+LINKS = """SELECT k.conrelid, n.nspname, t.relname,
+  array_to_json(ARRAY(SELECT a.attname::text FROM unnest(k.conkey) WITH ORDINALITY u(c, i) JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.c ORDER BY u.i)),
+  array_to_json(ARRAY(SELECT a.attname::text FROM unnest(k.confkey) WITH ORDINALITY u(c, i) JOIN pg_attribute a ON a.attrelid = k.confrelid AND a.attnum = u.c ORDER BY u.i))
+FROM pg_constraint k JOIN pg_class t ON t.oid = k.confrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+WHERE k.contype = 'f' AND k.conparentid = 0 AND k.conrelid = ANY($1::oid[]) ORDER BY k.conrelid, k.conname"""
+
+
+def plain(name: str) -> bool:
+    """A field name a person wrote, not a value used as one (a date, an id, an address, a phone number)."""
+    return 0 < len(name) <= 64 and name.replace("_", "a").replace("-", "a").replace(" ", "a").isalnum() and not name[0].isdigit() and sum(c.isdigit() for c in name) <= 3
+
+
+def honest(seen: dict[str, int], docs: int) -> set[str]:
+    """The names of a sample that are field names. When many names come up once each, the names are data and only what most documents share stays."""
+    good = {k for k in seen if plain(k)}
+    if docs < 5 and len(seen) > 30 or docs >= 5 and sum(n == 1 for n in seen.values()) > 10:
+        good = {k for k in good if docs >= 5 and seen[k] * 2 >= docs}
+    return good | ({"_id"} & seen.keys()) if len(good) <= 100 else {"_id"} & seen.keys()
 
 
 class Pg(Base):
@@ -403,6 +452,39 @@ class Pg(Base):
                 for n, k in keys.items():
                     out[n]["pk"] = [x for _, x in sorted(k)]
                 return {"tables": out}
+            finally:
+                self.rollback()
+
+    def every(self) -> dict:
+        with self.limit():
+            try:
+                self.begin()
+                path = json.loads(self.one("SELECT pg_catalog.array_to_json(pg_catalog.current_schemas(false))")[0])
+                n, may = map(int, self.catalog(NUMBER, [])[0])
+                got = self.catalog(EVERY, [self.arr(path)])
+                cut, got = len(got) > TABLES, got[:TABLES]
+                by = {r[0]: {"schema": r[1], "name": r[2], "kind": r[3], "rows": int(float(r[4])) if r[4] is not None and float(r[4]) >= 0 else None, "doc": r[5] or "", "cols": [], "pk": [], "fk": []} for r in got}
+                cols = self.catalog(EACH, [self.arr(by)])
+                half = cols[FIELDS][0] if len(cols) > FIELDS else None  # the table the limit fell in, and those after it, have no columns here
+                keys: dict[str, list] = {}
+                for r in cols[:FIELDS]:
+                    t = by[r[0]]
+                    if r[0] == half:
+                        continue
+                    if int(r[5]) >= 0:
+                        keys.setdefault(r[0], []).append((int(r[5]), r[1]))
+                    if len(t["cols"]) < MAX_COLS:
+                        t["cols"].append({"name": r[1], "type": r[2], "null": r[3] != "t", "doc": r[4] or ""})
+                    else:
+                        t["cut"] = True
+                for o, k in keys.items():
+                    by[o]["pk"] = [x for _, x in sorted(k)]
+                if half:
+                    for o in list(by)[list(by).index(half):]:
+                        by[o]["cut"] = True
+                for r in self.catalog(LINKS, [self.arr(by)]):
+                    by[r[0]]["fk"].append({"cols": json.loads(r[3]), "schema": r[1], "table": r[2], "to": json.loads(r[4])})
+                return {"path": path, "tables": list(by.values()), "total": may, "cut": cut or bool(half), "denied": n - may}
             finally:
                 self.rollback()
 
@@ -672,6 +754,58 @@ class Mongo(Base):
         except self.err.PyMongoError as e:
             raise self.said(e) from None
 
+    def every(self) -> dict:
+        """The collections, the fields their validator names, and the names and types of the top-level fields of the newest documents.
+        The server itself turns a document into names and types: no value is sent."""
+        SHAPE = {"$project": {"_id": 0, "f": {"$map": {"input": {"$objectToArray": "$$ROOT"}, "as": "x", "in": {"k": "$$x.k", "t": {"$type": "$$x.v"}}}}}}
+        NAME = {"objectId": "ObjectId", "binData": "binary"}
+        end, late, denied, out = time.monotonic() + SECONDS, 0, 0, []
+        try:
+            have = sorted((c for c in self.db.list_collections(maxTimeMS=5000) if not c["name"].startswith("system.")), key=lambda c: c["name"])
+            total = len(have)
+            for c in have[:TABLES]:
+                kind, rule = c.get("type") or "collection", ((c.get("options") or {}).get("validator") or {}).get("$jsonSchema") or {}
+                t = {"schema": "", "name": c["name"], "kind": "v" if kind == "view" else "r", "rows": None, "doc": str(rule.get("description") or "")[:500], "cols": [], "pk": ["_id"], "fk": []}
+                need, cols = rule.get("required") or [], {}
+                for k, v in list((rule.get("properties") or {}).items())[:MAX_COLS]:
+                    b = v.get("bsonType") or v.get("type") or "" if isinstance(v, dict) else ""
+                    cols[k] = {"name": k, "type": " / ".join(NAME.get(x, x) for x in (b if isinstance(b, list) else [b]) if isinstance(x, str)), "null": k not in need, "doc": str(v.get("description") or "")[:500] if isinstance(v, dict) else ""}
+                out.append(t)
+                if time.monotonic() > end:
+                    late, t["late"] = late + 1, True
+                else:
+                    ms = max(100, int(min(2.0, end - time.monotonic()) * 1000))
+                    try:
+                        if kind != "view":
+                            t["rows"] = self.db[c["name"]].estimated_document_count(maxTimeMS=ms)
+                        # newest first by the index of _id; a view or a time series has no such index
+                        got = list(self.db[c["name"]].aggregate([*([{"$sort": {"_id": -1}}] if kind == "collection" else []), {"$limit": SAMPLE}, SHAPE], maxTimeMS=ms))
+                        seen: dict[str, dict] = {}
+                        for d in got:
+                            for f in d.get("f") or []:
+                                x = seen.setdefault(f["k"], {"n": 0, "t": {}})
+                                x["n"] += 1
+                                if f["t"] != "null":
+                                    x["t"][NAME.get(f["t"], f["t"])] = 1
+                        good = honest({k: x["n"] for k, x in seen.items()}, len(got))
+                        for k, x in seen.items():
+                            if k in cols:
+                                cols[k]["type"] = cols[k]["type"] or " / ".join(list(x["t"])[:3])
+                            elif k in good and len(cols) < MAX_COLS:
+                                cols[k] = {"name": k, "type": " / ".join(list(x["t"])[:3]), "null": True, "doc": ""}
+                        t["seen"] = len(got)
+                        t["hid"] = len(seen.keys() - cols.keys())
+                    except self.err.OperationFailure as e:
+                        if e.code == 13:
+                            denied += 1
+                            out.pop()
+                            continue
+                        late, t["late"] = late + 1, True
+                t["cols"] = list(cols.values())
+            return {"path": [], "tables": out, "total": total - denied, "cut": total > TABLES, "denied": denied, "late": late}
+        except self.err.PyMongoError as e:
+            raise self.said(e) from None
+
     def data(self, schema: str, name: str, after: list | None, page: int) -> dict:
         self.free()
         t0 = time.monotonic()
@@ -733,12 +867,27 @@ def main() -> None:
             q = json.loads(line)
             if q["op"] == "stop":
                 db.stop()
+            elif q["op"] == "schema":
+                threading.Thread(target=read, args=(q,), daemon=True).start()
             else:
                 todo.put(q)
         # the app is gone, or wants this over: a statement that still runs is cancelled, the rest is never committed
         db.stop("bye")
         threading.Timer(3, os._exit, [0]).start()
         todo.put(None)
+
+    def read(q: dict) -> None:
+        """The structure, beside whatever else this connection does."""
+        try:
+            got = db.schema()
+            if got is None:
+                todo.put({**q, "op": "schema here"})  # in its turn
+            else:
+                answer(q["id"], got)
+        except Trouble as e:
+            answer(q["id"], {"error": e.text, "code": e.code})
+        except Exception as e:
+            answer(q["id"], {"error": f"예상하지 못한 오류로 읽지 못했습니다 ({type(e).__name__}).", "code": "other"})
 
     threading.Thread(target=listen, daemon=True).start()
 
@@ -759,6 +908,8 @@ def main() -> None:
             return db.undo()
         if op == "meta":
             return db.meta([str(x) for x in q["names"]])
+        if op == "schema here":
+            return db.schema(True) or {}
         if op == "data":
             return db.data(str(q["schema"]), str(q["name"]), q.get("after"), int(q.get("page") or 0))
         return {}  # "state"

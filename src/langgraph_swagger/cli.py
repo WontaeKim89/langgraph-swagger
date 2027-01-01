@@ -50,7 +50,8 @@ STATE_DIR = ".langgraph-swagger"
 # 20 = 18 with every connection, model and API named after the setting it is read from, or where its value comes from.
 # 21 = what a column is (COMMENT ON COLUMN, a comment beside it, comment= / doc=), and the new storage screens in the page.
 # 22 = the tables of one database in groups, with where their structure comes from (data_view.js).
-SCHEMA = 22
+# 23 = the structure of a connected database, kept and merged with the code's (db_view.js); data.tables[].sch.
+SCHEMA = 23
 
 
 # --------------------------------------------------------------------------- helpers
