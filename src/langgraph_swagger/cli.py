@@ -674,7 +674,7 @@ def cmd_inspect(args: argparse.Namespace) -> int:
         side = sum(1 for i in data["items"] if i["side"] and not i.get("ignored"))
         print(
             f"\n자체 점검 결과: {len(live)}건"
-            + f" (제외 {sum(1 for i in data['items'] if i.get('ignored'))}"
+            + f" (오탐 {sum(1 for i in data['items'] if i.get('ignored'))}"
             + (f", 테스트·스크립트 {side}건은 --side" if side and not args.side else "")
             + f") · 파일 {data['stats']['files']} · {data['stats']['seconds']}s · 취약점 DB "
             + (f"{db['date']}" if db else "없음 (langgraph-swagger osv-import all.zip)"),

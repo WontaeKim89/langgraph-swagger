@@ -162,11 +162,15 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 - 설정/IaC: root 로 도는 Dockerfile, `curl | sh`, CORS `*` + 쿠키, git 에 올라간 `.env`
 - 개인정보: 검증 자리가 맞는 주민등록번호·카드번호
 
-항목마다 파일:줄, 근거, 고치는 법과 기준 태그가 붙는다. 태그는 우리 규칙(`LGS-sql_injection`)과 대응하는 기준 항목(`KISA 1-1`, `CWE-89`, `OWASP A05:2025`, `LLM01:2025`)이고, 누르면 판단 기준의 해당 규칙·기준 행으로 간다. 태그로 목록을 거를 수도 있다.
+- 품질: 삭제 후보와 수정 후보 (아래 Refactoring 규칙 13종)
 
-적용 기준은 화면 맨 위와 보고서 표지에 판과 함께 나온다. LGS 자체 규칙(앱 버전, 공인 기준에 없는 LangGraph·LLM 에이전트 검사), KISA Python 시큐어코딩 가이드 2023 개정, 행안부 SW 보안약점 진단가이드 2021, CWE 5.1, OWASP Top 10 2025, OWASP Top 10 for LLM Applications 2025. 기준 대응표에서는 기준마다 항목 전체를 규칙 연결 / 규칙 없음 / 코드만으로 판정 불가로 나눠 보여 준다(KISA 46개 → 17 · 21 · 8). 기준표는 패키지에 들어 있고(항목 번호·제목·링크만, 가이드 본문 없음) 릴리스로만 바뀐다.
+목록은 심각도와 문제별로 묶인다. 항목을 누르면 문제, 걸린 코드, 왜 걸렸나, 오탐인지 확인, 고치는 법, 적용된 규칙(KISA, CWE, OWASP 원문 링크) 순서로 보여준다. `CWE-89`, `KISA 1-1` 같은 번호로도 검색된다.
 
-화면과 보고서에는 "자체 점검 결과"로만 쓴다. 기준 항목 매핑은 이 도구의 자체 매핑이다. 제외는 사유가 있어야 하고 `.langgraph-swagger/inspection-ignore.json` 에 남는다. GitHub Issue 는 항목을 체크하고(또는 전체 선택) **선택한 N건 Issue 등록…** → 미리보기에서 제목·본문 확인·수정 → 마지막 버튼을 눌러야 만들어진다(항목마다 1개 또는 체크리스트 1개). 이미 올린 항목은 건너뛰고 실패한 것만 다시 보낸다. HTML·CSV·Markdown·SARIF 2.1.0(GitHub code scanning, SonarQube)으로 내보낸다. 취약점 DB 는 OSV PyPI all.zip 을 파일로 가져오므로 폐쇄망에서도 같다. 앱 없이: `langgraph-swagger inspect . --html report.html`.
+![Inspection: 문제별로 묶은 목록과 걸린 이유, 오탐 확인, 고치는 법](assets/readme-inspection.webp)
+
+위치 하나, 문제 하나, 심각도 전체 단위로 선택해서 GitHub Issue 로 등록하거나 오탐으로 표시한다. Issue 는 등록 전에 제목과 본문을 확인하고 고칠 수 있고, 한 건씩 또는 체크리스트 하나로 올린다. 이미 올린 항목은 건너뛰고 실패한 것만 다시 보낸다. 오탐은 이유를 적어야 하고 레포의 `.langgraph-swagger/` 에 저장되어 팀이 같이 쓴다. 언제든 되돌릴 수 있다.
+
+공식 진단이 아닌 자체 점검이고, 기준 항목 매핑은 이 도구의 자체 매핑이다. 보안성 검토에 낼 때는 HTML 보고서로 내보낸다. 표지에 적용 기준과 판이 나오고, 기준마다 항목 전체를 규칙 연결 / 규칙 없음 / 코드만으로 판정 불가로 나눈 표가 들어 있다(KISA 46개 → 17 · 21 · 8). CSV, Markdown, SARIF 2.1.0(GitHub code scanning, SonarQube)도 된다. 취약점 DB 는 OSV PyPI all.zip 을 파일로 가져오므로 폐쇄망에서도 같다. 앱 없이: `langgraph-swagger inspect . --html report.html`.
 
 규칙 시험(걸려야 할 줄 59 · 걸리면 안 되는 비슷한 줄 38)에서 59/59 검출·오탐 0(`langgraph-swagger inspect --selftest` 로 설치된 패키지에서 같은 예제를 다시 돌린다. 우리가 만든 예제라 실제 탐지율은 아니다), 공개 LangGraph 레포 4곳에서 테스트 밖 7건 모두 맞음. 값의 흐름은 한 함수 안에서만 보고, b·c 분류 항목은 아직 검사하지 않는다.
 
@@ -175,11 +179,8 @@ Langfuse 에 남은 실행 한 건을 지도 위에서 단계별로 다시 본�
 - Components: LLM · Embed · Decision · Tool · HTTP · HITL · Sub-agent 를 탭으로 나눠 호출 위치를 보여준다.
 - State: state 필드마다 읽고 쓰는 노드.
 
-- Refactoring(Inspection 의 품질/리팩토링 탭): 코드만 읽고 증명되는 정리 후보를 삭제 후보 / 수정 후보로 모은다. 도달 불가 노드, 미사용 tool·state 필드, 반환되지 않는 분기 키, 중복 노드 함수·프롬프트, 어디서도 import 하지 않는 sub-agent, checkpointer 없는 HITL, 예외 처리 없는 HTTP(위험 칩) 등 13종이다. 이름을 문자열로 호출하거나 API 가 state 를 통째로 내보내는 등 확실하지 않은 경우는 빼고, 그래서 판단하지 않은 규칙은 화면에 한 줄로 적는다. 의도적으로 남긴 항목은 숨길 수 있고 목록은 레포의 `.langgraph-swagger/refactor-ignore.json` 에 남아 팀이 같이 쓴다.
-
-![Refactoring: 예외 처리 없는 HTTP 의 제안 패치 (데모)](assets/readme-refactoring.webp)
-
-- 항목마다 바꿀 코드를 PR 의 Files changed 처럼 diff 로 보여준다. 삭제 후보는 지울 줄(함수와 데코레이터, 그 함수만 쓰던 import, add_node·add_edge 줄, path map 항목, 거짓 조건 블록, state 필드 선언, sub-agent 파일)을 빨간 줄로, 예외 처리 없는 HTTP 는 try/except 로 감싸는 제안 패치로, 자동으로 고치기 어려운 항목은 확인할 위치만 표시한다. 통합/나란히 보기, `패치 복사`(`git apply` 그대로), `코드 보기`가 있고, 최근 머지가 만든 상태면 `이 상태를 만든 머지` 링크로 Versions 의 해당 줄로 간다. 레포 파일은 고치지 않는다.
+- Refactoring(Inspection 의 품질 종류): 코드만 읽고 증명되는 정리 후보를 삭제 후보 / 수정 후보로 모은다. 도달 불가 노드, 미사용 tool·state 필드, 반환되지 않는 분기 키, 중복 노드 함수·프롬프트, 어디서도 import 하지 않는 sub-agent, checkpointer 없는 HITL, 예외 처리 없는 HTTP 등 13종이다. 이름을 문자열로 호출하거나 API 가 state 를 통째로 내보내는 등 확실하지 않은 경우는 빼고, 그래서 판단하지 않은 규칙은 검사 범위에 적는다.
+- 항목마다 바꿀 코드를 PR 의 Files changed 처럼 diff 로 보여준다. 삭제 후보는 지울 줄(함수와 데코레이터, 그 함수만 쓰던 import, add_node·add_edge 줄, path map 항목, 거짓 조건 블록, state 필드 선언, sub-agent 파일)을 빨간 줄로, 예외 처리 없는 HTTP 는 try/except 로 감싸는 제안 패치로, 자동으로 고치기 어려운 항목은 확인할 위치만 표시한다. 통합/나란히 보기, `패치 복사`(`git apply` 그대로), `코드 열기`가 있고, 최근 머지가 만든 줄이면 `이 줄을 만든 머지` 링크로 Versions 의 해당 줄로 간다. 레포 파일은 고치지 않는다.
 
 미해석 지점(실행 중에 state 값으로 정해지는 이동, 분석기가 추적하지 못한 호출)은 `lgs show gaps` 로 위치와 이유를 본다. 어디서도 import 하지 않는 파일이나 호출되지 않는 함수는 여기 세지 않고 Refactoring 으로 보낸다.
 

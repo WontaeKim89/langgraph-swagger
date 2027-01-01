@@ -529,7 +529,7 @@ def refactor_md(model: dict, rule: str = "all") -> str:
         out += [f"- {s['rule']}: {s['why']}" for s in r["silenced"]]
     ign = sum(1 for i in r["items"] if i.get("ignored"))
     if ign:
-        out.append(f"\n{ign} item(s) hidden by {r['ignore_file']}.")
+        out.append(f"\n{ign} item(s) marked as a false alarm in {r['ignore_file']}.")
     return "\n".join(out)
 
 

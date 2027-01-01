@@ -480,15 +480,6 @@ class GitHub:
                         {"title": title, "body": body, "labels": labels, "assignees": assignees})  # fmt: skip
         return {"number": out["number"], "url": out["html_url"]}
 
-    def find_marked(self, marker: str, label: str) -> dict | None:
-        """An open issue whose body carries ``marker`` (labelled ones first, then the latest 100:
-        a label is dropped when the author could not set it)."""
-        for q in (f"labels={urllib.parse.quote(label)}&", ""):
-            for i in self.rest("GET", f"/repos/{self.r.slug}/issues?state=open&per_page=100&{q}sort=created") or []:
-                if "pull_request" not in i and marker in (i.get("body") or ""):
-                    return {"number": i["number"], "url": i["html_url"], "title": i["title"]}
-        return None
-
     def ensure_label(self, name: str, color: str, description: str) -> bool:
         """True when the label exists or was made; False when this user may not make labels."""
         try:

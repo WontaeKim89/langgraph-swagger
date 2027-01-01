@@ -1,6 +1,50 @@
 {
  "versions": [
   {
+   "version": "1.62.0",
+   "date": "2027-01-02",
+   "title": {
+    "ko": "Inspection 화면 개편",
+    "en": "Inspection, redesigned"
+   },
+   "ko": {
+    "new": [
+     "Inspection 이 걸린 코드, 왜 걸렸는지, 오탐인지 확인할 방법, 고치는 법, 적용된 규칙을 한 화면에서 순서대로 보여줍니다. 규칙 42개의 제목과 설명을 쉬운 말로 새로 썼습니다.",
+     "오탐으로 표시할 수 있습니다. 이유를 고르거나 직접 적으면 프로젝트 폴더에 저장되고, 여러 건을 한 번에 표시하거나 되돌릴 수 있습니다. 이전 버전에서 제외하거나 숨긴 항목은 오탐 목록에 그대로 나옵니다."
+    ],
+    "improved": [
+     "목록을 심각도와 문제별로 묶었습니다. 위치 하나, 문제 하나, 심각도 전체 단위로 선택해 Issue 로 등록하거나 오탐으로 표시합니다.",
+     "고칠 곳, Issue 등록됨, 오탐으로 나눠 봅니다. 등록한 Issue 를 닫았거나 지웠으면 고칠 곳으로 되돌릴 수 있습니다.",
+     "품질(리팩토링) 항목도 같은 목록에서 봅니다. 따로 있던 탭과 숨기기는 없어졌습니다.",
+     "GitHub Issue 본문이 화면과 같은 순서로 나옵니다. 이전 버전에서 올린 Issue 도 찾아서 중복 등록을 막습니다.",
+     "읽은 파일, 규칙, 취약점 DB, 검사하지 않는 항목은 오른쪽 위 검사 범위에서 봅니다.",
+     "적용 기준과 기준 대응표는 화면에서 빼고 HTML 보고서에만 남겼습니다. CWE-89, KISA 1-1 같은 번호 검색은 그대로 됩니다."
+    ],
+    "fixed": [
+     "오탐을 저장한 파일의 형식이 깨져 있으면 덮어쓰지 않고 알려줍니다.",
+     "한 번에 200건 넘게 Issue 로 올리면 창이 열리지 않던 문제를 고쳤습니다. 200건씩 등록하고 남은 건수를 알려줍니다."
+    ]
+   },
+   "en": {
+    "new": [
+     "Inspection shows one finding in a fixed order: the flagged code, why it was flagged, how to tell a false alarm, the fix and the rule behind it. The titles and explanations of all 42 rules were rewritten in plain words.",
+     "Findings can be marked as 오탐 (false alarm). Pick a reason or write one; it is saved in the project folder. Several can be marked or taken back at once. What older versions excluded or hid appears in the 오탐 list."
+    ],
+    "improved": [
+     "The list is grouped by severity and problem. Select one place, one problem or a whole severity, then file issues or mark false alarms.",
+     "Findings are split into 고칠 곳 (to fix), Issue 등록됨 (filed) and 오탐. A filed finding can go back to 고칠 곳 after you close or delete its issue.",
+     "Quality (refactoring) items are in the same list. Their separate tab and hide button are gone.",
+     "The body of a GitHub issue follows the order on screen. Issues filed by older versions are still found, so nothing is filed twice.",
+     "Files read, rules, the vulnerability DB and what is not checked are under 검사 범위 (what was checked) at the top right.",
+     "The applied standards and their coverage table moved off the screen and stay in the HTML report. Searching by number, such as CWE-89 or KISA 1-1, still works."
+    ],
+    "fixed": [
+     "A broken file of saved false alarms is no longer overwritten; the app says what is wrong.",
+     "Filing more than 200 findings at once did not open the dialog. They now go 200 at a time, and the dialog says how many are left."
+    ]
+   }
+  },
+  {
    "version": "1.61.0",
    "date": "2027-01-01",
    "title": {

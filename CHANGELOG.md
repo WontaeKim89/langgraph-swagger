@@ -4,6 +4,29 @@ What changed in each release. Generated from `src/langgraph_swagger/changelog.js
 (`python -m langgraph_swagger.changelog md CHANGELOG.md`); the app shows the same
 entries in Korean (click the version at the bottom of the sidebar).
 
+## v1.62.0 · 2027-01-02
+
+**Inspection, redesigned**
+
+### New
+
+- Inspection shows one finding in a fixed order: the flagged code, why it was flagged, how to tell a false alarm, the fix and the rule behind it. The titles and explanations of all 42 rules were rewritten in plain words.
+- Findings can be marked as 오탐 (false alarm). Pick a reason or write one; it is saved in the project folder. Several can be marked or taken back at once. What older versions excluded or hid appears in the 오탐 list.
+
+### Improved
+
+- The list is grouped by severity and problem. Select one place, one problem or a whole severity, then file issues or mark false alarms.
+- Findings are split into 고칠 곳 (to fix), Issue 등록됨 (filed) and 오탐. A filed finding can go back to 고칠 곳 after you close or delete its issue.
+- Quality (refactoring) items are in the same list. Their separate tab and hide button are gone.
+- The body of a GitHub issue follows the order on screen. Issues filed by older versions are still found, so nothing is filed twice.
+- Files read, rules, the vulnerability DB and what is not checked are under 검사 범위 (what was checked) at the top right.
+- The applied standards and their coverage table moved off the screen and stay in the HTML report. Searching by number, such as CWE-89 or KISA 1-1, still works.
+
+### Fixed
+
+- A broken file of saved false alarms is no longer overwritten; the app says what is wrong.
+- Filing more than 200 findings at once did not open the dialog. They now go 200 at a time, and the dialog says how many are left.
+
 ## v1.61.0 · 2027-01-01
 
 **Connecting to a database reads and keeps its whole schema**

@@ -512,7 +512,7 @@
     if (S.tab === VIEW && e.key === "Escape" && document.body.classList.contains("chg-big")) { curRec()?.f.contentWindow?.setBig?.(false); }
   });
 
-  // Refactoring's "이 상태를 만든 머지": open that merge's Files changed at the line
+  // Inspection's "이 줄을 만든 머지": open that merge's Files changed at the line
   window.lgsChangesOpen = async (sha, file, line) => {
     const focus = { sha, code: `${file}:${line}`, span: [line - 2, line + 40] };
     X.want = "files"; X.sel = sha; X.focus = focus; X.base = null;
