@@ -10,7 +10,7 @@ entries in Korean (click the version at the bottom of the sidebar).
 
 ### Improved
 
-- The table list in Infra › Storage starts with the number of all tables. When LangGraph's own tables are there, they are grouped into Project, Checkpoint and Store. Each group shows how many tables it has and what they are for.
+- The table list in Infra › Storage starts with the number of all tables. When LangGraph's own tables are there, they are grouped into Project, Checkpoint and Store. Each group shows how many tables it has.
 - Each group says where the structure (columns) was read: the project's code, LangGraph's defaults or the connected database. The page of a LangGraph table says the same.
 
 ## v1.60.0 · 2027-01-01

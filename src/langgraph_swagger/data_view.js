@@ -188,7 +188,6 @@ const DV = (() => {
   const part = (t) => !t.lib ? "Project" : /^store|^vector/.test(t.lib) ? "Store" : "Checkpoint";
   const PARTS = ["Project", "Checkpoint", "Store"];
   const thing = (s) => ({ Document: "컬렉션", "Key-value": "키", Vector: "컬렉션", Object: "컨테이너" })[s.type] || "테이블";
-  const aboutPart = (s, g, l) => g === "Checkpoint" ? "대화를 이어가도록 실행 상태를 단계마다 저장" : g === "Store" ? "대화가 끝나도 남길 기억을 저장" : `프로젝트가 ${l.every(t => t.def) ? "직접 만든" : "만들거나 쓰는"} ${thing(s)}`;
   // where the columns on the screen were read: the code names them, LangGraph's are fixed in this app, the connected database fills what is missing
   const shape = (s, l) => {
     const src = (t) => t.cols.length ? [t.lib ? "LangGraph 기본값" : "프로젝트 코드", ...(t.cols.some(c => !c.type && DBV.colType(s, t, c.name)) ? ["연결한 DB"] : [])] : DBV.cols(s, t).length ? ["연결한 DB"] : [""];
@@ -208,7 +207,7 @@ const DV = (() => {
   }
   function storePage(s, t, query) {
     const e = envs(s), ck = s.t.some(isCk) && saySaver(), l = query ? s.t.filter(x => !x.unk) : s.t, known = (x) => x.filter(t => !t.unk).length, gs = PARTS.filter(g => l.some(t => part(t) === g)), bands = gs.some(g => g !== "Project");
-    const names = `<h3 class="rs-lh">${unit(s, 2)}${known(l) ? `<small class="num">${known(l)}</small>` : ""}</h3>` + gs.map(g => { const x = l.filter(t => part(t) === g), n = known(x); return `${bands ? `<h4 class="rs-gh"><b>${g}${n ? `<small>${n} ${unit(s, n).toLowerCase()}</small>` : ""}</b><span>${aboutPart(s, g, x)}</span><em>${shape(s, x)}</em></h4>` : ""}${x.map(x => tableRow(s, x, t, query)).join("")}`; }).join("");
+    const names = `<h3 class="rs-lh">${unit(s, 2)}${known(l) ? `<small class="num">${known(l)}</small>` : ""}</h3>` + gs.map(g => { const x = l.filter(t => part(t) === g), n = known(x); return `${bands ? `<h4 class="rs-gh"><b>${g}${n ? `<small>${n} ${unit(s, n).toLowerCase()}</small>` : ""}</b><em>${shape(s, x)}</em></h4>` : ""}${x.map(x => tableRow(s, x, t, query)).join("")}`; }).join("");
     return `${crumb(["Storage", "db"], ...(t || query ? [[esc(s.label), pos("db", s.id)], [query ? "Query" : t.unk ? "이름 확인 못함" : `<span class="mono">${esc(t.n)}</span>`]] : [[esc(s.label)]]))}${bar(s, query)}${DBV.strip(s)}
       ${e.length > 1 && !t ? `<div class="rs-note">${icon("info")}<span>접속 변수가 ${e.length}개입니다. 어느 테이블이 어느 쪽에 있는지는 코드만으로 확인하지 못했습니다.</span></div>` : ""}${ck && !t && !query ? `<div class="rs-note">${icon("info")}<span>${esc(ck)} ${D.ck.exit.length ? lk(D.ck.exit[0]) : ""}</span></div>` : ""}
       ${s.t.length ? `<div class="db-body${t || query ? " open" : ""}"><div class="rs-tl${bands ? " by" : ""}" id="rsl">${query ? `<p class="rs-hint">누르면 조회 쿼리가 채워집니다</p>` : ""}${names}</div>${query ? `<section class="rs-dt" id="rsd" aria-label="Query">${DBV.query(s)}</section>` : t ? `<section class="rs-dt" id="rsd" aria-label="${esc(t.unk ? "이름 확인 못함" : t.n)}">${detail(s, t)}</section>` : ""}</div>` : query ? `<div class="db-body"><section class="rs-dt" id="rsd">${DBV.query(s)}</section></div>` : empty("읽고 쓰는 코드를 찾지 못했습니다", "연결하는 코드는 있지만, 어떤 테이블을 쓰는지는 찾지 못했습니다.")}`;
