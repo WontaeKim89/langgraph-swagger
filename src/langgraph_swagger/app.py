@@ -1449,37 +1449,6 @@ class App:
             self.remotes[root] = codehost.remote_of(root)
         return self.remotes[root]
 
-    def refactor_issue(self, path: str, body: dict) -> dict:
-        """draft (title/body + how to file + duplicate) / create (confirmed text) / forget."""
-        from langgraph_swagger import refactor_issue as ri
-
-        e = self.entry(path) or {}
-        r, store = self.remote(e), ri.Store(self.home)
-        client = self.collab.client(r) if r and not codehost.unsupported(r) else None
-        act = body.get("action")
-        if act == "draft":
-            it = body.get("item") or {}
-            if not re.match(r"^[a-z_]+:.+$", str(it.get("key") or "")):
-                return {"error": "항목 키 형식이 아닙니다."}
-            link, sha = ri.permalink(r, code_root(e), str(body.get("git") or ""), it.get("file") or "", it.get("line"))
-            ctx = {"link": link, "commit": sha, "short": str(body.get("git") or ""), "version": version(),
-                   "proves": str(body.get("proves") or ""), "before": str(body.get("before") or "")}  # fmt: skip
-            out = ri.draft(r, client, store, it, ctx)
-            if out["mode"] == "url":
-                out["url"], out["cut"] = ri.new_issue_url(r, out["title"], out["body"] + "\n\n" + out["marker"])
-            return out
-        key = str(body.get("key") or "")
-        if not re.match(r"^[a-z_]+:.+$", key):
-            return {"error": "항목 키 형식이 아닙니다."}
-        if act == "create":
-            if not client:
-                return {"error": "GitHub 에 연결되어 있지 않습니다. 설정 › GitHub 에서 연결하세요."}
-            return ri.create(r, client, store, key, str(body.get("title") or ""), str(body.get("body") or ""))
-        if act == "forget" and r:  # the issue was deleted / moved: let the button file again
-            store.put(r, key, None)
-            return {"ok": True}
-        return {"error": "no such action"}
-
     def inspection_issue(self, path: str, body: dict) -> dict:
         """plan (drafts + duplicates + how to file) / create (one issue: a finding or the summary) / forget."""
         from langgraph_swagger import inspection_issue as ii
@@ -2494,12 +2463,7 @@ class _Handler(BaseHTTPRequestHandler):
             from langgraph_swagger import inspection, osv
 
             db = osv.header(osv.db_path(str(self.app.home)))
-            self._json({"ignore": inspection.load_ignore(q["path"]), "db": db})
-        elif url.path == "/api/refactor/ignore" and self._known(q.get("path", "")):
-            from langgraph_swagger import refactor
-
-            # the repo file, newer than the saved map
-            self._json({"ignore": refactor.load_ignore(q["path"])})
+            self._json({"ignore": inspection.marked(q["path"]), "db": db})
         elif url.path == "/api/git" and self._known(q.get("path", "")):
             i = gitsync.info(q["path"])
             i["gh_logged_in"] = gitsync.gh_logged_in(gitsync.gh_path()) if q.get("gh") else None
@@ -2512,7 +2476,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json({"error": "cross-origin request refused"}, 403)
             return
         length = int(self.headers.get("Content-Length") or 0)
-        big = {"/api/trace/import": TRACE_MAX, "/api/collab/act": 2 << 20, "/api/inspection/export": 16 << 20, "/api/inspection/issue": 16 << 20, "/api/db/query": 256 << 10}  # a trace file; a region PNG (1 MB); the page's findings  # noqa: E501
+        big = {"/api/trace/import": TRACE_MAX, "/api/collab/act": 2 << 20, "/api/inspection/export": 16 << 20, "/api/inspection/issue": 16 << 20, "/api/inspection/ignore": 2 << 20, "/api/db/query": 256 << 10}  # a trace file; a region PNG (1 MB); the page's findings  # noqa: E501
         if length > big.get(urlparse(self.path).path, MAX_BODY):
             self._json({"error": "too large"}, 413)
             return
@@ -2796,22 +2760,20 @@ class _Handler(BaseHTTPRequestHandler):
         elif route == "/api/trace/delete":
             ok = tracemod.delete(app.home, path, str(body.get("id") or ""))
             self._json({"ok": ok} if ok else {"error": "이미 삭제된 trace 입니다."})
-        elif route == "/api/refactor/issue" and self._known(path):  # Refactoring: a candidate as an issue
-            self._json(app.refactor_issue(path, body))
         elif route == "/api/inspection/issue" and self._known(path):  # Inspection: bulk / single issues
             self._json(app.inspection_issue(path, body))
-        elif route == "/api/inspection/ignore" and self._known(path):  # Inspection: exclude with a reason
+        elif route == "/api/inspection/ignore" and self._known(path):  # Inspection: 오탐으로 표시 / 되돌리기
             e = self._entry(path) or {}
-            key = str(body.get("key") or "")[:300]
+            keys = [k[:300] for k in body.get("keys") or [] if isinstance(k, str) and re.match(r"^[a-z_]+:.+$", k)][:5000]
             if e.get("source") == "remote":
-                self._json({"error": "원격으로 연 지도는 제외 목록을 저장하지 않습니다. 레포의 inspection-ignore.json 에 입력하세요."})
-            elif not re.match(r"^[a-z_]+:.+$", key):
+                self._json({"error": "원격으로 연 지도에는 오탐 표시를 저장하지 않습니다. 프로젝트 폴더를 로컬로 열어 표시하세요."})
+            elif not keys:
                 self._json({"error": "항목 키 형식이 아닙니다."})
             else:
                 from langgraph_swagger import inspection
 
                 try:
-                    rows = inspection.save_ignore(path, key, bool(body.get("on")), str(body.get("reason") or ""), inspection.git_user(path))
+                    rows = inspection.mark(path, keys, bool(body.get("on")), str(body.get("reason") or ""), inspection.git_user(path))
                     self._json({"ok": True, "ignore": rows})
                 except (ValueError, OSError) as exc:
                     self._json({"error": str(exc)})
@@ -2834,17 +2796,6 @@ class _Handler(BaseHTTPRequestHandler):
                     self._json({"ok": True, "db": osv.import_zip(src, os.path.dirname(osv.db_path(str(app.home))))})
                 except (OSError, ValueError, KeyError) as exc:
                     self._json({"error": f"가져오지 못했습니다: {exc}"})
-        elif route == "/api/refactor/ignore" and self._known(path):  # Refactoring: hide / show one item
-            e = self._entry(path) or {}
-            key = str(body.get("key") or "")[:300]
-            if e.get("source") == "remote":
-                self._json({"error": "원격으로 연 지도는 숨김 목록을 저장하지 않습니다. 레포의 refactor-ignore.json 에 입력하세요."})
-            elif not re.match(r"^[a-z_]+:.+$", key):
-                self._json({"error": "항목 키 형식이 아닙니다."})
-            else:
-                from langgraph_swagger import refactor
-
-                self._json({"ok": True, "ignore": refactor.save_ignore(path, key, bool(body.get("on")))})
         elif route == "/api/trace/ai":
             self._json(app.trace_update(path, str(body.get("id") or ""), ai=bool(body.get("on"))))
         elif route == "/api/trace/pin":  # a commit picked by hand (empty: back to the estimate)

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ast
 import collections
+import datetime
 import json
 import os
 import re
@@ -1430,25 +1431,38 @@ def _key(it: dict) -> str:
     return f"{it['rule']}:{it['target']}"
 
 
-def load_ignore(root: str) -> list[str]:
+def load_ignore(root: str) -> dict[str, dict]:
+    """{key: {reason, by, at}}: ``ignore`` is the list of keys (all there was before v1.62.0, and what an
+    older app reads), ``reasons`` says why."""
     try:
         with open(os.path.join(root, IGNORE_FILE), encoding="utf-8") as fh:
             data = json.load(fh)
-        return [str(x) for x in (data.get("ignore", []) if isinstance(data, dict) else data)]
     except (OSError, ValueError):
-        return []
+        return {}
+    keys, why = (data.get("ignore"), data.get("reasons")) if isinstance(data, dict) else (data, None)
+    why = why if isinstance(why, dict) else {}
+    row = lambda r: {k: str((r if isinstance(r, dict) else {}).get(k) or "") for k in ("reason", "by", "at")}  # noqa: E731
+    return {str(k): row(why.get(str(k))) for k in (keys if isinstance(keys, list) else [])}
 
 
-def save_ignore(root: str, key: str, on: bool) -> list[str]:
-    """Add (on) or drop one item key; the file lives in the repo so the team shares it."""
-    keys = load_ignore(root)
-    keys = sorted(set(keys) | {key}) if on else [k for k in keys if k != key]
+def save_ignore(
+    root: str, keys: list[str], on: bool, reason: str = "", by: str = ""
+) -> dict[str, dict]:
+    """Add (on) or drop item keys; the file lives in the repo so the team shares it."""
+    rows = load_ignore(root)
+    for key in keys:
+        if on:
+            at = datetime.date.today().isoformat()
+            rows[key] = {"reason": reason.strip()[:500], "by": by[:80], "at": at}
+        else:
+            rows.pop(key, None)
     path = os.path.join(root, IGNORE_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = {"ignore": sorted(rows), "reasons": {k: v for k, v in sorted(rows.items()) if v["reason"]}}
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump({"ignore": keys}, fh, ensure_ascii=False, indent=1)
+        json.dump(data, fh, ensure_ascii=False, indent=1)
         fh.write("\n")
-    return keys
+    return rows
 
 
 def attach(model: dict, root: str, exclude: tuple = (), imports: tuple = ()) -> None:
@@ -1456,11 +1470,11 @@ def attach(model: dict, root: str, exclude: tuple = (), imports: tuple = ()) -> 
     repo = Repo(model, root, tuple(exclude or ()), tuple(imports or ()))
     model["gaps"] = gaps(repo)
     items, silenced = rules(repo)
-    ignored = set(load_ignore(root))
+    ignored = load_ignore(root)
     src: dict = {}
     for it in items:
         it["key"] = _key(it)
-        it["ignored"] = it["key"] in ignored
+        it["ignored"] = ignored.get(it["key"]) or False
         f, ln = it.get("file"), it.get("line")
         if (
             f and ln and f.endswith(".py") and f in repo.T

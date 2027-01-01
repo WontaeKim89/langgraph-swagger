@@ -986,7 +986,7 @@ function envBody(p) {
     lead = `<p>${ei.timeout ? `설치가 제한 시간 안에 끝나지 않았습니다.` : "아래 로그의 마지막 오류가 원인입니다."}</p>${ei.detail ? `<p class="mono">${esc(ei.detail)}</p>` : ""}`;
     acts = retry("다시 설치", false) + pick;
   }
-  const what = `<div class="what">지도는 <b>소스 코드 정적 분석</b>으로 열려 있습니다. 노드·엣지·State 읽기/쓰기·코드 보기는 그대로 쓸 수 있습니다. 환경이 설치되면 정확해지는 항목: 노드별 LLM·Tool·HTTP 호출 추적, 실행 중에 만들어지는 그래프·서브그래프, Infra·Refactoring 의 노드 연결.</div>`;
+  const what = `<div class="what">지도는 <b>소스 코드 정적 분석</b>으로 열려 있습니다. 노드·엣지·State 읽기/쓰기·코드 보기는 그대로 쓸 수 있습니다. 환경이 설치되면 정확해지는 항목: 노드별 LLM·Tool·HTTP 호출 추적, 실행 중에 만들어지는 그래프·서브그래프, Infra·Inspection 의 노드 연결.</div>`;
   const log = ei.log ? `<details><summary>uv 로그 보기</summary><pre class="term">${termHTML(ei.log, true)}</pre><button class="btn sm ghost" data-do="copy-env" style="margin-top:6px">${ic("copy")}로그 복사</button></details>` : "";
   return { lead: what + lead + log, acts: `<button class="btn ghost" data-m="close">정적 분석으로 계속</button>${acts}` };
 }
