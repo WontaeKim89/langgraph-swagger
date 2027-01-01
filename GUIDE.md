@@ -752,7 +752,7 @@ Rest the pointer on a tag, a default or a who-fills mark (or tap it) for a card 
 
 **Unused** and **Never set** are said only when the code proves it; one doubt and there is no tag. Unused is not said when the request goes somewhere the map cannot follow (`model_dump()`, `**body`, the whole object passed to a library, `getattr` with a variable, the raw request, a validator that looks at the field). Never set is not said when any writer's names cannot be read (`Command(update=load())`, `**state`), when the field's name appears in another place it could come from (a config file, a client, a test), or when `langgraph.json` serves the graph, because then any caller can send any field.
 
-Environment variables: `os.environ["X"]`, a settings field without a default, and `getenv("X")` followed by a check that stops the program are Required. When several places read one name, the strictest is shown and the detail lists each. Values in `.env` are never read, and a default that looks like a secret is masked.
+Environment variables: `os.environ["X"]`, a settings field without a default, and `getenv("X")` followed by a check that stops the program are Required. `os.environ` is also followed under another name (an argument, a copy, `import os as o`), and settings classes through the project's own base class. Reads through other libraries (python-decouple, environs, LangChain's `from_env`) are not listed. When several places read one name, the strictest is shown and the detail lists each. Values in `.env` are never read, and a default that looks like a secret is masked.
 
 #### Who fills a tool argument
 

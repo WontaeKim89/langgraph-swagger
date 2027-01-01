@@ -51,7 +51,8 @@ STATE_DIR = ".langgraph-swagger"
 # 21 = what a column is (COMMENT ON COLUMN, a comment beside it, comment= / doc=), and the new storage screens in the page.
 # 22 = the tables of one database in groups, with where their structure comes from (data_view.js).
 # 23 = the structure of a connected database, kept and merged with the code's (db_view.js); data.tables[].sch.
-SCHEMA = 23
+# 24 = tables only where SQL puts one, variables read through another name or a shared settings class, one quality item per place; page fixes.
+SCHEMA = 24
 
 
 # --------------------------------------------------------------------------- helpers

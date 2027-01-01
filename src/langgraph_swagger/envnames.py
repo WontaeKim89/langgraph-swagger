@@ -125,6 +125,7 @@ class Names:
         self._calls: dict[str, list] | None = None
         self._pokes: set[tuple[str, str]] | None = None
         self._subs: dict[int, list] | None = None
+        self._alias: set[str] | None = None
         self.files, self.live = self._reach(model or {}, set(loaded) | {self.file_of(m) for m in mods})
 
     def nodes(self, f: str, *kinds: type) -> list[Any]:
@@ -723,6 +724,104 @@ class Names:
             return self.given(f, fn, name, depth + 1) if isinstance(fn, FN) else UNKNOWN
         return None
 
+    # ------------------------------------------------------------------ the environment under another name
+    def _os(self, f: str) -> dict[str, str]:
+        """local name -> ``os``, ``os.environ`` or ``os.getenv`` (``import os as o``, ``from os import environ as env``)."""
+        t = self.T[f]
+        if not hasattr(t, "_os"):
+            t._os = {a.asname or a.name: "os" for n in self.nodes(f, ast.Import) for a in n.names if a.name == "os"}  # type: ignore[attr-defined]
+            t._os |= {a.asname or a.name: f"os.{a.name}" for n in self.nodes(f, ast.ImportFrom) if n.module == "os" and not n.level for a in n.names}  # type: ignore[attr-defined]
+        return t._os  # type: ignore[attr-defined]
+
+    def _puts(self, fn: ast.AST) -> dict[str, list[ast.AST]]:
+        """name or ``self.name`` -> what is assigned to it in a function (or anywhere in a class)."""
+        if not hasattr(fn, "_put"):
+            out: dict[str, list] = {}
+            for n in ast.walk(fn):
+                if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None:
+                    for x in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                        if isinstance(x, ast.Name) and scope_of(n) is fn or isinstance(x, ast.Attribute) and getattr(x.value, "id", "") in ("self", "cls"):
+                            out.setdefault(x.id if isinstance(x, ast.Name) else "self." + x.attr, []).append(n.value)
+            fn._put = out  # type: ignore[attr-defined]
+        return fn._put  # type: ignore[attr-defined]
+
+    def _others(self) -> set[str]:
+        """Every name ``os.environ`` or ``os.getenv`` goes under somewhere, followed from where they are written: only these are looked into."""
+        if self._alias is None:
+            index: dict[str, list] = {}
+            for g in self.T:
+                for n in self.nodes(g, ast.Name, ast.Attribute) if not self.side(g) else ():
+                    if isinstance(n.ctx, ast.Load):
+                        index.setdefault(n.id if isinstance(n, ast.Name) else n.attr, []).append((g, n))
+            self._alias = {"environ", "getenv"} | {k for g in self.T for k, v in self._os(g).items() if v in ("os.environ", "os.getenv")}
+            todo = list(self._alias)
+            while todo:
+                for g, n in index.get(todo.pop(), ()):
+                    c, p = n, n.up
+                    while isinstance(p, (ast.BoolOp, ast.IfExp, ast.Dict)) or isinstance(p, ast.Attribute) and p.attr in ("copy", "get") or isinstance(p, ast.Call) and (c is p.func and getattr(c, "attr", "") == "copy" or ast.unparse(p.func) in ("dict", "copy.copy")):
+                        c, p = p, p.up
+                    new: set[str] = set()
+                    if isinstance(p, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and c is p.value:
+                        new = {x.id if isinstance(x, ast.Name) else x.attr for x in (p.targets if isinstance(p, ast.Assign) else [p.target]) if isinstance(x, (ast.Name, ast.Attribute))}
+                    elif isinstance(p, ast.keyword):
+                        new = {p.arg} if p.arg else set()
+                    elif isinstance(p, ast.arguments):
+                        new = {a.arg for a in [*p.posonlyargs, *p.args, *p.kwonlyargs]}
+                    elif isinstance(p, ast.Call) and c in p.args and (hit := self._target(g, p)):
+                        new = set(_params(hit[1]))
+                    todo += new - self._alias
+                    self._alias |= new
+        return self._alias
+
+    def is_os(self, f: str, e: ast.AST | None, what: str = "environ", depth: int = 0) -> bool:
+        """Is ``e`` ``os.environ`` (or a copy of it), or with ``what="getenv"`` the function: under another name, as an
+        argument or its default, as an attribute of the object."""
+        if e is None or depth > 6 or f not in self.T or self.side(f) or isinstance(e, (ast.Name, ast.Attribute)) and (e.id if isinstance(e, ast.Name) else e.attr) not in self._others() | {"get"}:
+            return False
+        go = lambda x, g=f: self.is_os(g, x, what, depth + 1)  # noqa: E731
+        if isinstance(e, ast.Attribute):
+            if isinstance(e.value, ast.Name) and self._os(f).get(e.value.id) == "os":
+                return e.attr == what
+            if what == "getenv" and e.attr == "get":
+                return self.is_os(f, e.value, "environ", depth + 1)
+            owner = self.type_of(f, e.value) if getattr(e.value, "id", "") in ("self", "cls") else None
+            return bool(owner) and any(go(v, owner[0]) for v in self._puts(owner[1]).get("self." + e.attr, ()))
+        if isinstance(e, ast.BoolOp):
+            return any(go(v) for v in e.values)
+        if isinstance(e, ast.IfExp):
+            return go(e.body) or go(e.orelse)
+        if what == "environ" and isinstance(e, ast.Call):  # dict(os.environ), os.environ.copy()
+            return len(e.args) == 1 and not e.keywords and ast.unparse(e.func) in ("dict", "copy.copy") and go(e.args[0]) or not e.args and isinstance(e.func, ast.Attribute) and e.func.attr == "copy" and go(e.func.value)
+        if what == "environ" and isinstance(e, ast.Dict):
+            return len(e.keys) == 1 and e.keys[0] is None and go(e.values[0])
+        if not isinstance(e, ast.Name):
+            return False
+        for fn in _scopes(e) if hasattr(e, "up") else ():
+            if not isinstance(fn, FN):
+                continue
+            kept = fn.__dict__.setdefault("_isos", {})
+            if (e.id, what) in kept:
+                return kept[e.id, what]
+            puts = self._puts(fn).get(e.id, [])
+            if any(go(v) for v in puts):
+                kept[e.id, what] = True
+                return True
+            if e.id in _params(fn):
+                if getattr(fn, "_asked", False):
+                    return False
+                fn._asked = True  # type: ignore[attr-defined]  # a function that calls itself
+                try:
+                    kept[e.id, what] = any(go(a, g if where == "call" else f) for g, c, skip in self.calls(f, fn)[0] or [(f, ast.Call(ast.Name(fn.name), [], []), 0)] for a, where in [self._arg(c, fn, e.id, skip)])
+                    return kept[e.id, what]
+                finally:
+                    fn._asked = False  # type: ignore[attr-defined]
+            if puts:
+                return False
+        if self._os(f).get(e.id) == f"os.{what}":
+            return True
+        got = self.look(f, e)
+        return bool(got) and isinstance(got[1], (ast.Assign, ast.AnnAssign)) and go(got[1].value, got[0])
+
     # ------------------------------------------------------------------ arguments, through the calls
     def calls(self, f: str, fn: Any) -> tuple[list[tuple[str, ast.Call, int]], bool]:
         """([(file, call, 1 when self is not among the arguments)], every use of the function is one of them).
@@ -801,7 +900,12 @@ class Names:
                 a = next((a for a in [*p.args.posonlyargs, *p.args.args, *p.args.kwonlyargs] if a.arg == e.id), None)
                 if a is not None:
                     return self._class(f, a.annotation) if a.annotation is not None else None
-                put = [n.value for n in ast.walk(p) if isinstance(n, ast.Assign) and e.id in _targets(n)]
+                if not hasattr(p, "_given"):
+                    p._given = {}  # type: ignore[attr-defined]
+                    for n in ast.walk(p):
+                        for x in _targets(n) if isinstance(n, ast.Assign) else ():
+                            p._given.setdefault(x, []).append(n.value)  # type: ignore[attr-defined]
+                put = p._given.get(e.id)  # type: ignore[attr-defined]
                 if put:
                     return self.type_of(f, put[0], depth + 1) if len(put) == 1 else None
         got = self.look(f, e) if isinstance(e, (ast.Name, ast.Attribute)) else None

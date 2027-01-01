@@ -1,6 +1,36 @@
 {
  "versions": [
   {
+   "version": "1.62.1",
+   "date": "2027-01-02",
+   "title": {
+    "ko": "작은 오류 수정",
+    "en": "Small fixes"
+   },
+   "ko": {
+    "fixed": [
+     "Map 에서 노드를 선택할 때 화면이 위로 6px 밀리던 문제를 고쳤습니다.",
+     "Infra Relations 에서 테이블 카드가 아래 범례를 가리지 않습니다.",
+     "창 폭이 좁을 때 위쪽 막대가 화면 밖으로 넘치지 않습니다. 760px 이하에서는 두 줄로 나뉩니다.",
+     "Environment 에서 빠지던 환경 변수를 찾습니다. 프로젝트 공통 설정 클래스를 상속한 클래스의 필드와, os.environ 을 인자나 다른 이름으로 넘겨받아 읽는 코드가 대상입니다.",
+     "지도 위에 마우스를 두면 뜨던 \"에이전트 지도\" 툴팁을 없앴습니다.",
+     "설명 문장, CTE, SQL 함수가 테이블로 나오거나 이름이 빈 테이블이 나오던 문제를 고쳤습니다. 스키마 이름이 실행 중에 정해지는 테이블도 이름이 나옵니다.",
+     "여러 그래프가 같은 노드를 쓸 때 Inspection 품질 항목이 같은 위치에 두 번 나오지 않습니다. 저장한 오탐 표시와 Issue 연결은 그대로입니다."
+    ]
+   },
+   "en": {
+    "fixed": [
+     "Selecting a node on the Map no longer moves the page up by 6px.",
+     "Table cards no longer cover the legend at the bottom of Infra Relations.",
+     "The top bar stays inside a narrow window. At 760px and below it takes two rows.",
+     "Environment finds variables it used to miss: fields of classes made from a project's own settings class, and code that reads os.environ through an argument or another name.",
+     "The tooltip that appeared over the map while the mouse rested on it is gone.",
+     "Sentences, CTEs and SQL functions are no longer listed as tables, and no table has an empty name. A table whose schema is decided at run time is listed by its name.",
+     "A quality finding in Inspection appears once per place when several graphs use the same node. Saved false alarms and linked issues are kept."
+    ]
+   }
+  },
+  {
    "version": "1.62.0",
    "date": "2027-01-02",
    "title": {

@@ -1431,6 +1431,22 @@ def _key(it: dict) -> str:
     return f"{it['rule']}:{it['target']}"
 
 
+def _once(model: dict, items: list[dict]) -> list[dict]:
+    """A node used by several graphs is found once per graph: the same rule, target and place is one item.
+    The key stays what it was, so marks and filed issues still belong to it."""
+    out: dict[tuple, list[dict]] = {}
+    for it in items:
+        out.setdefault((_key(it), it["file"], it["line"]), []).append(it)
+    names = {g["id"]: display_name(g) for g in model["graphs"]}
+    for first, *more in out.values():
+        if more:
+            gs = [names.get((x["goto"] or {}).get("graph", "")) for x in (first, *more)]
+            said = [e for x in (first, *more) for e in x["evidence"]]
+            graphs = [f"그래프 {len(gs)}개에서 같은 결과: {', '.join(gs)}"] if all(gs) else []
+            first["evidence"] = list(dict.fromkeys([*said, *graphs]))
+    return [x[0] for x in out.values()]
+
+
 def load_ignore(root: str) -> dict[str, dict]:
     """{key: {reason, by, at}}: ``ignore`` is the list of keys (all there was before v1.62.0, and what an
     older app reads), ``reasons`` says why."""
@@ -1470,6 +1486,7 @@ def attach(model: dict, root: str, exclude: tuple = (), imports: tuple = ()) -> 
     repo = Repo(model, root, tuple(exclude or ()), tuple(imports or ()))
     model["gaps"] = gaps(repo)
     items, silenced = rules(repo)
+    items = _once(model, items)
     ignored = load_ignore(root)
     src: dict = {}
     for it in items:
@@ -1497,3 +1514,12 @@ def attach(model: dict, root: str, exclude: tuple = (), imports: tuple = ()) -> 
         "rules": {k: list(v) for k, v in RULES.items()},
         "ignore_file": IGNORE_FILE.replace(os.sep, "/"),
     }
+
+
+if __name__ == "__main__":  # self-check: one place, one item, whatever the number of graphs
+    _it = lambda g, t, ln: {"rule": "pass_through", "target": t, "file": "a.py", "line": ln, "evidence": ["본문 1줄"], "goto": {"tab": "map", "graph": g, "node": t}}  # noqa: E731
+    _m = {"graphs": [{"id": "main"}, {"id": "app.quick.quick"}]}
+    _got = _once(_m, [_it("main", "noop", 3), _it("main", "skip", 3), _it("app.quick.quick", "noop", 3), _it("main", "noop", 9)])
+    assert [(_key(i), i["line"]) for i in _got] == [("pass_through:noop", 3), ("pass_through:skip", 3), ("pass_through:noop", 9)]
+    assert len(_got[0]["evidence"]) == 2 and "main" in _got[0]["evidence"][1] and len(_got[1]["evidence"]) == 1, _got
+    print("refactor ok")

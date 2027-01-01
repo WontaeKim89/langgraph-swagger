@@ -63,7 +63,7 @@
         || `<div class="nempty">${BELL}<p>새 알림이 없습니다</p></div>`}</div>${foot ? `<div class="nfoot">${foot}</div>` : ""}`;
     if (p._h !== h) { const sc = p.querySelector(".nl")?.scrollTop || 0; p.innerHTML = h; p._h = h; const l = p.querySelector(".nl"); if (l) l.scrollTop = sc; }
     const b = document.getElementById("nBell").getBoundingClientRect();
-    p.style.top = `${b.bottom + 8}px`; p.style.right = `${Math.max(8, innerWidth - b.right - 8)}px`;
+    p.style.top = `${b.bottom + 8}px`; p.style.right = `${Math.max(8, Math.min(innerWidth - b.right, innerWidth - 420) - 8)}px`;  // 420: its width, never past the left edge
     p.classList.add("on");
   }
   const read = (id) => { const x = all().find((y) => y.id === id); if (x) { N.seen[id] = { ...(N.seen[id] || { at: x.at }), s: x.s, r: x.s }; save(); } };
