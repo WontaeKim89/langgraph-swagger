@@ -21,6 +21,10 @@ entries in Korean (click the version at the bottom of the sidebar).
 - What is kept: names, types, keys and comments of tables and columns. Not kept: passwords, accounts, rows and column defaults. It is never part of a map file or the AI chat.
 - Relations draws foreign keys that only the database has as dashed lines.
 
+### Fixed
+
+- When a locked database could not list its tables, every table was marked DB에 없음 (not in the database). It now says the structure could not be read.
+
 ## v1.60.1 · 2027-01-01
 
 **Infra: the table list shows its groups**

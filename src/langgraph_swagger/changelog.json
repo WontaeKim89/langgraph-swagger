@@ -18,6 +18,9 @@
      "저장한 구조는 연결할 때마다 새로 읽습니다. 다시 가져오기로 바로 갱신하고, 연결을 끊은 상태에서 저장한 스키마 삭제로 지울 수 있습니다. 같은 변수로 여러 DB 에 연결했으면 어느 DB 의 구조인지 골라서 봅니다.",
      "저장하는 것은 테이블과 컬럼의 이름, 타입, 키, 설명입니다. 비밀번호, 계정, 행 데이터, 컬럼 기본값은 저장하지 않고, 이 구조는 지도 파일이나 AI 채팅에도 넣지 않습니다.",
      "Relations 에 DB 에만 있는 외래 키를 점선으로 표시합니다."
+    ],
+    "fixed": [
+      "DB 가 잠겨 테이블 목록을 읽지 못하면 모든 테이블에 DB에 없음으로 표시하던 문제를 고쳤습니다."
     ]
    },
    "en": {
@@ -31,6 +34,9 @@
      "The structure is read again on every connection and with 다시 가져오기 (read again). While disconnected, 저장한 스키마 삭제 (delete the saved structure) removes it. If one variable was used for several databases, you choose which one to look at.",
      "What is kept: names, types, keys and comments of tables and columns. Not kept: passwords, accounts, rows and column defaults. It is never part of a map file or the AI chat.",
      "Relations draws foreign keys that only the database has as dashed lines."
+    ],
+    "fixed": [
+      "When a locked database could not list its tables, every table was marked DB에 없음 (not in the database). It now says the structure could not be read."
     ]
    }
   },

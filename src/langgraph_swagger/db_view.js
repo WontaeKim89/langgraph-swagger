@@ -42,7 +42,7 @@ const DBV = (() => {
     const s = H.store(sid); if (!s) return;
     const j = take(sid, await call("meta", sid, { names: s.t.filter(t => !t.unk).map(t => t.n) }));
     if (j.tables && C[sid]) { T[sid] = Object.fromEntries(Object.entries(j.tables).map(([k, v]) => [k.toLowerCase(), v])); if (Q[sid]?.auto && !Q[sid].busy) delete Q[sid]; }
-    else if (C[sid]) T[sid] = {};
+    else if (C[sid]) T[sid] = null;  // not answered: which tables exist is not known, so none is called missing
     H.draw();
   }
 
@@ -83,7 +83,7 @@ const DBV = (() => {
     of[s.id] = { id, l }; return l;
   }
   const about = (s, t) => t.dbo || pick(s, t) || (!snap(s) || !t.sch ? T[s.id]?.[low(t.n)] : null) || null;
-  const gone = (s, t) => { if (t.unk || t.dbo) return false; if (on(s)) return !!T[s.id] && !about(s, t); const r = snap(s); return !!r && !r.cut && !r.denied && !about(s, t); };
+  const gone = (s, t) => { if (t.unk || t.dbo) return false; if (on(s) && T[s.id]) return !about(s, t); const r = snap(s); return !!r && !r.cut && !r.denied && !about(s, t); };
   const count = (s, m) => { const t = T[s.id]?.[low(m.name)]; return t && t.schema === m.schema && t.name === m.name ? t.rows : R[s.id]?.[`${m.schema}.${m.name}`]; };
   const rows = (s, t) => { if (gone(s, t)) return '<span class="db-no">DB에 없음</span>'; const m = on(s) && !t.unk && about(s, t), n = m && count(s, m); return n == null || n < 0 || n === false ? "" : `약 ${n0(n)}${s.kind === "mongo" ? "개" : "행"}`; };
   // the schema's name only where it tells something: outside the search path, or two tables of one name
@@ -216,7 +216,8 @@ const DBV = (() => {
     d.busy = false; if (["pending", "busy"].includes(j.code)) { if (!d.res) delete D[s.id][key(t)]; } else if (j.error) d.err = j; else { d.at = at; d.res = j; d.keys[at + 1] = j.keys || null; } H.draw(); if (!j.error) $(".db-gr")?.scrollTo(0, 0);
   }
   function data(s, t) {
-    if (!T[s.id]) return wait(s.kind === "mongo" ? "컬렉션 정보를 읽는 중" : "테이블 정보를 읽는 중");
+    if (T[s.id] === undefined) return wait(s.kind === "mongo" ? "컬렉션 정보를 읽는 중" : "테이블 정보를 읽는 중");
+    if (!T[s.id] && !about(s, t)) return G[s.id]?.busy ? wait("DB 스키마를 가져오는 중") : `<p class="rs-none" role="alert"><b>이 DB의 테이블 정보를 읽지 못했습니다.</b></p><div class="db-br"><button class="btn" data-db="grab" data-sid="${esc(s.id)}">다시 가져오기</button></div>`;
     if (gone(s, t)) return `<p class="rs-none"><b>연결한 DB에 이 이름이 없습니다.</b> 다른 DB나 schema에 있거나, 아직 만들지 않았을 수 있습니다.</p>`;
     const d = D[s.id]?.[key(t)], m = about(s, t), mg = s.kind === "mongo", u = mg ? "개" : "행";
     if (!d?.res && W[s.id]) return `<p class="rs-none"><b>적용을 기다리는 변경이 있습니다.</b> 위에서 적용하거나 되돌리면 데이터를 읽습니다.</p>`;
