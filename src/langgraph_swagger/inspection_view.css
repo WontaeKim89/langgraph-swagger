@@ -40,8 +40,9 @@
 .ins-r.on { background: var(--tint); box-shadow: inset 3px 0 0 var(--accent); }
 .ins-rb { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 3px 6px; margin-left: -6px; border: 0; background: none; text-align: left; }
 .ins-rb:focus-visible { outline-offset: -1px; }
-.ins-rb .f { font: 500 12px/1.5 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; flex: 0 1 auto; min-width: 40%; }
-.ins-rb .n, .ins-why { margin-left: auto; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.ins-rb .f { display: flex; font: 500 12px/1.5 var(--mono); white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+.ins-rb .f span { overflow: hidden; text-overflow: ellipsis; } .ins-rb .f span:first-child { flex: 0 1 auto; min-width: 0; } .ins-rb .f span:last-child { flex: none; max-width: 100%; }
+.ins-rb .n, .ins-why { margin-left: auto; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 99 auto; min-width: 48px; text-align: right; }
 .ins-rb .n + .ins-why { margin-left: 0; }
 .ins-rb .chip { flex: none; margin-left: auto; } .ins-rb .n + .chip { margin-left: 0; }
 .ins-more { margin: 4px 14px 2px 38px; min-height: 24px; }

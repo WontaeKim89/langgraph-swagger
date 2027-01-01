@@ -35,10 +35,11 @@ function insGroups(xs, sev) { const g = new Map(); xs.forEach((i) => { if (i.sev
 const insTri = (xs) => { const n = xs.filter((i) => INS.chk.has(i.key)).length; return !n ? "" : n === xs.length ? "all" : "some"; };
 const insCb = (what, xs, label) => !INS_ACT ? "" : `<label class="ins-cb"><input type="checkbox" data-inschk="${esc(what)}" data-tri="${insTri(xs)}" ${insTri(xs) === "all" ? "checked" : ""} aria-label="${esc(label)} 선택"></label>`;
 function insRow(it) {
+  const cut = insLoc(it).lastIndexOf("/") + 1;  // a narrow row shortens the folder, never the file:line
   const t = insTxt(it), st = insState(it), l = INS.links[it.key], name = it.target && it.target !== insLoc(it) && it.target !== it.file && !insLoc(it).endsWith("/" + it.target) ? it.target : "";
   const end = st === "issue" ? `<span class="chip ok">Issue #${l.number}</span>` : st === "fp" && it.src.ignored.reason ? `<span class="ins-why">${esc(it.src.ignored.reason)}</span>` : "";
   return `<div class="ins-r${it.id === INS.sel ? " on" : ""}">${insCb(`i:${it.id}`, [it], `${t.title} ${insLoc(it)}`)}
-    <button class="ins-rb" data-ins="${it.id}" ${it.id === INS.sel ? `aria-current="true"` : ""}><span class="ins-vh">${esc(t.title)} </span><span class="f" title="${esc(insLoc(it))}">${esc(insLoc(it))}</span>${name ? `<span class="n" title="${esc(name)}">${esc(name)}</span>` : ""}${end}</button></div>`;
+    <button class="ins-rb" data-ins="${it.id}" ${it.id === INS.sel ? `aria-current="true"` : ""}><span class="ins-vh">${esc(t.title)} </span><span class="f" title="${esc(insLoc(it))}"><span>${esc(insLoc(it).slice(0, cut))}</span><span>${esc(insLoc(it).slice(cut))}</span></span>${name ? `<span class="n" title="${esc(name)}">${esc(name)}</span>` : ""}${end}</button></div>`;
 }
 function insList(xs) {
   return ["high", "medium", "low"].map((s) => { const gs = insGroups(xs, s), all = gs.flatMap(([, ys]) => ys); if (!all.length) return "";
